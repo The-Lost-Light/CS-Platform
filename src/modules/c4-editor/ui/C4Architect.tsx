@@ -1,7 +1,8 @@
 import { LoadingPanel } from "@shared/ui";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 
 import { useC4Editor } from "../hooks/useC4Editor";
+import type { C4Graph } from "../model/modelHistory";
 import type { C4ArchitectProps } from "../model/types";
 import { DesignDocument } from "./DesignDocument";
 
@@ -11,7 +12,12 @@ const C4Diagram = lazy(() =>
   })),
 );
 
-export function C4Architect(props: C4ArchitectProps) {
+export function C4Architect(
+  props: C4ArchitectProps & {
+    embeddedCanvasId?: string;
+    renderLevelSummary?: (level: C4Graph) => ReactNode;
+  },
+) {
   const { designDoc, onChangeDesignDoc, readOnly, emptyReadOnlyMessage } = props;
   const editor = useC4Editor(props);
   const { t, designTab, readmeMode, setReadmeMode } = editor;
@@ -26,7 +32,11 @@ export function C4Architect(props: C4ArchitectProps) {
     />
   ) : (
     <Suspense fallback={<LoadingPanel label={t("common.loading")} />}>
-      <C4Diagram editor={editor} />
+      <C4Diagram editor={editor} embeddedCanvasId={props.embeddedCanvasId} />
+      {props.renderLevelSummary?.({
+        nodes: editor.visible,
+        relationships: editor.visibleRelationships,
+      })}
     </Suspense>
   );
 }

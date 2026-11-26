@@ -1,4 +1,5 @@
 import { BOUNDARY_ID, createC4NodeInScope } from "@modules/c4-model";
+import { I18nProvider } from "@modules/i18n";
 import { NodeChangeset } from "@xyflow/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "vite-plus/test";
@@ -286,9 +287,69 @@ test("a non-selectable boundary exposes four resize edges and four corners only 
   }
   const editable = renderBoundary(true);
   const targets = editable.match(/class="react-flow__resize-control [^"]+"/g) ?? [];
-  assert.lengthOf(targets.filter((classes) => classes.includes("line")), 4);
-  assert.lengthOf(targets.filter((classes) => classes.includes("handle")), 4);
+  assert.lengthOf(
+    targets.filter((classes) => classes.includes("line")),
+    4,
+  );
+  assert.lengthOf(
+    targets.filter((classes) => classes.includes("handle")),
+    4,
+  );
   const locked = renderBoundary(false);
   assert.include(locked, "c4-boundary-card");
   assert.notInclude(locked, "react-flow__resize-control");
+});
+
+test("history highlights mark the matching canvas nodes, nested counts, and edges", () => {
+  const api = createC4NodeInScope([], "", "api", "API")!;
+  const data = createC4NodeInScope([api], "", "data", "Data")!;
+  const nodes = [api, data];
+  const relationships = ["added", "removed", "modified"].map((id) => ({
+    id,
+    source: api.id,
+    target: data.id,
+    label: "讀取",
+    technology: "",
+  }));
+  const { flowNodes, flowEdges } = buildFlowElements({
+    visible: nodes,
+    relationships,
+    highlights: {
+      nodes: new Map([[api.id, { kind: "modified" }]]),
+      relationships: new Map([
+        ["added", { kind: "added" }],
+        ["removed", { kind: "removed" }],
+        ["modified", { kind: "modified" }],
+      ]),
+      subtrees: new Map([[api.id, { added: 2, modified: 1, removed: 0 }]]),
+    },
+    boundary: { x: 0, y: 0, width: 500, height: 500 },
+    selectedId: "",
+    edgeId: "",
+    expandableIds: new Set(),
+    showTechnology: true,
+  });
+  const cards = flowNodes.filter((node) => node.type === "c4");
+  assert.deepEqual(
+    cards.map((node) => node.data.change),
+    ["modified", undefined],
+  );
+  assert.deepEqual(cards[0].data.childChanges, { added: 2, modified: 1, removed: 0 });
+  assert.isUndefined(cards[1].data.childChanges);
+  assert.deepEqual(
+    flowEdges.map((edge) => edge.label),
+    ["+ 讀取", "− 讀取", "Δ 讀取"],
+  );
+  assert.equal(flowEdges[1].style.strokeDasharray, "8 4");
+  assert.equal(flowEdges[2].style.stroke, "var(--warning)");
+
+  const html = renderToStaticMarkup(
+    <I18nProvider initialLanguage="zh-TW">
+      <C4Canvas nodes={flowNodes} nodeTypes={nodeTypes} />
+    </I18nProvider>,
+  );
+  assert.include(html, 'data-change="modified"');
+  assert.include(html, 'data-nested-change="added">+2');
+  assert.include(html, 'data-nested-change="modified">Δ1');
+  assert.notInclude(html, 'data-nested-change="removed"');
 });

@@ -1,9 +1,10 @@
+export { listStudentWorkspaces, loadWorkspace, saveWorkspace } from "./store";
+export { WORKSPACE_PART_MAX_BYTES, splitWorkspaceContent } from "./parts";
 export {
-  WORKSPACE_PART_MAX_BYTES,
-  getWorkspaceRevision,
-  listStudentWorkspaces,
-  loadWorkspace,
-  saveWorkspace,
-  splitWorkspaceContent,
-} from "./store";
+  latestDesignVersion,
+  listDesignChanges,
+  listDesignSessions,
+  readDesignVersion,
+  studentHistoryAvailable,
+} from "./history";
 export { readWorkspaceInput } from "./input";

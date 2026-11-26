@@ -1,19 +1,45 @@
-import { createC4History, reduceC4History } from "@modules/c4-editor";
-import { useReducer, useState } from "react";
+import { createC4History, reduceC4History, type C4HistoryAction } from "@modules/c4-editor";
+import { useRef, useState } from "react";
 
 import type { PersonalWorkspace } from "../model/personalWorkspace";
 
-export function useProjectDraft(initialDraft: PersonalWorkspace | null) {
-  const [history, dispatchModel] = useReducer(
-    reduceC4History,
-    initialDraft?.model,
-    createC4History,
-  );
-  const [designDoc, setDesignDoc] = useState(() => initialDraft?.designDoc ?? "");
-  return {
-    history,
-    dispatchModel,
-    designDoc,
-    setDesignDoc,
-  };
+export function useProjectDraft(
+  initialDraft: PersonalWorkspace | null,
+  record?: (change: Partial<PersonalWorkspace>, group?: symbol) => void,
+) {
+  const [history, setHistory] = useState(() => createC4History(initialDraft?.model));
+  const current = useRef(history);
+  const [designDoc, setDoc] = useState(initialDraft?.designDoc ?? "");
+  const docLength = useRef(initialDraft?.designDoc.length ?? 0);
+  const docGroup = useRef<{ symbol: symbol; lastAt: number } | null>(null);
+  function setDesignDoc(value: string) {
+    const now = Date.now();
+    const delta = Math.abs(value.length - docLength.current);
+    docLength.current = value.length;
+    let group: symbol | undefined;
+    if (value.length > 0 && delta < 200) {
+      const symbol =
+        docGroup.current && now - docGroup.current.lastAt < 3000
+          ? docGroup.current.symbol
+          : Symbol();
+      docGroup.current = { symbol, lastAt: now };
+      group = symbol;
+    } else {
+      docGroup.current = null;
+    }
+    record?.({ designDoc: value }, group);
+    setDoc(value);
+  }
+  function dispatchModel(action: C4HistoryAction) {
+    // Capture each editor action even when React batches several into one render.
+    const next = reduceC4History(current.current, action);
+    if (next === current.current) return;
+    current.current = next;
+    record?.(
+      { model: { format: "cap-c4", version: 1, ...next.present } },
+      action.type === "edit" ? action.group : undefined,
+    );
+    setHistory(next);
+  }
+  return { history, dispatchModel, designDoc, setDesignDoc };
 }

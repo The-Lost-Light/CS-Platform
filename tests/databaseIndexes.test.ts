@@ -142,6 +142,97 @@ test("migrations create expected FK and sort/filter indexes cleanly", () => {
   }
 });
 
+test("design history migration keeps the original time and ordered parts when the workspace is replaced", () => {
+  const sqlite = createMigratedDb((database, tag) => {
+    if (!tag.startsWith("20261126111819_")) return;
+    database.exec(`
+      INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt,deleted) VALUES ('s','Student','s@example.test',0,1,1,0);
+      INSERT INTO course_project VALUES ('p',1,'{}','a',1,0);
+      INSERT INTO personal_workspace VALUES ('old','p','s',42);
+      INSERT INTO personal_workspace_part VALUES ('old',1,'稿📚"}'), ('old',0,'{"designDoc":"初');
+    `);
+  });
+  try {
+    sqlite.exec("DELETE FROM personal_workspace WHERE revision = 'old'");
+    const row = sqlite
+      .prepare(
+        "SELECT user_id, project_id, version, edited_at, checkpoint FROM design_version WHERE id='old'",
+      )
+      .get();
+    assert.deepEqual(
+      { ...row },
+      { user_id: "s", project_id: "p", version: 1, edited_at: 42, checkpoint: 1 },
+    );
+    const parts = sqlite
+      .prepare("SELECT content FROM design_version_part WHERE id='old' ORDER BY part")
+      .all();
+    assert.equal(parts.map((row) => row.content).join(""), '{"designDoc":"初稿📚"}');
+    assert.deepEqual(sqlite.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("history migration classifies legacy deltas and leaves full snapshots for comparison", () => {
+  const sqlite = createMigratedDb((database, tag) => {
+    if (!tag.startsWith("20261127165852_")) return;
+    database.exec(`
+      INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt,deleted) VALUES ('s','Student','s@example.test',0,1,1,0);
+      INSERT INTO course_project VALUES ('p',1,'{}','a',1,0);
+      INSERT INTO design_version VALUES ('a','p','s',1,10,1),('b','p','s',2,11,0),('c','p','s',3,12,0),('d','p','s',4,13,0);
+      INSERT INTO design_version_part VALUES ('a',0,'{"designDoc":'),('a',1,'""}'),('b',0,'{"designDoc":[0,0,"A"]}'),('c',0,'{"model":[0,1,"B"]}'),('d',0,'{"model":[0,1,"C"],"designDoc":[0,1,""]}');
+    `);
+  });
+  try {
+    const rows = sqlite.prepare("SELECT changed_fields FROM design_version ORDER BY version").all();
+    assert.deepEqual(
+      rows.map((row) => row.changed_fields),
+      [null, 1, 2, 3],
+    );
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("workspace migration requires the scoped history head and preserves drafts on rejected replacements", () => {
+  const sqlite = createMigratedDb((database, tag) => {
+    if (!tag.startsWith("20261128030852_")) return;
+    database.exec(`
+      INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt,deleted) VALUES ('s','Student','s@example.test',0,1,1,0);
+      INSERT INTO course_project VALUES ('p',1,'{}','a',1,0);
+      INSERT INTO personal_workspace VALUES ('old','p','s',42);
+      INSERT INTO personal_workspace_part VALUES ('old',0,'original');
+      INSERT INTO design_version VALUES ('first','p','s',1,40,1,3);
+    `);
+  });
+  try {
+    for (const pointer of [null, 0, 2]) {
+      sqlite.exec("BEGIN; DELETE FROM personal_workspace WHERE revision='old';");
+      const insert =
+        pointer === null
+          ? "INSERT INTO personal_workspace (revision,project_id,user_id,updated_at) VALUES ('new','p','s',43)"
+          : `INSERT INTO personal_workspace VALUES ('new','p','s',43,${pointer})`;
+      assert.throws(() => sqlite.exec(insert), /workspace history version required/);
+      sqlite.exec("ROLLBACK");
+      assert.equal(
+        sqlite.prepare("SELECT content FROM personal_workspace_part WHERE revision='old'").get()
+          ?.content,
+        "original",
+      );
+    }
+    sqlite.exec(
+      "DELETE FROM personal_workspace WHERE revision='old'; INSERT INTO personal_workspace VALUES ('new','p','s',43,1)",
+    );
+    assert.equal(
+      sqlite.prepare("SELECT history_version FROM personal_workspace WHERE revision='new'").get()
+        ?.history_version,
+      1,
+    );
+  } finally {
+    sqlite.close();
+  }
+});
+
 test("partial active index allows atomic reorders while keeping soft-deleted records", () => {
   const sqlite = createMigratedDb();
   try {
@@ -255,7 +346,7 @@ test("soft-deleting a user uses user_role_banned_deleted_idx and preserves accou
     insertAccount.run("acc-2", "student-2", "student-2");
 
     const insertWorkspace = sqlite.prepare(
-      "INSERT INTO personal_workspace (revision, project_id, user_id, updated_at) VALUES (?, ?, ?, ?)",
+      "INSERT INTO personal_workspace (revision, project_id, user_id, updated_at, history_version) VALUES (?, ?, ?, ?, 0)",
     );
     insertWorkspace.run("rev-s1", "proj-1", "student-1", 1000);
     insertWorkspace.run("rev-s2", "proj-1", "student-2", 2000);

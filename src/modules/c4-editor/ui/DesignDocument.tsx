@@ -1,5 +1,5 @@
 import { useI18n } from "@modules/i18n";
-import { Button, Card, CardHeader, EmptyState, MarkdownContent, TextArea } from "@shared/ui";
+import { Button, Card, CardHeader, MarkdownContent, TextArea } from "@shared/ui";
 import { MAX_DESIGN_DOC_LENGTH } from "@shared/workspacePolicy";
 import { Code2, Eye, FileText } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
@@ -60,10 +60,14 @@ export function DesignDocument({
               if (!readOnly) onChangeDesignDoc(event.target.value.slice(0, MAX_DESIGN_DOC_LENGTH));
             }}
           />
-        ) : readOnly && !designDoc.trim() ? (
-          <EmptyState>{emptyReadOnlyMessage ?? t("workspace.studentNoReadme")}</EmptyState>
         ) : (
-          <MarkdownContent>{designDoc}</MarkdownContent>
+          <MarkdownContent
+            emptyMessage={
+              readOnly ? (emptyReadOnlyMessage ?? t("workspace.studentNoReadme")) : undefined
+            }
+          >
+            {designDoc}
+          </MarkdownContent>
         )}
       </div>
     </Card>

@@ -1,8 +1,13 @@
 import type { PersonalWorkspace } from "@modules/workspace";
+import { readWorkspaceInput } from "@server/workspaces";
 import { assert, test, vi } from "vite-plus/test";
 
+import type { SaveBatch } from "@/modules/workspace/model/personalWorkspace";
 import { createSaveQueue } from "@/modules/workspace/services/saveQueue";
+import { saveDraft } from "@/modules/workspace/services/workspaceApi";
 import type { SaveResult } from "@/modules/workspace/services/workspaceApi";
+
+import { sampleC4Nodes } from "../../fixtures/c4Model";
 
 const template: PersonalWorkspace = {
   designDoc: "",
@@ -10,14 +15,37 @@ const template: PersonalWorkspace = {
   model: { format: "cap-c4", version: 1, nodes: [], relationships: [] },
 };
 
-test("autosave debounces edits and flushes the newest draft after an in-flight write on unmount", async () => {
+test("idle time and repeated copies of the same content never schedule another save", async () => {
+  vi.useFakeTimers();
+  try {
+    const write = vi.fn().mockResolvedValue({ ok: true, revision: "saved", updatedAt: 1000 });
+    const initial = { ...template, model: { ...template.model, nodes: sampleC4Nodes } };
+    const queue = createSaveQueue(initial, null, write, vi.fn(), vi.fn());
+    const unmount = queue.mount();
+    queue.update(structuredClone(initial));
+    await vi.advanceTimersByTimeAsync(10_000);
+    assert.equal(write.mock.calls.length, 0);
+    queue.update({ designDoc: "初稿" });
+    queue.update({ model: structuredClone(initial.model) });
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.lengthOf(write.mock.calls[0][1].edits, 1);
+    queue.update({ designDoc: "初稿", model: structuredClone(initial.model) });
+    await vi.advanceTimersByTimeAsync(10_000);
+    unmount();
+    assert.equal(write.mock.calls.length, 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("autosave preserves every edit in order across batching and unmount during a write", async () => {
   vi.useFakeTimers();
   try {
     const first = Promise.withResolvers<SaveResult>();
     const write = vi
-      .fn<(revision: string | null, draft: PersonalWorkspace) => Promise<SaveResult>>()
+      .fn<(revision: string | null, batch: SaveBatch) => Promise<SaveResult>>()
       .mockReturnValueOnce(first.promise)
-      .mockResolvedValueOnce({ ok: true, revision: "next", updatedAt: 2000 });
+      .mockResolvedValue({ ok: true, revision: "next", updatedAt: 2000 });
     const saved = vi.fn();
     const queue = createSaveQueue(template, null, write, saved, vi.fn());
     const unmount = queue.mount();
@@ -30,16 +58,31 @@ test("autosave debounces edits and flushes the newest draft after an in-flight w
     await vi.advanceTimersByTimeAsync(999);
     assert.strictEqual(write.mock.calls.length, 0);
     await vi.advanceTimersByTimeAsync(1);
-    assert.deepEqual(write.mock.calls, [[null, edited]]);
+    assert.deepEqual(
+      write.mock.calls[0][1].edits.map((edit) => edit.draft.designDoc),
+      ["first", "edited"],
+    );
     const latest = { ...edited, designDoc: "latest" };
     queue.update(latest);
     unmount();
     first.resolve({ ok: true, revision: "first", updatedAt: 1000 });
     await vi.runAllTimersAsync();
-    assert.deepEqual(write.mock.calls, [
-      [null, edited],
-      ["first", latest],
-    ]);
+    assert.deepEqual(
+      write.mock.calls.map(([parent]) => parent),
+      [null, "first"],
+    );
+    const [firstBatch, nextBatch] = write.mock.calls.map(([, value]) => value);
+    assert.isString(firstBatch.editingSession);
+    assert.equal(firstBatch.editingSession, nextBatch.editingSession);
+    assert.notEqual(firstBatch.writeId, nextBatch.writeId);
+    const reopened = createSaveQueue(latest, "next", write, saved, vi.fn());
+    reopened.update({ designDoc: "new visit" });
+    await reopened.flush();
+    assert.notEqual(write.mock.calls[2][1].editingSession, firstBatch.editingSession);
+    assert.deepEqual(
+      write.mock.calls[1][1].edits.map((edit) => edit.draft),
+      [latest],
+    );
     assert.strictEqual(queue.hasPendingChanges(), false);
     assert.strictEqual(saved.mock.calls.length, 0);
   } finally {
@@ -66,6 +109,7 @@ test("transient failures retry while conflicts and deadline locks stop later wri
     unmount();
     await vi.runAllTimersAsync();
     assert.strictEqual(write.mock.calls.length, 2);
+    assert.deepEqual(write.mock.calls[0], write.mock.calls[1]);
 
     const lockedWrite = vi
       .fn()
@@ -80,6 +124,138 @@ test("transient failures retry while conflicts and deadline locks stop later wri
     unmountLocked();
     await vi.runAllTimersAsync();
     assert.strictEqual(lockedWrite.mock.calls.length, 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("batched transport round-trips interleaved README, C4 and undo edits with their original times", async () => {
+  const editingSession = crypto.randomUUID();
+  const imported = {
+    ...template.model,
+    nodes: [
+      {
+        id: "s",
+        label: "教學系統",
+        kind: "system" as const,
+        category: "system",
+        description: "處理選課",
+        technology: "",
+        parentId: null,
+        x: 2,
+        y: 3,
+      },
+    ],
+  };
+  const drafts = [
+    template,
+    { ...template, designDoc: "📖" },
+    { ...template, designDoc: "📖", model: imported },
+    template,
+  ];
+  const capture = vi.fn(async (_url: string, options: RequestInit) => {
+    const result = await readWorkspaceInput(
+      new Request("https://course.example/workspace", options),
+    );
+    assert.ok(result.ok);
+    assert.equal(result.editingSession, editingSession);
+    assert.deepEqual(
+      result.edits.map((edit) => [edit.designDoc, edit.model, edit.editedAt]),
+      drafts.map((draft, index) => [draft.designDoc, draft.model, index]),
+    );
+    return Response.json({ revision: "saved", updatedAt: 42 });
+  });
+  vi.stubGlobal("document", { visibilityState: "visible" });
+  vi.stubGlobal("fetch", capture);
+  try {
+    assert.ok(
+      (
+        await saveDraft("p", "u", null, {
+          writeId: crypto.randomUUID(),
+          editingSession,
+          edits: drafts.map((draft, editedAt) => ({ draft, editedAt })),
+        })
+      ).ok,
+    );
+    assert.equal(capture.mock.calls.length, 1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("oversized batches split in order and a corrected draft can follow a rejected single edit", async () => {
+  vi.useFakeTimers();
+  try {
+    const accepted: string[] = [];
+    const write = async (_parent: string | null, batch: SaveBatch): Promise<SaveResult> => {
+      const doc = batch.edits[0].draft.designDoc;
+      if (batch.edits.length > 1 || doc === "oversized")
+        return { ok: false, error: "draft.tooLarge", retry: false };
+      accepted.push(doc);
+      return { ok: true, revision: doc, updatedAt: 2 };
+    };
+    const queue = createSaveQueue(template, null, write, vi.fn(), vi.fn());
+    const unmount = queue.mount();
+    for (const designDoc of ["a", "b", "oversized"]) queue.update({ designDoc });
+    await vi.runAllTimersAsync();
+    assert.deepEqual(accepted, ["a", "b"]);
+    queue.update({ designDoc: "corrected" });
+    await vi.runAllTimersAsync();
+    assert.deepEqual(accepted, ["a", "b", "corrected"]);
+    assert.equal(queue.hasPendingChanges(), false);
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("grouped updates coalesce within 1.5s and flush within 5s while discrete edits stay separate", async () => {
+  vi.useFakeTimers();
+  try {
+    const write = vi.fn().mockResolvedValue({ ok: true, revision: "saved", updatedAt: 1000 });
+    const queue = createSaveQueue(template, null, write, vi.fn(), vi.fn());
+    const unmount = queue.mount();
+
+    const resize = Symbol("resize");
+    queue.update({ designDoc: "a" }, resize);
+    await vi.advanceTimersByTimeAsync(1000);
+    queue.update({ designDoc: "ab" }, resize);
+    await vi.advanceTimersByTimeAsync(1499);
+    assert.equal(write.mock.calls.length, 0);
+    await vi.advanceTimersByTimeAsync(1);
+    assert.equal(write.mock.calls.length, 1);
+    assert.deepEqual(
+      write.mock.calls[0][1].edits.map(
+        (edit: { draft: PersonalWorkspace }) => edit.draft.designDoc,
+      ),
+      ["ab"],
+    );
+
+    const typing = Symbol("typing");
+    for (let step = 1; step <= 5; step++) {
+      queue.update({ designDoc: `t${step}` }, typing);
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    assert.equal(write.mock.calls.length, 2);
+    assert.deepEqual(
+      write.mock.calls[1][1].edits.map(
+        (edit: { draft: PersonalWorkspace }) => edit.draft.designDoc,
+      ),
+      ["t5"],
+    );
+
+    queue.update({ designDoc: "g1" }, Symbol("g1"));
+    queue.update({ designDoc: "g2" }, Symbol("g2"));
+    queue.update({ designDoc: "discrete" });
+    await vi.advanceTimersByTimeAsync(1500);
+    assert.equal(write.mock.calls.length, 3);
+    assert.deepEqual(
+      write.mock.calls[2][1].edits.map(
+        (edit: { draft: PersonalWorkspace }) => edit.draft.designDoc,
+      ),
+      ["g1", "g2", "discrete"],
+    );
+    unmount();
   } finally {
     vi.useRealTimers();
   }

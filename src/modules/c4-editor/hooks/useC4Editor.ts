@@ -34,6 +34,9 @@ export function useC4Editor({
   importing = false,
   importRevision = 0,
   readOnly = false,
+  highlights,
+  scopeId: controlledScopeId,
+  onNavigate,
 }: C4ArchitectProps) {
   const { t } = useI18n();
   const { nodes, relationships } = history.present;
@@ -57,7 +60,8 @@ export function useC4Editor({
   };
   const [view, setView] = useState(emptyView);
   const currentView = view.revision === importRevision ? view : emptyView;
-  const { scopeId, selectedId, edgeId, contextMenu } = currentView;
+  const { selectedId, edgeId, contextMenu } = currentView;
+  const scopeId = controlledScopeId !== undefined ? controlledScopeId : currentView.scopeId;
   const updateView = (patch: Partial<Omit<typeof view, "revision">>) => {
     setView((previous) => ({
       ...(previous.revision === importRevision ? previous : emptyView),
@@ -109,6 +113,7 @@ export function useC4Editor({
     drawing.cancelDrawing();
     if (id && !canExploreC4Node(nodes, id)) return;
     updateView({ scopeId: id, selectedId: "", edgeId: "", contextMenu: null });
+    onNavigate?.(id);
   };
   function stepHistory(type: "undo" | "redo") {
     const target = (type === "undo" ? history.past : history.future).at(-1);
@@ -187,7 +192,7 @@ export function useC4Editor({
     );
     updateView({ selectedId: "", edgeId: edge.id, contextMenu: null });
   }
-  const { flowNodes, flowEdges } = buildFlowElements({
+  const { flowNodes, flowEdges, visibleRelationships } = buildFlowElements({
     visible,
     scope,
     boundary,
@@ -196,6 +201,7 @@ export function useC4Editor({
     edgeId,
     expandableIds,
     showTechnology,
+    highlights,
   });
   return {
     readOnly,
@@ -229,6 +235,7 @@ export function useC4Editor({
     path,
     visible,
     showTechnology,
+    visibleRelationships,
     selected,
     selectedEdge,
     flowNodes,

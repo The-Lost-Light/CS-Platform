@@ -9,7 +9,13 @@ import { C4Inspector } from "./C4Inspector";
 
 const levelNames = ["Container", "Component", "Code"] as const;
 
-export function C4Diagram({ editor }: { editor: C4Editor }) {
+export function C4Diagram({
+  editor,
+  embeddedCanvasId,
+}: {
+  editor: C4Editor;
+  embeddedCanvasId?: string;
+}) {
   const {
     t,
     readOnly,
@@ -97,14 +103,15 @@ export function C4Diagram({ editor }: { editor: C4Editor }) {
     };
   }, [drawing, setContextMenu]);
 
+  const Frame = embeddedCanvasId ? "div" : Card;
   return (
     <div
-      role="tabpanel"
-      id="design-panel-diagram"
-      aria-labelledby="design-tab-diagram"
+      role={embeddedCanvasId ? undefined : "tabpanel"}
+      id={embeddedCanvasId ? undefined : "design-panel-diagram"}
+      aria-labelledby={embeddedCanvasId ? undefined : "design-tab-diagram"}
       className="space-y-5"
     >
-      <Card as="div" overflowHidden className="bg-surface-sunken">
+      <Frame className="overflow-hidden bg-surface-sunken">
         <CardHeader layoutClassName="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
           <div className="flex min-w-48 flex-1 items-center gap-2.5">
             <IconBadge icon={Layers} size="xs" />
@@ -206,7 +213,7 @@ export function C4Diagram({ editor }: { editor: C4Editor }) {
           <div
             ref={canvasRef}
             style={{
-              height: "max(600px, 72vh)",
+              height: embeddedCanvasId ? "clamp(16rem, 45vh, 30rem)" : "max(600px, 72vh)",
               overscrollBehavior: "contain",
               position: "relative",
             }}
@@ -230,6 +237,7 @@ export function C4Diagram({ editor }: { editor: C4Editor }) {
             }}
           >
             <C4Canvas
+              id={embeddedCanvasId}
               key={`${importRevision}-${scope?.id || "context"}`}
               nodes={flowNodes}
               edges={flowEdges}
@@ -365,7 +373,7 @@ export function C4Diagram({ editor }: { editor: C4Editor }) {
             {t(readOnly ? "c4.emptyLevelReadOnly" : "c4.emptyLevel")}
           </p>
         )}
-      </Card>
+      </Frame>
     </div>
   );
 }

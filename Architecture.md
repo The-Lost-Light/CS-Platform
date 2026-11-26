@@ -1,16 +1,16 @@
 # 課程作業平台架構設計
 
-**最近同步**　2026-11-27 已核對 C4 虛線框四邊與四角直接縮放、框內拖移，以及建立節點和唯讀模式的手勢處理。測試紀錄見 [Test.md](Test.md#group-4)。
+**最近同步**　2026-11-30 已核對 P0 設計歷程優化：群組合併自動儲存、編輯階段 `firstVersion` 初末對比、放寬 README 差異門檻、C4 語意差異過濾／`--warning` 配色統一／子層變動角標與同步層級，並與 `tests/` 182 案核對一致。[測試清冊](Test.md)
 
 課程作業平台（CAP）把教師發佈的作業與每個帳號的作答分開保存。管理員建立專案、上傳教材、設定截止時間。學生進入同一個專案，各自編寫 README、繪製 C4 模型、連結公開 GitHub 倉庫。首頁與管理員的學生清單都以「是否已有儲存版本」判定作業狀態。配分是題目的屬性，目前沒有批改分數或另外按鈕送出作業的流程。
 
 本文依據 `pages/`、`routes/api/`、`src/`、`server/`、`db/` 與根目錄設定撰寫。本機的 `.test/作業成果-第16組/` 另收錄一份學生選課與成績預警系統的題目、設計說明與 C4 JSON，屬於課程交件資料。平台本身執行於瀏覽器與 Cloudflare Worker，使用 D1。各功能的測試見 [Test.md](Test.md)。
 
-| 查閱目的 | 對應章節 |
-| --- | --- |
-| 瞭解使用者、入口與程式分工 | [系統邊界](#system)、[頁面與導覽](#pages)、[模組依賴](#modules) |
+| 查閱目的                       | 對應章節                                                                                                                                                   |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 瞭解使用者、入口與程式分工     | [系統邊界](#system)、[頁面與導覽](#pages)、[模組依賴](#modules)                                                                                            |
 | 追蹤一項功能從操作到儲存的行為 | [登入與帳號](#accounts)、[專案與教材](#assignments)、[工作區與繳交狀態](#workspaces)、[C4 與 README](#design)、[GitHub](#repository)、[設定](#preferences) |
-| 對照程式契約與實體資料 | [HTTP 介面](#http)、[D1 資料關係](#data)、[建置與部署](#build) |
+| 對照程式契約與實體資料         | [HTTP 介面](#http)、[D1 資料關係](#data)、[建置與部署](#build)                                                                                             |
 
 <a id="system"></a>
 
@@ -33,22 +33,22 @@ flowchart LR
 
 三個頁面都宣告 `ssr = false`，React 在瀏覽器繪製內容。Void 依檔名解析網址、執行伺服器 loader 並提供同源 API。Better Auth 和業務服務共用 D1。工作區完整內容以 D1 的最近一次成功版本為準。瀏覽器記憶體另外保存尚未寫入的變更、畫布互動、復原歷史、目前分頁及 GitHub 查詢結果。
 
-| 使用者 | 可執行的操作及資料範圍 |
-| --- | --- |
-| 訪客 | 首頁顯示登入表單。直接開啟專案或管理頁會導向首頁。`GET /api/session` 可用來判斷是否已登入。 |
-| 學生 `user` | 瀏覽所有有效專案、下載教材、在截止前編輯自己的工作區、瀏覽公開倉庫，以及編輯自己的姓名、信箱和密碼。 |
+| 使用者         | 可執行的操作及資料範圍                                                                                                                         |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 訪客           | 首頁顯示登入表單。直接開啟專案或管理頁會導向首頁。`GET /api/session` 可用來判斷是否已登入。                                                    |
+| 學生 `user`    | 瀏覽所有有效專案、下載教材、在截止前編輯自己的工作區、瀏覽公開倉庫，以及編輯自己的姓名、信箱和密碼。                                           |
 | 管理員 `admin` | 具備自己的工作區，可於截止後繼續編輯自己的內容。管理全站專案及帳號，並可依專案查看學生名單及唯讀作業。管理員檢視學生時仍以自己的身分讀取資料。 |
 
 <a id="pages"></a>
 
 ## 2. 頁面、導覽與狀態
 
-| 頁面 | 進入條件與載入內容 | 操作結果 |
-| --- | --- | --- |
-| `/` | `pages/layout.tsx` 依序建立 Theme、I18n、Auth 及 Settings Provider。`AuthGate` 等待 session，未登入顯示登入表單，讀取錯誤時提供重新載入。通過後 `ProjectCatalogProvider` 載入專案清單。 | `HomeDashboard` 顯示歡迎訊息、專案數、標題與台北截止時間。學生可見尚未開始、已儲存、最後更新與期限提示。管理員另有管理入口與每個專案的「學生專案」。首頁提供設定與登出。 |
-| `/admin` | `pages/admin.server.ts` 要求登入及管理員身分，一般帳號回 403。`AdminPage` 預設專案管理，可切換帳號管理。 | 兩個清單各自維護搜尋、對話框、等待及回饋狀態，可操作後返回清單或首頁。 |
-| `/projects/:id` | `pages/projects/[id].server.ts` 驗證登入與有效專案，不存在或已刪除回 404。前端從目錄取專案，再依帳號讀取工作區。 | `PersonalProject` 預設自己的「作業說明」，另有「設計架構」及「Repo」。載入時顯示進度，失敗可重試。 |
-| `/projects/:id?students=1` 與 `?student=<id>` | 同一頁的管理員名單與檢視模式，`usePageNavigation` 解析 query。一般帳號的畫面固定為個人模式，API 另行檢查權限。 | 管理員選學生後預設開啟「設計架構／README」。可回名單或依順序查看上一位、下一位。切換學生以 `replace` 更新網址，保留畫面狀態與捲動位置。 |
+| 頁面                                          | 進入條件與載入內容                                                                                                                                                                      | 操作結果                                                                                                                                                                 |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/`                                           | `pages/layout.tsx` 依序建立 Theme、I18n、Auth 及 Settings Provider。`AuthGate` 等待 session，未登入顯示登入表單，讀取錯誤時提供重新載入。通過後 `ProjectCatalogProvider` 載入專案清單。 | `HomeDashboard` 顯示歡迎訊息、專案數、標題與台北截止時間。學生可見尚未開始、已儲存、最後更新與期限提示。管理員另有管理入口與每個專案的「學生專案」。首頁提供設定與登出。 |
+| `/admin`                                      | `pages/admin.server.ts` 要求登入及管理員身分，一般帳號回 403。`AdminPage` 預設專案管理，可切換帳號管理。                                                                                | 兩個清單各自維護搜尋、對話框、等待及回饋狀態，可操作後返回清單或首頁。                                                                                                   |
+| `/projects/:id`                               | `pages/projects/[id].server.ts` 驗證登入與有效專案，不存在或已刪除回 404。前端從目錄取專案，再依帳號讀取工作區。                                                                        | `PersonalProject` 預設自己的「作業說明」，另有「設計架構」及「Repo」。載入時顯示進度，失敗可重試。                                                                       |
+| `/projects/:id?students=1` 與 `?student=<id>` | 同一頁的管理員名單與檢視模式，`usePageNavigation` 解析 query。一般帳號的畫面固定為個人模式，API 另行檢查權限。                                                                          | 管理員選學生後預設開啟「設計架構／README」。可回名單或依順序查看上一位、下一位。切換學生以 `replace` 更新網址，保留畫面狀態與捲動位置。                                  |
 
 `SettingsDialog` 位於 `AuthGate` 外，依帳號識別重新掛載。工作區外層以「登入者／專案」為 key，實際編輯器以「專案／正在檢視的帳號」為 key，切換對象會取得新的草稿、儲存版本與編輯器狀態。`useAsyncLoad` 以請求 key、`AbortController`、載入及重試狀態避免舊回應覆蓋目前畫面。
 
@@ -76,23 +76,36 @@ flowchart TD
     ed --> model
     ws --> repo["repository"]
     ws -->|"草稿及學生名單"| wapi["工作區 API"]
+    ws -->|"開啟設計歷程"| compare["左右版本卡片"]
+    compare -->|"編輯階段摘要（含初末版號）與兩個選定版本"| hapi["教師設計歷程 API"]
+    compare -->|"兩版 README 原文"| textdiff["diff 計算文字範圍"]
+    textdiff -->|"差異範圍"| readmeCompare["ReadmeComparison"]
+    compare -->|"各版 README"| readmeCompare
+    readmeCompare -->|"原文與差異標記"| markdown["共用 MarkdownContent"]
+    ed -->|"DesignDocument 閱讀模式"| markdown
+    compare -->|"兩版節點及關係"| modeldiff["按 ID 比較欄位與子樹統計"]
+    modeldiff -->|"變動與子層角標"| ed
+    modeldiff -->|"各版欄位與子層跳轉清單"| summary["各卡目前層級的變動清單"]
+    ed -->|"當層節點與兩端均可見的關係"| summary
+    hapi --> hist[("D1 設計版本與分段")]
+    wapi -->|"同批追加設計修改"| hist
     repo -->|"倉庫、分支、提交"| gapi["GitHub API 代理"]
 ```
 
-| `src/modules/` | 職責及主要入口 | 直接引用的其他功能模組 |
-| --- | --- | --- |
-| [auth](src/modules/auth/index.ts) | `AuthProvider`、`AuthGate` 管理 session 與登入狀態。`useLoginForm` 處理顯示密碼、重複送出、必填與錯誤提示。`serverAuthService` 呼叫 Void 用戶端登入／登出，再讀取平台身分。 | i18n |
-| [accounts](src/modules/accounts/index.ts) | `AccountFields`、`AccountProfileFields` 共用欄位。`EditAccountDialog` 與 `ChangeAccountPassword` 分開送出個資、密碼。`useAccountUpdate` 解析錯誤及 `signedOut`。 | i18n |
-| [admin](src/modules/admin/index.ts) | `AdminPage`、`ProjectList`、`AccountList`、建立表單與刪除確認。hooks 各自執行查詢、排序、提交和對話框切換。專案異動更新共用目錄，帳號異動重新讀取清單。 | accounts、catalog、i18n、projects |
-| [projects](src/modules/projects/index.ts) | `Project`、附件中繼資料、個人作業狀態、專案欄位與附件限制。`parseProjectInput`、`deadline.ts` 封裝輸入正規化及 UTC+8 時間規則，供前後端共用。 | 無 |
-| [catalog](src/modules/catalog/index.ts) | `useCatalogState` 取得 `projects` 和當前使用者的 `workspaceStatuses`。`ProjectCatalogProvider` 對子頁面提供增修、移除、整批替換及標記已儲存。`HomeDashboard` 呈現目錄。 | auth、i18n、projects、settings |
-| [workspace](src/modules/workspace/index.ts) | `PersonalProject` 決定本人／名單／唯讀學生模式。`ProjectWorkspace` 組裝教材、README、圖及倉庫。`useProjectDraft` 管理文字與圖歷史，`workspaceApi`、`useWorkspaceAutosave`、`saveQueue` 負責傳輸與存檔。 | c4-editor、c4-model、i18n、projects、repository |
-| [c4-model](src/modules/c4-model/index.ts) | 純 TypeScript 模型，`c4.ts` 計算階層、建立／刪除及幾何，`c4File.ts` 定義版本化格式、剖析、驗證與序列化。供匯入、匯出、伺服器讀寫共用。 | 無 |
-| [c4-editor](src/modules/c4-editor/index.ts) | `C4Architect`、`DesignDocument`、`C4Diagram`、`C4Canvas`、`C4Inspector` 呈現設計分頁。hooks 協調範圍、繪製及檔案操作，model 子目錄轉換 React Flow 幾何、投影節點／邊與管理歷史。 | c4-model、i18n |
-| [repository](src/modules/repository/index.ts) | `RepositoryConnection` 與 `GitHubRepoDashboard` 顯示連線、統計、分支、語言、檔案樹、提交及差異。`useRepository` 協調同步與分支切換，`useRepoDashboard` 管理分頁和展開，`services/github.ts` 封裝平台 API。 | i18n |
-| [settings](src/modules/settings/index.ts) | `SettingsButton`、`SettingsProvider`、`SettingsDialog` 管理視窗及單一展開區塊，提供語言、主題、配色與目前帳號編輯。 | accounts、i18n、theme |
-| [i18n](src/modules/i18n/index.ts) | `I18nProvider` 偵測／切換語言，`messages.ts` 提供型別化 key 與插值，`en/`、`zh-TW/` 各分 UI 及執行期訊息。 | 無 |
-| [theme](src/modules/theme/index.ts) | `ThemeProvider`、`model.ts` 管理模式、系統深淺色監聽、色票與文件根元素樣式。 | 無 |
+| `src/modules/`                                | 職責及主要入口                                                                                                                                                                                                                                                                                                                                        | 直接引用的其他功能模組                          |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [auth](src/modules/auth/index.ts)             | `AuthProvider`、`AuthGate` 管理 session 與登入狀態。`useLoginForm` 處理顯示密碼、重複送出、必填與錯誤提示。`serverAuthService` 呼叫 Void 用戶端登入／登出，再讀取平台身分。                                                                                                                                                                           | i18n                                            |
+| [accounts](src/modules/accounts/index.ts)     | `AccountFields`、`AccountProfileFields` 共用欄位。`EditAccountDialog` 與 `ChangeAccountPassword` 分開送出個資、密碼。`useAccountUpdate` 解析錯誤及 `signedOut`。                                                                                                                                                                                      | i18n                                            |
+| [admin](src/modules/admin/index.ts)           | `AdminPage`、`ProjectList`、`AccountList`、建立表單與刪除確認。hooks 各自執行查詢、排序、提交和對話框切換。專案異動更新共用目錄，帳號異動重新讀取清單。                                                                                                                                                                                               | accounts、catalog、i18n、projects               |
+| [projects](src/modules/projects/index.ts)     | `Project`、附件中繼資料、個人作業狀態、專案欄位與附件限制。`parseProjectInput`、`deadline.ts` 封裝輸入正規化及 UTC+8 時間規則，供前後端共用。                                                                                                                                                                                                         | 無                                              |
+| [catalog](src/modules/catalog/index.ts)       | `useCatalogState` 取得 `projects` 和當前使用者的 `workspaceStatuses`。`ProjectCatalogProvider` 對子頁面提供增修、移除、整批替換及標記已儲存。`HomeDashboard` 呈現目錄。                                                                                                                                                                               | auth、i18n、projects、settings                  |
+| [workspace](src/modules/workspace/index.ts)   | `PersonalProject` 決定本人／名單／唯讀學生模式。`ProjectWorkspace` 組裝教材、README、圖及倉庫。`useProjectDraft` 從文字輸入與模型操作逐次記錄內容，`workspaceApi`、`useWorkspaceAutosave`、`saveQueue` 負責傳輸與存檔。`DesignHistory` 讀取教師選取的兩個版本，在瀏覽器計算兩個階段末稿的文字範圍或模型欄位差異，將標記傳給 Markdown 或唯讀 C4 畫布。 | c4-editor、c4-model、i18n、projects、repository |
+| [c4-model](src/modules/c4-model/index.ts)     | 純 TypeScript 模型，`c4.ts` 計算階層、建立／刪除及幾何，`c4File.ts` 定義版本化格式、剖析、驗證與序列化。供匯入、匯出、伺服器讀寫共用。                                                                                                                                                                                                                | 無                                              |
+| [c4-editor](src/modules/c4-editor/index.ts)   | `C4Architect`、`DesignDocument`、`C4Diagram`、`C4Canvas`、`C4Inspector` 呈現設計分頁。hooks 協調範圍、繪製及檔案操作，model 子目錄轉換 React Flow 幾何、投影節點／邊與管理歷史。                                                                                                                                                                      | c4-model、i18n                                  |
+| [repository](src/modules/repository/index.ts) | `RepositoryConnection` 與 `GitHubRepoDashboard` 顯示連線、統計、分支、語言、檔案樹、提交及差異。`useRepository` 協調同步與分支切換，`useRepoDashboard` 管理分頁和展開，`services/github.ts` 封裝平台 API。                                                                                                                                            | i18n                                            |
+| [settings](src/modules/settings/index.ts)     | `SettingsButton`、`SettingsProvider`、`SettingsDialog` 管理視窗及單一展開區塊，提供語言、主題、配色與目前帳號編輯。                                                                                                                                                                                                                                   | accounts、i18n、theme                           |
+| [i18n](src/modules/i18n/index.ts)             | `I18nProvider` 偵測／切換語言，`messages.ts` 提供型別化 key 與插值，`en/`、`zh-TW/` 各分 UI 及執行期訊息。                                                                                                                                                                                                                                            | 無                                              |
+| [theme](src/modules/theme/index.ts)           | `ThemeProvider`、`model.ts` 管理模式、系統深淺色監聽、色票與文件根元素樣式。                                                                                                                                                                                                                                                                          | 無                                              |
 
 **共用層。** `src/shared/` 提供帳號、密碼、工作區文字與 Repo URL 規則，`http/readLimitedText.ts` 以標頭和實際串流位元組限制輸入。`shared/ui` 提供按鈕、連結、卡片、徽章、表單、表格、對話框、選單、分段控制、工具提示、Markdown 與載入／錯誤回饋。`useTransientNotice` 以 3.5 秒顯示短暫結果，成功及警告用 `status`，錯誤用 `alert`。`src/app/styles/` 集中字體、設計變數、元件、捲軸與 C4 樣式。
 
@@ -137,9 +150,11 @@ sequenceDiagram
     H->>D: 按帳號與專案讀取，依 part 組合
     H-->>U: draft、revision、updatedAt
     U->>Q: README、模型或合法 Repo 網址有變
-    Q->>H: 靜置 1 秒後 PUT 最新草稿與前版 revision
+    Q->>H: 首次變更 1 秒後開始分批 PUT，附前版、最終草稿與中間編輯
     H->>H: 驗證帳號標頭、同源、期限與內容
-    H->>D: 條件刪舊版，插入新版與所有分段
+    H->>D: 讀取此帳號與專案的歷程末版及已存草稿
+    H->>H: 若內容不同，以草稿原儲存時間建立完整快照，再計算本批編輯差異
+    H->>D: 同一交易追加歷程與分段，再寫入攜帶末版版號的新工作區
     alt 同一前版已被另一請求取代
         H-->>Q: 409 conflict
         Q-->>U: 顯示衝突並停止後續寫入
@@ -149,31 +164,40 @@ sequenceDiagram
     end
 ```
 
-- **自動儲存。** `useWorkspaceAutosave` 將三項資料組成完整快照。單一佇列同時只寫一筆。寫入期間的新編輯在前一筆成功後沿用新版本送出。頁面隱藏、離開、卸載時會嘗試 flush，有未存內容時觸發離頁提醒。連線例外或 5xx 在元件仍掛載時約 5 秒後重試。版本衝突、session 變更或期限鎖定會停止該佇列，介面區分未開始、待存、儲存中、成功、內容過大與錯誤。
-- **一致性。** 首次寫入傳 `revision: null`，後續帶上一次成功的 36 字元版本識別及 `X-Workspace-Account`。API 先比對目前版本，store 再於 D1 batch 刪除符合前版的列、建立新 UUID 版本及所有分段。帳號與專案的唯一約束讓搶寫者收到 409，batch 回滾。載入端核對回應的 `accountId`，避免身分切換時呈現舊資料。
+- **自動儲存。** `useProjectDraft` 將實際變更的 README、C4 或 Repo 與編輯時間排入記憶體佇列。閒置、重複輸入原文、傳入內容相同的模型副本都不會定時寫入。同一個編輯群組（C4 縮放手勢與屬性面板連續輸入共用 `editGroup`，README 在 3 秒內少於 200 字元的連續輸入共用文字群組）會在佇列中原地合併，停頓 1.5 秒後送出且連續編輯最多每 5 秒強制送出一次；離散操作（建立／刪除／連線、復原／重做、整篇清空與大段貼上）保留獨立版本，從首筆待存修改起約一秒後開始分批送出，每批最多 12 筆，前一批成功後繼續送出等待中的編輯。頁面隱藏、離開及卸載時嘗試送出，仍有待存資料會觸發離頁提醒。網路例外或 5xx 在頁面開啟時約五秒後重試。衝突、身分變更及逾期會停止寫入。
+- **每批儲存的成本。** 每批上傳最終完整草稿及中間修改。後端讀取目前草稿、從最近快照重播歷程末版，再於同一交易更替完整草稿及寫入設計歷程。一批可產生多個版本。延長送出間隔與群組合併可讓零散編輯共用一次完整草稿讀寫，歷程容量仍取決於實際修改次數、差異大小及完整快照大小。[傳輸格式](src/modules/workspace/services/workspaceApi.ts) · [資料庫寫入](server/workspaces/store.ts)
+- **歷程基準。** 每次儲存從資料庫重播實際歷程末版，與即將被取代的已存草稿逐欄比對。遇到舊程式曾單獨覆寫草稿，或末版差異重播出的模型文字已損壞時，會把仍可驗證的草稿按原 `updated_at` 補為完整快照，再以此快照記錄新修改。[歷程寫入與重播](server/workspaces/history.ts)
+- **比較版本。** 每次開啟一份學生工作區會取得一個獨立的 `editingSession`，同一次開啟的各個儲存批次及重送共用此識別。依學生、專案及原始版號順序分組，重新開啟工作區或相鄰兩筆設計修改間隔達 10 分鐘即另開階段，每個作品在階段內各自記錄首版 `firstVersion`、末版 `version` 與修改次數 `count`。README 與 C4 交錯編輯都會延續同一階段。舊版用戶端與既有資料缺少識別時依編輯時間分組，若時間倒退則另起階段。最新階段立即可讀，過程中的每一筆仍保有原始版號。[分組規則](src/modules/workspace/model/designSession.ts)
+- **一致性。** 首次寫入傳 `revision: null`，後續傳上次成功的 revision 與 `X-Workspace-Account`。同一 D1 batch 先追加歷程，再寫工作區。資料庫觸發器要求新工作區的 `history_version` 等於該帳號與專案的歷程末版，空歷程填 0。舊程式略過欄位或同一版本競寫失敗時，整批回滾。每批有固定 `writeId`，同一帳號、專案、前版與批次重送可取得原收據。首頁與學生名單繼續以工作區最新成功儲存時間判定狀態。
 - **輸入限制。** README 上限 100,000 個 JavaScript 字串長度單位，Repo 欄位上限 300，可空白或為可剖析的 GitHub 網址／簡寫，模型套用完整 C4 驗證。工作區 HTTP body 限 6 MiB，超過回 413。前端輸入半個網址時保留上一個有效值供自動儲存，明確清空可移除綁定。
 - **逾期鎖定。** 學生頁面依台北截止時間安排計時，也會採用伺服器回傳的 `deadlinePassed` 鎖定。此時仍可閱讀、查詢已有 Repo、匯出 C4，畫面顯示截止與最後儲存時間。伺服器在每次 PUT 重新讀專案期限。管理員自己的作業可繼續寫入。
 - **學生名單。** 管理員讀取有效非管理員帳號，再以專案 LEFT JOIN 工作區，未作答者也會出列。有 revision 即列已繳交，連空白快照只要成功儲存也算。先排已繳交者，再按姓名、信箱。可搜尋姓名／信箱或篩選全部、已繳、未繳、逾期。逾期篩選涵蓋逾時仍未繳及最後儲存晚於期限兩種情況。
-- **唯讀檢視。** 頁首顯示學生姓名、時間及目前位置。上一位／下一位依篩選結果移動，若直接開啟的學生不在篩選內則採完整名單。可檢視 README 原始碼／閱讀版、C4 層級與倉庫資料，匯出模型。不掛載自動儲存元件。讀取其他學生是管理員權限，PUT 的寫入對象一律來自登入 session。
+- **唯讀檢視。** 頁首顯示學生姓名、時間及目前位置。上一位／下一位依篩選結果移動，若直接開啟的學生不在篩選內則採完整名單。可檢視 README 原始碼／閱讀版、C4 層級與倉庫資料，匯出模型。檢視模式停用儲存佇列。讀取其他學生是管理員權限，PUT 的寫入對象一律來自登入 session。
 
 <a id="design"></a>
 
 ### 4.4 README 與 C4 編輯器
 
-| 操作 | 模型與畫面的對應 |
-| --- | --- |
-| 編輯設計文件 | `DesignDocument` 可在原始碼和 GFM Markdown 閱讀模式間切換。空白個人文件預設開啟編輯，有既存內容或唯讀時預設閱讀。README 經由工作區存檔，C4 模型歷史只管理圖。 |
-| 探索階層 | C1 Context、C2 Container、C3 Component、C4 Code 最多四層。根層顯示 `parentId=null` 的節點，雙擊可展開節點進入其直接子層，麵包屑可返回上層。程式依父鏈深度判定層級，`code` 是葉節點。僅兩端都在當前可見集合內的關係才畫出。 |
-| 建立節點 | 進入建立模式後，在空畫布或邊界內按左鍵採預設大小（280 × 230），拖出矩形可指定大小（最小 120 × 100）。座標轉成目前範圍的模型座標。建立根節點預設 system，system 下為 container、container 下為 component、component 下為 code，person 下為 component。新增後打開屬性面板。 |
-| 編輯節點與連線 | 右鍵節點或邊可編輯／刪除。節點有名稱與職責，C2、C3 額外顯示技術。連線由來源拉至目的端，禁止自連及重複同向連線，建好即開啟關係描述欄。面板顯示來源 → 目標。檔案格式另外保存關係的 technology。刪除節點遞迴刪掉後代和相連的邊。 |
-| 虛線框縮放 | C2～C4 的虛線框代表上層元素，沒有選取狀態。游標移到左右邊、上下邊或四角時，分別顯示水平、垂直或對角縮放箭頭。直接拖曳即可調整大小，框線維持虛線，子節點保持原位。結果寫入上層元素的 `boundary`。建立節點模式也保留框邊與角落的縮放手勢。唯讀或鎖定畫布時停用縮放。 |
-| 畫布與拖移 | 畫布有控制列、縮圖與說明。點一下框內空白處會關閉屬性面板。一般編輯模式下，拖曳框內空白處會帶走手勢開始時與框相交的可見節點，僅觸邊的節點留在原位。節點拖到框外仍保留原本 `parentId`。框本身不能連線。選取與自動量測只更新畫布狀態，使用者調整尺寸及拖曳完成的位置才進入模型。 |
-| 復原與重做 | `modelHistory` 以 `past / present / future` 保存圖的快照，上限 100 個過去步驟。一次手勢或同一編輯群組可合併成一步。有效新編輯清除 redo，未變更保留 redo。復原刪除會連同子樹與邊一起回復。 |
-| 匯入與匯出 | 只有 C4 分頁顯示檔案動作。匯入上限 5 MiB，`parseC4File` 支援 UTF-8 BOM。整張圖驗證通過才替換，切到圖表並重設當前選取／層級，替換本身可復原。失敗時保留當前圖並顯示原因類別。匯出先驗證再產生 `c4-model.json`。唯讀與逾期模式均保留匯出。 |
+| 操作                   | 模型與畫面的對應                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 編輯設計文件           | `DesignDocument` 可在原始碼和 GFM Markdown 閱讀模式間切換。空白個人文件預設開啟編輯，有既存內容或唯讀時預設閱讀。每次內容變化進入設計歷程。                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 回看設計歷程           | 管理員在學生的「設計架構」開啟歷程後，各分頁以有編輯該作品的階段計版。雙卡預設比較最早與最新階段內該作品的末稿，顯示階段起訖時間與該作品的修改次數；若只有一階段但含多次修改（`firstVersion < version`），可直接比較「階段初稿」與「階段末稿」並隱藏版本滑桿，僅有一筆紀錄時右卡提示需要下一個階段。兩側可獨立選版，窄螢幕可橫向捲動。兩版載入後預設開啟「標示差異」，教師可隨時關閉；C4 另提供「包含位置與大小」（預設關閉）與「同步層級」（預設開啟）開關。README 兩版內容相同時顯示提示；C4 顯示圖例、相同提示或僅排版變動提示，各卡亦標記該層與子層狀態。切回分頁會保留選版，離開歷程可回到原學生的設計分頁。 |
+| 探索階層               | C1 Context、C2 Container、C3 Component、C4 Code 最多四層。根層顯示 `parentId=null` 的節點，雙擊可展開節點進入其直接子層，麵包屑可返回上層。程式依父鏈深度判定層級，`code` 是葉節點。僅兩端都在當前可見集合內的關係才畫出。                                                                                                                                                                                                                                                                                                                                                                                        |
+| 建立節點               | 進入建立模式後，在空畫布或邊界內按左鍵採預設大小（280 × 230），拖出矩形可指定大小（最小 120 × 100）。座標轉成目前範圍的模型座標。建立根節點預設 system，system 下為 container、container 下為 component、component 下為 code，person 下為 component。新增後打開屬性面板。                                                                                                                                                                                                                                                                                                                                         |
+| 編輯節點與連線         | 右鍵節點或邊可編輯／刪除。節點有名稱與職責，C2、C3 額外顯示技術。連線由來源拉至目的端，禁止自連及重複同向連線，建好即開啟關係描述欄。面板顯示來源 → 目標。檔案格式另外保存關係的 technology。刪除節點遞迴刪掉後代和相連的邊。                                                                                                                                                                                                                                                                                                                                                                                     |
+| 平移、縮放、框線與幾何 | 畫布有控制列、縮圖與說明。虛線框代表上層元素，框本身不能連線。拖動時帶走手勢開始當下與框相交的可見節點，僅觸邊的節點留在原位。調整框大小保留節點位置。拖到框外仍保留原本 `parentId`。選取與自動量測只在畫布本地更新，使用者調整尺寸及拖曳完成的位置才進入模型。                                                                                                                                                                                                                                                                                                                                                   |
+| 復原與重做             | `modelHistory` 以 `past / present / future` 保存圖的快照，上限 100 個過去步驟。一次手勢或同一編輯群組可合併成一步。有效新編輯清除 redo，未變更保留 redo。復原刪除會連同子樹與邊一起回復。每次實際更動的結果，包括匯入、復原、重做與清空，都另外存入持久設計歷程。只切換檢視或修改 Repo 不增版。                                                                                                                                                                                                                                                                                                                   |
+| 匯入與匯出             | 只有 C4 分頁顯示檔案動作。匯入上限 5 MiB，`parseC4File` 支援 UTF-8 BOM。整張圖驗證通過才替換，切到圖表並重設當前選取／層級，替換本身可復原。失敗時保留當前圖並顯示原因類別。匯出先驗證再產生 `c4-model.json`。唯讀與逾期模式均保留匯出。                                                                                                                                                                                                                                                                                                                                                                          |
 
 交換格式為 `{ format: "cap-c4", version: 1, nodes, relationships }`。節點種類限 person、system、container、component、code。最多 500 節點、1,000 關係，ID 在各自集合內唯一，節點不得使用保留 ID `__c4_boundary__`。父節點及連線端點必須存在，父鏈無環，code 不得有子節點。座標須為有限數，選填尺寸與框線的寬高必須為正。節點 ID／名稱／分類／職責／技術的上限依序為 128／200／64／2,000／200，關係 ID／描述／技術為 128／200／200。驗證後只輸出契約欄位，畫布的暫態資料不進入檔案。
 
 <a id="repository"></a>
+
+**README 差異。** 一般工作區的閱讀模式和歷程雙卡都由同一個元件處理 GFM 排版及空白提示。歷程另外提供差異標記與異動行號。[共用閱讀元件](src/shared/ui/MarkdownContent.tsx) · [工作區 README](src/modules/c4-editor/ui/DesignDocument.tsx)
+
+左卡以刪除線標示移除文字，右卡以下畫線標示新增文字。先用行比對定位（上限 2,048），再以字元比對（上限 512）或保留空白的詞彙比對（上限 1,024）細分，大片改寫超過比對上限則以整段標記。色彩套用在 GFM 排版後的內容上，連結網址、程式碼區塊等變動也能展開檢查帶行號的原始行。[文字比對](src/modules/workspace/model/readmeDiff.ts) · [Markdown 標記](src/modules/workspace/ui/ReadmeComparison.tsx)
+
+**C4 差異。** 一般工作區與歷程共用 [C4Architect](src/modules/c4-editor/ui/C4Architect.tsx)、[C4Diagram](src/modules/c4-editor/ui/C4Diagram.tsx) 和 [C4Canvas](src/modules/c4-editor/ui/C4Canvas.tsx)。歷程以 `importRevision` 取代重新掛載並透過受控 `scopeId` 與 `onNavigate` 支援跨版維持與同步層級；若某版尚未建立目前檢視的子層級，該側顯示麵包屑與缺失層級提示以便返回。預設僅比對語意欄位（`label`、`kind`、`category`、`description`、`technology`、`parentId`）及連線端點／描述／技術，開啟「包含位置與大小」才納入 `x`、`y`、`width`、`height`，僅有位置或尺寸變動時上方顯示純排版提示。修改語意統一使用 `--warning` 標示外框、連線與徽章。內層節點及兩端同屬該子層的連線變動會累計至各上層節點的 `subtrees`，於卡片底部顯示 `+ / Δ / −` 內層角標，並在 [ModelSummary](src/modules/workspace/ui/ModelSummary.tsx) 提供可點擊跳轉的變動元件清單；存放於父節點的內層畫布邊界仍排除於節點欄位比較之外。該版本在當層無標記時顯示提示，關閉標記則可瀏覽該層所有項目。[模型比對](src/modules/workspace/model/c4Diff.ts) · [畫布投影](src/modules/c4-editor/model/flowElements.ts) · [欄位清單](src/modules/workspace/ui/ModelSummary.tsx)
 
 ### 4.5 GitHub 倉庫、分支、檔案與提交
 
@@ -185,12 +209,12 @@ sequenceDiagram
 4. **提交歷史與差異。** 歷史每頁 10 筆。有下一頁時可用 `per_page=1` 與 `Link` 推算精確總數，計數失敗保留首頁並以現有資訊估計。使用者展開提交才讀取 stats、變動檔案與 patch，每頁最多 100 個檔案。更多提交依 SHA 去重、更多檔案依檔名去重。檔案可個別展開，Unified 顯示原始增刪行，Split 依 hunk 對齊舊／新行、補空列及保留無結尾換行標記。無文字 patch、無變動與讀取失敗各有提示。
 5. **負載與錯誤。** 初次預設分支同步遇部分次要端點失敗可回傳空區段，明確指定或切換分支時樹／提交失敗會回報錯誤。缺少 token 回 503，達配額回 429，主查詢失敗對應 404 或 502。僅跟隨 GitHub API 同源重新導向。快取的不可公開判定會套用於後續子查詢。程式另依上游 OAuth scope 標頭決定是否補查可見性，部署以限讀公開倉庫的 token 為前提。
 
-| 位置 | 快取或限制策略 | 對使用者的影響 |
-| --- | --- | --- |
-| 瀏覽器 `repository/services/github.ts` | 最多 500 組成功的提交詳情，依倉庫、SHA、頁碼索引。畫面另保留已合併的檔案。 | 重複展開可直接顯示，錯誤可重試。 |
-| Worker `server/github/cache.ts` | 依 fetch 實例與 token 身分隔離。ETag 快取最多 1,000 筆、1 小時，本文長度上限 2 × 1024² 字元。304 沿用舊內容，合併新標頭。相同在途 URL 共用一次上游請求。 | 重複同步仍能更新配額資訊及保留分頁連結。 |
-| Worker 的提交與可見性 | 完整 40 位十六進位 SHA 的成功詳情依頁快取 6 小時，最多 500 筆，patch 合計逾 1,000,000 字元略過快取。可見性最多 1,000 筆、10 分鐘。 | 同一伺服器 token 下的公開詳情可被不同登入者重用。 |
-| Worker `server/github/rateLimit.ts` | 每使用者 60 秒 30 次、同時最多 6 筆，最多保留 5,000 個使用者桶。拒絕時提供 `Retry-After`，處理結束釋放並行額度。 | 限流及快取位於 Worker 執行個體記憶體。GitHub 路由對瀏覽器送 `private, no-store`。 |
+| 位置                                   | 快取或限制策略                                                                                                                                           | 對使用者的影響                                                                    |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 瀏覽器 `repository/services/github.ts` | 最多 500 組成功的提交詳情，依倉庫、SHA、頁碼索引。畫面另保留已合併的檔案。                                                                               | 重複展開可直接顯示，錯誤可重試。                                                  |
+| Worker `server/github/cache.ts`        | 依 fetch 實例與 token 身分隔離。ETag 快取最多 1,000 筆、1 小時，本文長度上限 2 × 1024² 字元。304 沿用舊內容，合併新標頭。相同在途 URL 共用一次上游請求。 | 重複同步仍能更新配額資訊及保留分頁連結。                                          |
+| Worker 的提交與可見性                  | 完整 40 位十六進位 SHA 的成功詳情依頁快取 6 小時，最多 500 筆，patch 合計逾 1,000,000 字元略過快取。可見性最多 1,000 筆、10 分鐘。                       | 同一伺服器 token 下的公開詳情可被不同登入者重用。                                 |
+| Worker `server/github/rateLimit.ts`    | 每使用者 60 秒 30 次、同時最多 6 筆，最多保留 5,000 個使用者桶。拒絕時提供 `Retry-After`，處理結束釋放並行額度。                                         | 限流及快取位於 Worker 執行個體記憶體。GitHub 路由對瀏覽器送 `private, no-store`。 |
 
 <a id="preferences"></a>
 
@@ -198,11 +222,11 @@ sequenceDiagram
 
 首頁的設定按鈕可開啟語言、外觀、配色三個區塊，一次展開一個。登入時可從同一視窗進入目前帳號編輯，關閉設定會收合區塊。設定元件亦支援無帳號時只顯示一般偏好。
 
-| 偏好 | 選項、解析規則與作用 |
-| --- | --- |
+| 偏好                     | 選項、解析規則與作用                                                                                                                                                                                                              |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cap.languagePreference` | 自動、English、繁體中文。自動依瀏覽器語言清單取第一個英文或中文，無支援項目採英文。監聽 `languagechange`，同步頁面標題及 HTML `lang`。兩語系使用一致的語意 key 及參數，插值只展開一次。學生自行撰寫的 README、C4 與網址保持原文。 |
-| `cap.themeMode` | system、light、dark。system 監聽 `prefers-color-scheme`，更新根元素的 `dark` class 及 `colorScheme`。 |
-| `cap.themePalette` | blue（預設）、lavender、sage、slate。色票含明／暗主色及底色，根元素 `data-theme-palette` 對應 CSS 變數。 |
+| `cap.themeMode`          | system、light、dark。system 監聽 `prefers-color-scheme`，更新根元素的 `dark` class 及 `colorScheme`。                                                                                                                             |
+| `cap.themePalette`       | blue（預設）、lavender、sage、slate。色票含明／暗主色及底色，根元素 `data-theme-palette` 對應 CSS 變數。                                                                                                                          |
 
 三項設定以 `useStoredPreference` 寫入本機瀏覽器。無法取用儲存空間時仍以記憶體狀態運作。
 
@@ -212,23 +236,24 @@ sequenceDiagram
 
 `:id` 為專案或管理對象 ID。下表的「同源」指自訂寫入 handler 驗證 `Origin` 必須等於請求網址的 origin。Better Auth 的驗證路由由框架掛載。
 
-| 方法與路徑 | 權限／輸入 | 成功回應與主要例外 |
-| --- | --- | --- |
-| `GET /api/session` | 訪客或登入者 | `{user}` 或 `{user:null}`，軟刪除帳號亦為 null。 |
-| `POST /api/auth/sign-in/email`、`GET /api/auth/get-session`、`POST /api/auth/sign-out` | Better Auth 電郵登入、讀取／撤銷 session | 登入發 Cookie，登出後舊 session 失效。`/api/auth/sign-up/email` 停用公開註冊。 |
-| `POST /api/auth/admin/create-user` | 管理員，白名單欄位經 `auth.ts` 前置 hook 正規化 | 建立 user 及 credential。資料錯誤 400，未登入／非管理員由驗證層拒絕。 |
-| `PATCH /api/account`、`PATCH /api/account/password` | 本人、同源。分別送姓名與信箱，或舊／新密碼 | `{success,signedOut}`。資料或舊密碼錯 400、衝突 409。 |
-| `GET /api/admin/accounts` | 管理員 | `{users,currentUserId}`，排除已刪除帳號。 |
-| `PATCH /api/admin/accounts/:id`、`PATCH /api/admin/accounts/:id/password` | 管理員、同源。前者送姓名、信箱、角色，後者依目標身分送密碼 | 成功回 `{success,signedOut}`。找不到 404，重複信箱、受保護身分或並行衝突 409。 |
-| `DELETE /api/admin/accounts/:id` | 管理員、同源 | 撤銷目標 session 並軟刪除。成功回 `{success:true}`，不存在 404，受保護或自刪 409。 |
-| `GET /api/projects` | 已登入、有效帳號 | `{projects,workspaceStatuses}`，目錄按序且只含附件中繼資料。已存狀態以當前帳號與可見專案為限。 |
-| `POST /api/projects`、`PATCH /api/projects/:id` | 管理員、同源，接受 multipart 或 JSON | 建立 201／修改 200 並回 `{project}`。無效欄位或附件 400，編輯已刪專案 404。 |
-| `PUT /api/projects` | 管理員、同源，body 僅 `orderedIds`，最大 64 KiB、1,000 個不重複 ID | 回 `{projects}`。格式錯 400，集合與有效專案不符或唯一條件衝突 409。 |
-| `DELETE /api/projects/:id` | 管理員、同源 | 軟刪除並重編序號，回 `{success:true}` 或 404。 |
-| `GET /api/projects/:id/attachments/:attachmentId` | 已登入，專案及附件皆有效 | `application/octet-stream`，UTF-8 檔名、`nosniff`、`private, no-store`。找不到回 404。 |
-| `GET /api/projects/:id/workspace` | 預設本人。管理員可帶 `?userId=` 查指定學生，或 `?list=students` 列學生 | 本人或學生回 `WorkspaceSnapshot`，名單回 `{students}`。越權 403，無有效專案／目標 404。 |
-| `PUT /api/projects/:id/workspace` | 本人、同源，`X-Workspace-Account` 與 session 相符。送 `{revision,draft}` | 回 `{revision,updatedAt}`。帳號不符或學生逾期 403，輸入錯 400，專案消失 404，版本衝突 409，過大 413。 |
-| `GET /api/github/repository` | 已登入，必填 `repo`。可帶 `branch` 讀完整資料，`scope=branch&branch=…` 讀分支快照，`scope=branches&page=N` 讀分支頁，`branch=…&page=N` 讀提交頁，`commit=…` 及選填 `page=N` 讀變動檔案 | 各分支回 `RepoBundle`、`RepoBranchSnapshot`、`RepoBranchesPage`、`RepoCommitsPage` 或 `RepoCommitDetails`。頁碼從 1 起，參數錯 400。提交細節取得失敗也可能回含 `diffError` 的結果。 |
+| 方法與路徑                                                                             | 權限／輸入                                                                                                                                                                             | 成功回應與主要例外                                                                                                                                                                                                                                                                                                                       |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/session`                                                                     | 訪客或登入者                                                                                                                                                                           | `{user}` 或 `{user:null}`，軟刪除帳號亦為 null。                                                                                                                                                                                                                                                                                         |
+| `POST /api/auth/sign-in/email`、`GET /api/auth/get-session`、`POST /api/auth/sign-out` | Better Auth 電郵登入、讀取／撤銷 session                                                                                                                                               | 登入發 Cookie，登出後舊 session 失效。`/api/auth/sign-up/email` 停用公開註冊。                                                                                                                                                                                                                                                           |
+| `POST /api/auth/admin/create-user`                                                     | 管理員，白名單欄位經 `auth.ts` 前置 hook 正規化                                                                                                                                        | 建立 user 及 credential。資料錯誤 400，未登入／非管理員由驗證層拒絕。                                                                                                                                                                                                                                                                    |
+| `PATCH /api/account`、`PATCH /api/account/password`                                    | 本人、同源。分別送姓名與信箱，或舊／新密碼                                                                                                                                             | `{success,signedOut}`。資料或舊密碼錯 400、衝突 409。                                                                                                                                                                                                                                                                                    |
+| `GET /api/admin/accounts`                                                              | 管理員                                                                                                                                                                                 | `{users,currentUserId}`，排除已刪除帳號。                                                                                                                                                                                                                                                                                                |
+| `PATCH /api/admin/accounts/:id`、`PATCH /api/admin/accounts/:id/password`              | 管理員、同源。前者送姓名、信箱、角色，後者依目標身分送密碼                                                                                                                             | 成功回 `{success,signedOut}`。找不到 404，重複信箱、受保護身分或並行衝突 409。                                                                                                                                                                                                                                                           |
+| `DELETE /api/admin/accounts/:id`                                                       | 管理員、同源                                                                                                                                                                           | 撤銷目標 session 並軟刪除。成功回 `{success:true}`，不存在 404，受保護或自刪 409。                                                                                                                                                                                                                                                       |
+| `GET /api/projects`                                                                    | 已登入、有效帳號                                                                                                                                                                       | `{projects,workspaceStatuses}`，目錄按序且只含附件中繼資料。已存狀態以當前帳號與可見專案為限。                                                                                                                                                                                                                                           |
+| `POST /api/projects`、`PATCH /api/projects/:id`                                        | 管理員、同源，接受 multipart 或 JSON                                                                                                                                                   | 建立 201／修改 200 並回 `{project}`。無效欄位或附件 400，編輯已刪專案 404。                                                                                                                                                                                                                                                              |
+| `PUT /api/projects`                                                                    | 管理員、同源，body 僅 `orderedIds`，最大 64 KiB、1,000 個不重複 ID                                                                                                                     | 回 `{projects}`。格式錯 400，集合與有效專案不符或唯一條件衝突 409。                                                                                                                                                                                                                                                                      |
+| `DELETE /api/projects/:id`                                                             | 管理員、同源                                                                                                                                                                           | 軟刪除並重編序號，回 `{success:true}` 或 404。                                                                                                                                                                                                                                                                                           |
+| `GET /api/projects/:id/attachments/:attachmentId`                                      | 已登入，專案及附件皆有效                                                                                                                                                               | `application/octet-stream`，UTF-8 檔名、`nosniff`、`private, no-store`。找不到回 404。                                                                                                                                                                                                                                                   |
+| `GET /api/projects/:id/workspace`                                                      | 預設本人。管理員可帶 `?userId=` 查指定學生，或 `?list=students` 列學生                                                                                                                 | 本人或學生回 `WorkspaceSnapshot`，名單回 `{students}`。越權 403，無有效專案／目標 404。                                                                                                                                                                                                                                                  |
+| `PUT /api/projects/:id/workspace`                                                      | 本人、同源，`X-Workspace-Account` 與 session 相符。送 `{revision,draft}`，可附 `writeId`、`editedAt` 及 `earlier`。較早狀態依新到舊列出變更的設計欄位，後端還原編輯順序並驗證每一版    | 回 `{revision,updatedAt}`。帳號不符或學生逾期 403，輸入錯 400，專案消失 404，版本衝突 409，過大 413。                                                                                                                                                                                                                                    |
+| `GET /api/projects/:id/design-history?userId=…`                                        | 管理員、有效專案及有效學生。`version` 是正整數，`changesAfter`、`sessionsAfter` 是非負整數，三種查詢互斥。                                                                             | 預設 `{total}` 計原始版本。`version` 讀回一筆完整內容，`changesAfter` 回各分頁逐筆版號及游標。`sessionsAfter` 回 `{sessions,next}`，每段含編輯識別、起訖時間及各作品的首版版號 `firstVersion`、最後原始版號 `version` 與修改筆數 `count`。各頁以原始版號續讀，前端合併跨頁的同一階段。學生回 403，參數錯回 400，目標或版本不存在回 404。 |
+| `GET /api/github/repository`                                                           | 已登入，必填 `repo`。可帶 `branch` 讀完整資料，`scope=branch&branch=…` 讀分支快照，`scope=branches&page=N` 讀分支頁，`branch=…&page=N` 讀提交頁，`commit=…` 及選填 `page=N` 讀變動檔案 | 各分支回 `RepoBundle`、`RepoBranchSnapshot`、`RepoBranchesPage`、`RepoCommitsPage` 或 `RepoCommitDetails`。頁碼從 1 起，參數錯 400。提交細節取得失敗也可能回含 `diffError` 的結果。                                                                                                                                                      |
 
 <a id="data"></a>
 
@@ -246,6 +271,9 @@ erDiagram
     course_project ||--o{ project_attachment : "教材附件"
     project_attachment ||--o{ project_attachment_part : "二進位分段"
     personal_workspace ||--o{ personal_workspace_part : "JSON 分段"
+    user ||--o{ design_version : "設計作者"
+    course_project ||--o{ design_version : "作業歷程"
+    design_version ||--o{ design_version_part : "完整內容或差異分段"
     verification {
         text id PK
         text identifier
@@ -253,28 +281,32 @@ erDiagram
     }
 ```
 
-| 資料表 | 識別、內容及主要存取方式 |
-| --- | --- |
-| `user` | `id` 主鍵、email 唯一。姓名、驗證狀態、角色、停權、建立／更新時間及 `deleted`。`(deleted,createdAt)` 支援帳號列表，`(deleted,role,banned)` 支援有效管理員條件。 |
-| `account` | `id` 主鍵，以 `userId` 外鍵／索引連回 user。`providerId=credential` 的 password 欄保存雜湊。框架亦定義 provider 識別及 token 等欄。 |
-| `session` | `id` 主鍵，token 唯一，`userId` 外鍵並有索引，含到期／建立／更新時間及連線相關欄位。支援依帳號批次撤銷。 |
-| `verification` | 框架驗證記錄，含 identifier、value、到期及時間戳，identifier 有索引。 |
-| `course_project` | `id` 主鍵，`data` JSON 保存 id、title、dueDate、points、content。`project_index` 獨立排序，另有 created_by、created_at、deleted。僅有效且序號大於零時強制序號唯一。`(deleted,project_index,id)` 支援清單。 |
-| `project_attachment` | `(project_id,attachment_id)` 複合主鍵，name、size、deleted。`(deleted,project_id,name,attachment_id,size)` 索引涵蓋目錄所需欄位，可直接依專案、檔名、ID 列出。 |
-| `project_attachment_part` | 主鍵為 `(project_id,attachment_id,part)`。上傳位元組每 384 KiB 切段後轉 Base64 存 content，空檔僅需中繼資料。下載以 LEFT JOIN 按 part 重組，確保空檔也可取回。 |
-| `personal_workspace` | `revision` 為 UUID 主鍵，`(project_id,user_id)` 唯一，另有 `updated_at` 與單欄 user_id 索引。工作區與專案的有效性由查詢條件檢查。每次成功寫入以新版本取代舊版。 |
-| `personal_workspace_part` | `(revision,part)` 複合主鍵，content 保存 JSON 字串片段。每段最多 384 KiB，以 UTF-8 位元組計算且不切斷代理對。依 part 串接解析後再次驗證 C4。 |
+| 資料表                    | 識別、內容及主要存取方式                                                                                                                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`                    | `id` 主鍵、email 唯一。姓名、驗證狀態、角色、停權、建立／更新時間及 `deleted`。`(deleted,createdAt)` 支援帳號列表，`(deleted,role,banned)` 支援有效管理員條件。                                                                                   |
+| `account`                 | `id` 主鍵，以 `userId` 外鍵／索引連回 user。`providerId=credential` 的 password 欄保存雜湊。框架亦定義 provider 識別及 token 等欄。                                                                                                               |
+| `session`                 | `id` 主鍵，token 唯一，`userId` 外鍵並有索引，含到期／建立／更新時間及連線相關欄位。支援依帳號批次撤銷。                                                                                                                                          |
+| `verification`            | 框架驗證記錄，含 identifier、value、到期及時間戳，identifier 有索引。                                                                                                                                                                             |
+| `course_project`          | `id` 主鍵，`data` JSON 保存 id、title、dueDate、points、content。`project_index` 獨立排序，另有 created_by、created_at、deleted。僅有效且序號大於零時強制序號唯一。`(deleted,project_index,id)` 支援清單。                                        |
+| `project_attachment`      | `(project_id,attachment_id)` 複合主鍵，name、size、deleted。`(deleted,project_id,name,attachment_id,size)` 索引涵蓋目錄所需欄位，可直接依專案、檔名、ID 列出。                                                                                    |
+| `project_attachment_part` | 主鍵為 `(project_id,attachment_id,part)`。上傳位元組每 384 KiB 切段後轉 Base64 存 content，空檔僅需中繼資料。下載以 LEFT JOIN 按 part 重組，確保空檔也可取回。                                                                                    |
+| `personal_workspace`      | `revision` 為 UUID 主鍵，`(project_id,user_id)` 唯一，另有 `updated_at`、`history_version` 與單欄 user_id 索引。升級前的舊列可為 null，下一次成功寫入時核對並填入歷程版號。工作區與專案的有效性由查詢條件檢查。每次成功寫入以新版本取代舊版。     |
+| `personal_workspace_part` | `(revision,part)` 複合主鍵，content 保存 JSON 字串片段。每段最多 384 KiB，以 UTF-8 位元組計算且不切斷代理對。依 part 串接解析後再次驗證 C4。                                                                                                      |
+| `design_version`          | 每個帳號與專案的全域 `version` 自 1 連續編號。記錄編輯時間、可空白的工作區開啟識別 `editing_session`、快照標記和 `changed_fields`（1 為 README、2 為 C4、3 為兩者）。內容以相鄰狀態比對，復原、重做和清空均保留，只改時間或 Repo 不增加設計版本。 |
+| `design_version_part`     | 以 `(id,part)` 保存 UTF-8 分段。補存舊草稿、第 1、33、65… 版或差異 JSON 超過 32,768 個 UTF-16 單位時寫完整設計。其餘只記錄 README／模型 JSON 的替換位置、刪除長度及插入文字。讀取任一版從最近完整快照依序套用最多 31 次差異。                     |
 
 附件的專案外鍵、附件分段的複合外鍵，以及帳號／工作區／分段的外鍵均設 `ON DELETE CASCADE`。管理介面的軟刪除採 UPDATE，故不觸發實體刪除的級聯。工作區的版本更替則真的刪除舊 revision，連帶移除舊分段，整批寫入失敗會回滾。[業務 schema](db/schema.ts) · [含驗證資料表及索引的 migration](db/migrations/20261125030959_futuristic_reptil.sql)
+
+上線前依序套用 migration，並一起更新工作區寫入服務。歷程版號檢查啟用後，舊版服務的草稿寫入會失敗。歷程 migration 按原儲存時間與原分段建立既有作業的第 1 版。新建且尚無儲存紀錄的工作區在首次設計變動後才有版本。修改類型 migration 從既有差異回填標記。舊完整快照在讀取清單時與前版比對，空白初始快照不列入分頁版數。原始版號、內容與時間保留。舊制度下已遭覆寫的中間草稿，需要當時的獨立備份才能核實。[設計歷程 migration](db/migrations/20261126111819_cynical_luke_cage.sql) · [修改類型 migration](db/migrations/20261127165852_giant_morlun.sql) · [工作區歷程版號檢查](db/migrations/20261128030852_overrated_crystal.sql) · [編輯階段欄位](db/migrations/20261128053849_goofy_the_stranger.sql) · [儲存與回讀實作](server/workspaces/history.ts)
 
 <a id="build"></a>
 
 ## 7. 建置、部署與查證入口
 
-| 環節 | 專案中的實作 |
-| --- | --- |
-| 工具鏈 | `package.json` 宣告 Node `^26.13.1` 與 pnpm `^12.23.0`。`pnpm-workspace.yaml` 的 catalog 對齊 Vite 與 Vite+，`pnpm-lock.yaml` 鎖定安裝版本。`tsconfig.json` 開啟 strict 並定義前後端共用的路徑別名。 |
-| 開發及建置 | `pnpm run Prepare` 執行 Vite+ 設定及 `void prepare`，產生 `.void/` 型別與 Better Auth schema。`pnpm exec void db migrate` 套用本機資料表。`pnpm run Dev` 啟動，`pnpm run Build` 先檢查型別再建置，`pnpm run Preview` 預覽。 |
+| 環節          | 專案中的實作                                                                                                                                                                                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 工具鏈        | `package.json` 宣告 Node `^26.13.1` 與 pnpm `^12.23.0`。`pnpm-workspace.yaml` 的 catalog 對齊 Vite 與 Vite+，`pnpm-lock.yaml` 鎖定安裝版本。`tsconfig.json` 開啟 strict 並定義前後端共用的路徑別名。                                                         |
+| 開發及建置    | `pnpm run Prepare` 執行 Vite+ 設定及 `void prepare`，產生 `.void/` 型別與 Better Auth schema。`pnpm exec void db migrate` 套用本機資料表。`pnpm run Dev` 啟動，`pnpm run Build` 先檢查型別再建置，`pnpm run Preview` 預覽。                                  |
 | 前端與 Worker | `vite.config.ts` 延遲載入 Void、Void React、React Compiler 與 Tailwind CSS 4 外掛。`void.config.ts` 設定 HTML、favicon 與 Cloudflare 目標，Worker 名為 `cap`。產物包括用戶端資產與 Worker 輸出。`pnpm run Deploy` 呼叫 `void deploy --platform cloudflare`。 |
-| 環境與初始化 | `env.ts` 宣告選填的伺服器端 `GITHUB_TOKEN`。未配置時影響 Repo 同步，其餘工作區存取獨立運作。本機與遠端 D1 分別套用 migration 及初始管理員 SQL。`Admin:prepare` 只產生 SQL，`Admin:apply` 對指定的本機 SQL 執行套用。 |
-| 品質檢查 | `pnpm run Check` 整合格式、lint 與型別檢查，另有 `Fmt`、`Lint`、`Typecheck`。`.vite-hooks/pre-commit` 執行 `vp staged`。`pnpm run Test` 與 `Test:watch` 使用 Node 測試環境。另外兩支整合腳本直接連本機服務。詳見 [測試清冊與執行條件](Test.md)。 |
+| 環境與初始化  | `env.ts` 宣告選填的伺服器端 `GITHUB_TOKEN`。未配置時影響 Repo 同步，其餘工作區存取獨立運作。本機與遠端 D1 分別套用 migration 及初始管理員 SQL。`Admin:prepare` 只產生 SQL，`Admin:apply` 對指定的本機 SQL 執行套用。                                         |
+| 品質檢查      | `pnpm run Check` 整合格式、lint 與型別檢查，另有 `Fmt`、`Lint`、`Typecheck`。`.vite-hooks/pre-commit` 執行 `vp staged`。`pnpm run Test` 與 `Test:watch` 使用 Node 測試環境。另外兩支整合腳本直接連本機服務。詳見 [測試清冊與執行條件](Test.md)。             |

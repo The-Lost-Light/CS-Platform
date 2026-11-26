@@ -1,3 +1,4 @@
+import { useI18n } from "@modules/i18n";
 import { cn } from "@shared/ui";
 import {
   Handle,
@@ -18,10 +19,45 @@ import {
   type FlowNode,
 } from "../model/flowTypes";
 
+function NodeChangeLabel({ kind }: { kind: NonNullable<FlowNode["data"]["change"]> }) {
+  const { t } = useI18n();
+  return (
+    <span className="history-change-badge" data-change={kind}>
+      {t(`history.${kind}`)}
+    </span>
+  );
+}
+
+function NodeNestedChanges({ counts }: { counts: NonNullable<FlowNode["data"]["childChanges"]> }) {
+  const { t } = useI18n();
+  if (!counts.added && !counts.modified && !counts.removed) return null;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1 pt-1.5 border-t border-outline-subtle text-[11px]">
+      <span className="text-on-muted font-medium">{t("history.nestedChanges")}</span>
+      {counts.added > 0 && (
+        <span className="history-nested-pill" data-nested-change="added">
+          {`+${counts.added}`}
+        </span>
+      )}
+      {counts.modified > 0 && (
+        <span className="history-nested-pill" data-nested-change="modified">
+          {`Δ${counts.modified}`}
+        </span>
+      )}
+      {counts.removed > 0 && (
+        <span className="history-nested-pill" data-nested-change="removed">
+          {`−${counts.removed}`}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function C4Card({ data, selected }: NodeProps<FlowNode>) {
   return (
     <div
       aria-label={data.title}
+      data-change={data.change}
       style={{
         width: "100%",
         height: "100%",
@@ -50,11 +86,13 @@ function C4Card({ data, selected }: NodeProps<FlowNode>) {
         className="w-3! h-3! bg-secondary! border-2! border-surface!"
       />
       <div className="min-h-0 overflow-y-auto nowheel">
+        {data.change && <NodeChangeLabel kind={data.change} />}
         <div className="text-sm font-bold text-on-surface wrap-break-word">{data.title}</div>
         {data.technology && <div className="c4-node-tech">[{data.technology}]</div>}
         <p className="mt-2 text-xs text-on-muted wrap-break-word whitespace-pre-wrap leading-relaxed">
           {data.description}
         </p>
+        {data.childChanges && <NodeNestedChanges counts={data.childChanges} />}
       </div>
       <Handle
         type="source"

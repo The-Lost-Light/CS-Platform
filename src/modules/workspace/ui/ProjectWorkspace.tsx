@@ -15,6 +15,7 @@ import {
 import { GitHubRepoDashboard, RepositoryConnection } from "@modules/repository";
 import {
   Chip,
+  Button,
   FeedbackBanner,
   IconButton,
   IconLink,
@@ -25,6 +26,7 @@ import {
 } from "@shared/ui";
 import {
   AlertCircle,
+  ArrowLeft,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -33,14 +35,17 @@ import {
   FileText,
   FolderGit2,
   GitBranch,
+  History,
   Lock,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { useProjectWorkspace, type WorkspaceTab } from "../hooks/useProjectWorkspace";
+import { useWorkspaceAutosave } from "../hooks/useWorkspaceAutosave";
 import type { WorkspaceSnapshot } from "../model/personalWorkspace";
 import { AssignmentPanel } from "./AssignmentPanel";
+import { DesignHistory } from "./DesignHistory";
 import { SaveWorkspace } from "./SaveWorkspace";
 
 const toolbarRowClass = "mt-4 -mx-5 sm:-mx-6 border-t border-outline-subtle px-5 sm:px-6 pt-4";
@@ -88,19 +93,23 @@ export function ProjectWorkspace({
   now?: number;
 }) {
   const { t } = useI18n();
-  const {
-    repository,
-    draft,
-    revision,
-    setRevision,
-    activeTab,
-    setActiveTab,
-    designTab,
-    setDesignTab,
-  } = useProjectWorkspace(snapshot, undefined, initialActiveTab, initialDesignTab);
-  const { history, dispatchModel, designDoc, setDesignDoc } = draft;
-  const [lastSavedAt, setLastSavedAt] = useState<number | null>(snapshot.updatedAt ?? null);
+  const [lastSavedAt, setLastSavedAt] = useState(snapshot.updatedAt);
   const effectiveReadOnly = readOnly || deadlineLocked;
+  const [showHistory, setShowHistory] = useState(false);
+  const historyButtonId = useId();
+  const autosave = useWorkspaceAutosave(
+    project.id,
+    snapshot,
+    !effectiveReadOnly,
+    (_, time) => {
+      setLastSavedAt(time);
+      onWorkspaceSaved?.(project.id, time);
+    },
+    onDeadlineLocked,
+  );
+  const { repository, draft, activeTab, setActiveTab, designTab, setDesignTab } =
+    useProjectWorkspace(snapshot, undefined, initialActiveTab, initialDesignTab, autosave.update);
+  const { history, dispatchModel, designDoc, setDesignDoc } = draft;
 
   function handleActiveTabChange(tab: WorkspaceTab) {
     setActiveTab(tab);
@@ -119,6 +128,43 @@ export function ProjectWorkspace({
 
   const backLabel = t(onClose || closeHref ? "workspace.backToStudentList" : "common.backHome");
   const lateSaved = lastSavedAt !== null && isWorkspaceLate(project.dueDate, lastSavedAt);
+  const historyButton = (
+    <Button
+      id={historyButtonId}
+      icon={showHistory ? ArrowLeft : History}
+      variant="outlined"
+      onClick={() => {
+        setShowHistory(!showHistory);
+        requestAnimationFrame(() => document.getElementById(historyButtonId)?.focus());
+      }}
+    >
+      {t(showHistory ? "history.exit" : "history.open")}
+    </Button>
+  );
+
+  if (readOnly && showHistory) {
+    return (
+      <PageContainer variant="workspace" className="w-full px-3 sm:px-6 xl:w-[90%]">
+        <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold break-words">{project.title}</h1>
+            {studentName && (
+              <p className="text-sm text-on-muted">
+                {t("workspace.viewingStudent", { name: studentName })}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <DesignTabs designTab={designTab} onChangeDesignTab={handleDesignTabChange} history />
+            {historyButton}
+          </div>
+        </header>
+        <div role="tabpanel" id="design-history-panel" aria-labelledby={`design-tab-${designTab}`}>
+          <DesignHistory projectId={project.id} accountId={snapshot.accountId} tab={designTab} />
+        </div>
+      </PageContainer>
+    );
+  }
 
   return (
     <PageContainer variant="workspace">
@@ -192,22 +238,7 @@ export function ProjectWorkspace({
                 <span>{t("workspace.deadlineLockedBadge")}</span>
               </Chip>
             ) : (
-              <SaveWorkspace
-                projectId={project.id}
-                accountId={snapshot.accountId}
-                revision={revision}
-                updatedAt={lastSavedAt}
-                onSaved={(nextRevision, nextUpdatedAt) => {
-                  setRevision(nextRevision);
-                  setLastSavedAt(nextUpdatedAt);
-                  onWorkspaceSaved?.(project.id, nextUpdatedAt);
-                }}
-                onDeadlineLocked={onDeadlineLocked}
-                designDoc={designDoc}
-                nodes={history.present.nodes}
-                relationships={history.present.relationships}
-                repoUrl={repository.repoUrl}
-              />
+              <SaveWorkspace status={autosave.status} updatedAt={lastSavedAt} />
             )}
             <SegmentedControl
               role="tablist"
@@ -259,9 +290,12 @@ export function ProjectWorkspace({
         {activeTab === "design" && (
           <div className={cn(toolbarRowClass, "flex flex-wrap items-center justify-between gap-3")}>
             <DesignTabs designTab={designTab} onChangeDesignTab={handleDesignTabChange} />
-            {designTab === "diagram" && (
-              <C4FileActions file={c4File} readOnly={effectiveReadOnly} />
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {readOnly && historyButton}
+              {designTab === "diagram" && (
+                <C4FileActions file={c4File} readOnly={effectiveReadOnly} />
+              )}
+            </div>
           </div>
         )}
         <div className={toolbarRowClass} hidden={activeTab !== "github"}>

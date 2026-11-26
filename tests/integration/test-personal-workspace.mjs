@@ -7,9 +7,14 @@ import { hashPassword } from "better-auth/crypto";
 
 // Run against a local Void dev server with its local D1 migrations applied.
 const base = "http://127.0.0.1:" + (Number(process.env.WORKSPACE_TEST_PORT) || 5173);
-const accounts = Array.from({ length: 2 }, () => {
+const accounts = Array.from({ length: 3 }, (_, index) => {
   const id = randomUUID();
-  return { id, email: id + "@example.test", password: randomUUID().slice(0, 16) };
+  return {
+    id,
+    email: id + "@example.test",
+    password: randomUUID().slice(0, 16),
+    role: index === 2 ? "admin" : "user",
+  };
 });
 const testProjectIds = [randomUUID(), randomUUID()];
 const sqlFile = ".void/test-workspace-" + randomUUID() + ".sql";
@@ -45,10 +50,10 @@ async function read(path, cookie) {
 }
 const timestamp = Date.now();
 const setup = [];
-for (const { id, email, password } of accounts) {
+for (const { id, email, password, role } of accounts) {
   const hash = await hashPassword(password);
   setup.push(
-    `INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt,role,banned) VALUES ('${id}','Workspace test','${email}',0,${timestamp},${timestamp},'user',0);`,
+    `INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt,role,banned,deleted) VALUES ('${id}','Workspace test','${email}',0,${timestamp},${timestamp},'${role}',0,0);`,
     `INSERT INTO account (id,accountId,providerId,userId,password,createdAt,updatedAt) VALUES ('${randomUUID()}','${id}','credential','${id}','${hash}',${timestamp},${timestamp});`,
   );
 }
@@ -164,11 +169,341 @@ try {
     concurrentDrafts[writes.findIndex((r) => r.ok)],
   );
   assert.deepEqual((await read(path, secondCookie)).draft, empty);
+  const adminCookie = await login(accounts[2]);
+  const history = (workspace, account) =>
+    workspace.replace(/workspace$/, "design-history") + "?userId=" + account.id;
+  const url = history(path, first);
+  assert.equal((await request(url, restored)).status, 403);
+  assert.equal((await request(url + "&version=1", secondCookie)).status, 403);
+  assert.equal((await request(url + "&changesAfter=0", restored)).status, 403);
+  assert.deepEqual(await read(history(otherProject, first), adminCookie), { total: 0 });
+  assert.deepEqual(await read(history(path, second), adminCookie), { total: 0 });
+  assert.deepEqual(await read(url, adminCookie), { total: 2 });
+  const initial = await read(url + "&version=1", adminCookie);
+  assert.equal(initial.designDoc, draft.designDoc);
+  assert.deepEqual(initial.model, draft.model);
+  assert.equal(initial.repoUrl, undefined);
+  const head = await read(path, restored);
+  const batch = {
+    revision: head.revision,
+    writeId: randomUUID(),
+    draft: { ...empty, designDoc: "定稿📚" },
+    earlier: [{ designDoc: "刪改中📚" }, { designDoc: "初稿📚" }],
+  };
+  const batchWrite = () => request(path, restored, "PUT", batch, first.id);
+  const [accepted, duplicate] = await Promise.all([batchWrite(), batchWrite()]);
+  assert.equal(accepted.status, 200);
+  const receipt = await accepted.json();
+  assert.deepEqual(await duplicate.json(), receipt);
+  assert.deepEqual(await (await batchWrite()).json(), receipt);
+  assert.deepEqual(await read(url, adminCookie), { total: 5 });
+  for (const [i, doc] of ["初稿📚", "刪改中📚", "定稿📚"].entries()) {
+    const item = await read(url + "&version=" + (i + 3), adminCookie);
+    assert.equal(item.designDoc, doc);
+    assert.deepEqual(item.model, empty.model);
+  }
+  assert.equal(
+    (await save(restored, first, receipt.revision, { ...batch.draft, repoUrl: "owner/repo" }))
+      .status,
+    200,
+  );
+  assert.deepEqual(await read(url, adminCookie), { total: 5 });
+  assert.equal((await request(url + "&version=6", adminCookie)).status, 404);
+  // Cross the periodic checkpoint while editing labels, geometry and relationships,
+  // then revisit each state in reverse order, including returns to the empty graph.
+  let parent = (await read(path, restored)).revision;
+  const versions = Array.from({ length: 36 }, (_, i) => ({
+    ...empty,
+    designDoc: "反覆修訂📚" + (i === 27 ? 26 : i),
+    model:
+      i % 3 === 0
+        ? empty.model
+        : {
+            ...draft.model,
+            nodes: hugeNodes
+              .slice(0, 2)
+              .map((node) => ({ ...node, label: node.id + i, x: node.x + i })),
+            relationships: draft.model.relationships.map((edge) => ({
+              ...edge,
+              label: "呼叫 " + i,
+            })),
+          },
+  }));
+  for (let offset = 0; offset < versions.length; offset += 12) {
+    const group = versions.slice(offset, offset + 12);
+    const response = await request(
+      path,
+      restored,
+      "PUT",
+      {
+        revision: parent,
+        draft: group.at(-1),
+        earlier: group.slice(0, -1).reverse(),
+      },
+      first.id,
+    );
+    assert.equal(response.status, 200);
+    parent = (await response.json()).revision;
+  }
+  assert.deepEqual(await read(url, adminCookie), { total: 41 });
+  for (let i = versions.length - 1; i >= 0; i--) {
+    const item = await read(url + "&version=" + (i + 6), adminCookie);
+    assert.equal(item.designDoc, versions[i].designDoc);
+    assert.deepEqual(item.model, versions[i].model);
+  }
+  // Same model with a different property order and timestamp, repeated in a single batch.
+  const last = versions.at(-1);
+  const copied = { ...last, model: Object.fromEntries(Object.entries(last.model).reverse()) };
+  const repeat = await request(
+    path,
+    restored,
+    "PUT",
+    {
+      revision: parent,
+      draft: copied,
+      editedAt: 1234,
+      earlier: [{ ...copied, editedAt: 1233 }],
+    },
+    first.id,
+  );
+  assert.equal(repeat.status, 200);
+  assert.deepEqual(await read(url, adminCookie), { total: 41 });
+  // Clear and restore just the model. Returning to an earlier state is still an edit.
+  const undo = await request(
+    path,
+    restored,
+    "PUT",
+    {
+      revision: (await repeat.json()).revision,
+      earlier: [{ model: empty.model }],
+      draft: last,
+    },
+    first.id,
+  );
+  assert.equal(undo.status, 200);
+  assert.deepEqual(await read(url, adminCookie), { total: 43 });
+  const all = Array.from({ length: 43 }, (_, i) => i + 1);
+  const expected = {
+    readme: all.filter((v) => v !== 33 && v <= 41),
+    diagram: all.filter((v) => v <= 2 || v >= 7),
+  };
+  const changes = (after) => read(url + "&changesAfter=" + after, adminCookie);
+  assert.deepEqual(await changes(0), { ...expected, next: null });
+  // Exercise old full checkpoints without change flags, including a C4-only checkpoint.
+  executeLocal(
+    `UPDATE design_version SET changed_fields=NULL WHERE project_id='${testProjectIds[0]}' AND user_id='${first.id}' AND checkpoint=1;`,
+  );
+  const paged = { readme: [], diagram: [] };
+  let after = 0;
+  do {
+    const page = await changes(after);
+    const summary = await read(url + "&sessionsAfter=" + after, adminCookie);
+    assert.equal(summary.next, page.next);
+    assert.equal(summary.sessions.length, 1);
+    assert.equal(summary.sessions[0].editingSession, null);
+    for (const tab of ["readme", "diagram"]) {
+      const versions = page[tab];
+      assert.deepEqual(
+        summary.sessions[0][tab],
+        versions.length
+          ? { firstVersion: versions[0], version: versions.at(-1), count: versions.length }
+          : null,
+      );
+    }
+    paged.readme.push(...page.readme);
+    paged.diagram.push(...page.diagram);
+    assert.ok(page.next === null || page.next > after);
+    after = page.next;
+  } while (after !== null);
+  assert.deepEqual(paged, expected);
+  // The legacy importer also kept an initial checkpoint for completely empty workspaces.
+  executeLocal(`
+    INSERT INTO design_version (id,project_id,user_id,version,edited_at,checkpoint)
+      SELECT revision,project_id,user_id,1,updated_at,1 FROM personal_workspace
+      WHERE user_id='${second.id}' AND project_id='${testProjectIds[0]}';
+    INSERT INTO design_version_part (id,part,content)
+      SELECT p.revision,p.part,p.content FROM personal_workspace_part p JOIN design_version v
+      ON v.id=p.revision WHERE v.user_id='${second.id}' AND v.project_id='${testProjectIds[0]}';
+  `);
+  assert.deepEqual(await read(history(path, second) + "&changesAfter=0", adminCookie), {
+    readme: [],
+    diagram: [],
+    next: null,
+  });
+  assert.deepEqual(await read(history(otherProject, first) + "&changesAfter=0", adminCookie), {
+    readme: [],
+    diagram: [],
+    next: null,
+  });
+  assert.equal((await request(url + "&changesAfter=-1", adminCookie)).status, 400);
+  assert.equal((await request(url + "&version=0", adminCookie)).status, 400);
+  assert.equal((await request(history(path, accounts[2]), adminCookie)).status, 404);
+  // Reproduce an archive left behind by a pre-history writer. The length change
+  // before the coordinates makes the old character splice unusable on version 43.
+  const legacy = structuredClone(last);
+  legacy.model.nodes[0].label = "舊儲存流程留下的長標籤📚";
+  const current = await read(path, restored);
+  const originalTime = current.updatedAt - 1;
+  executeLocal(`
+    UPDATE personal_workspace_part SET content='${JSON.stringify(legacy).replaceAll("'", "''")}'
+      WHERE revision='${current.revision}' AND part=0;
+    UPDATE personal_workspace SET updated_at=${originalTime}, history_version=NULL WHERE revision='${current.revision}';
+  `);
+  const moved = structuredClone(legacy);
+  moved.model.nodes[0].x += 110.125;
+  const edit = {
+    revision: current.revision,
+    draft: moved,
+    editedAt: originalTime + 1,
+    writeId: randomUUID(),
+  };
+  const repaired = await request(path, restored, "PUT", edit, first.id);
+  assert.equal(repaired.status, 200);
+  assert.deepEqual(
+    await (await request(path, restored, "PUT", edit, first.id)).json(),
+    await repaired.json(),
+  );
+  for (const [i, state] of [legacy, moved].entries()) {
+    assert.deepEqual(await read(url + "&version=" + (44 + i), adminCookie), {
+      version: 44 + i,
+      editedAt: originalTime + i,
+      designDoc: state.designDoc,
+      model: state.model,
+    });
+  }
+  assert.deepEqual(await changes(43), { readme: [], diagram: [44, 45], next: null });
+  assert.deepEqual(await read(url, adminCookie), { total: 45 });
+  // A damaged historical model must not be used as the base of the next splice.
+  executeLocal(`UPDATE design_version_part SET content='{"model":[0,1,"!"]}'
+    WHERE id=(SELECT id FROM design_version WHERE project_id='${testProjectIds[0]}'
+      AND user_id='${first.id}' AND version=45) AND part=0;`);
+  const intact = await read(path, restored);
+  const repoOnly = { ...moved, repoUrl: "owner/recovered" };
+  const reanchored = await save(restored, first, intact.revision, repoOnly);
+  assert.equal(reanchored.status, 200);
+  assert.deepEqual(await read(url + "&version=46", adminCookie), {
+    version: 46,
+    editedAt: intact.updatedAt,
+    designDoc: moved.designDoc,
+    model: moved.model,
+  });
+  assert.deepEqual(await changes(45), { readme: [], diagram: [46], next: null });
+  const unchanged = await save(restored, first, (await reanchored.json()).revision, repoOnly);
+  assert.equal(unchanged.status, 200);
+  assert.deepEqual(await read(url, adminCookie), { total: 46 });
+  // Cross a ten-minute gap within the same editing session, then reopen immediately.
+  const groupedUrl = history(otherProject, first);
+  const visit = randomUUID();
+  const newVisit = randomUUID();
+  const minute = 60_000;
+  const start = Date.now() - 60 * minute;
+  const time = (minutes) => start + minutes * minute;
+  const firstText = { ...empty, designDoc: "# 初稿" };
+  const withNode = { ...firstText, model: { ...empty.model, nodes: [hugeNodes[0]] } };
+  const finalText = { ...withNode, designDoc: "# 第一階段定稿" };
+  const nextText = { ...finalText, designDoc: "# 第二階段" };
+  const cleared = { ...nextText, model: empty.model };
+  let parentRevision = null;
+  for (const [editingSession, group] of [
+    [
+      visit,
+      [
+        [0, firstText],
+        [9, withNode],
+      ],
+    ],
+    [
+      visit,
+      [
+        [18, finalText],
+        [28, nextText],
+      ],
+    ],
+    [newVisit, [[28, cleared]]],
+  ]) {
+    const [lastTime, draft] = group.at(-1);
+    const body = {
+      revision: parentRevision,
+      editingSession,
+      writeId: randomUUID(),
+      editedAt: time(lastTime),
+      draft,
+      earlier: group
+        .slice(0, -1)
+        .reverse()
+        .map(([at, value]) => ({ ...value, editedAt: time(at) })),
+    };
+    const put = () => request(otherProject, restored, "PUT", body, first.id);
+    const saved = await put();
+    assert.equal(saved.status, 200);
+    const receipt = await saved.json();
+    assert.deepEqual(await (await put()).json(), receipt);
+    parentRevision = receipt.revision;
+  }
+  const sessions = await read(groupedUrl + "&sessionsAfter=0", adminCookie);
+  assert.deepEqual(sessions, {
+    sessions: [
+      {
+        editingSession: visit,
+        startedAt: time(0),
+        endedAt: time(18),
+        readme: { firstVersion: 1, version: 3, count: 2 },
+        diagram: { firstVersion: 2, version: 2, count: 1 },
+      },
+      {
+        editingSession: visit,
+        startedAt: time(28),
+        endedAt: time(28),
+        readme: { firstVersion: 4, version: 4, count: 1 },
+        diagram: null,
+      },
+      {
+        editingSession: newVisit,
+        startedAt: time(28),
+        endedAt: time(28),
+        readme: null,
+        diagram: { firstVersion: 5, version: 5, count: 1 },
+      },
+    ],
+    next: null,
+  });
+  for (const [i, draft] of [firstText, withNode, finalText, nextText, cleared].entries()) {
+    const version = await read(groupedUrl + "&version=" + (i + 1), adminCookie);
+    assert.equal(version.designDoc, draft.designDoc);
+    assert.deepEqual(version.model, draft.model);
+  }
+  assert.equal((await request(groupedUrl + "&sessionsAfter=0", restored)).status, 403);
+  assert.equal(
+    (await request(groupedUrl + "&sessionsAfter=0&changesAfter=0", adminCookie)).status,
+    400,
+  );
+  assert.deepEqual(await read(history(path, second) + "&sessionsAfter=0", adminCookie), {
+    sessions: [],
+    next: null,
+  });
+  assert.equal(
+    (
+      await request(
+        otherProject,
+        restored,
+        "PUT",
+        {
+          revision: parentRevision,
+          draft: cleared,
+          editingSession: 123,
+        },
+        first.id,
+      )
+    ).status,
+    400,
+  );
+  executeLocal(`UPDATE course_project SET deleted=1 WHERE id='${testProjectIds[0]}';`);
+  assert.equal((await request(url, adminCookie)).status, 404);
   console.log(
-    "Passed account and project isolation, multi-part Unicode C4 model, empty drafts, login restore, and simultaneous saves.",
+    "Passed workspace isolation, exact recovery across 46 versions, and session comparisons over five individually readable edits.",
   );
 } finally {
   executeLocal(
-    `DELETE FROM course_project WHERE id IN ('${testProjectIds[0]}', '${testProjectIds[1]}');\nDELETE FROM user WHERE id IN ('${accounts[0].id}', '${accounts[1].id}');`,
+    `DELETE FROM course_project WHERE id IN ('${testProjectIds[0]}', '${testProjectIds[1]}');\nDELETE FROM user WHERE id IN ('${accounts[0].id}', '${accounts[1].id}', '${accounts[2].id}');`,
   );
 }

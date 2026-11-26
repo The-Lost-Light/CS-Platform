@@ -2,6 +2,14 @@ import { BOUNDARY_ID, c4NodeBounds, type C4Node, type C4Relationship } from "@mo
 import { MarkerType } from "@xyflow/react";
 
 import type { CanvasNode } from "./flowTypes";
+import type { C4Highlights } from "./types";
+
+const colors = {
+  added: "var(--success)",
+  removed: "var(--danger)",
+  modified: "var(--warning)",
+};
+const symbols = { added: "+", removed: "−", modified: "Δ" };
 
 interface FlowView {
   visible: C4Node[];
@@ -12,6 +20,7 @@ interface FlowView {
   edgeId: string;
   expandableIds: Set<string | null>;
   showTechnology: boolean;
+  highlights?: C4Highlights;
 }
 export function buildFlowElements({
   visible,
@@ -22,6 +31,7 @@ export function buildFlowElements({
   edgeId,
   expandableIds,
   showTechnology,
+  highlights,
 }: FlowView) {
   const visibleIds = new Set(visible.map((node) => node.id));
   const flowNodes: CanvasNode[] = visible.map((node) => {
@@ -39,6 +49,8 @@ export function buildFlowElements({
         description: node.description,
         technology: showTechnology ? node.technology : "",
         expandable: expandableIds.has(node.id),
+        change: highlights?.nodes.get(node.id)?.kind,
+        childChanges: highlights?.subtrees?.get(node.id),
       },
     };
   });
@@ -57,29 +69,39 @@ export function buildFlowElements({
       zIndex: -1,
     });
 
-  const flowEdges = relationships
-    .filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target))
-    .map((edge) => ({
+  const visibleRelationships = relationships.filter(
+    (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
+  );
+  const flowEdges = visibleRelationships.map((edge) => {
+    const change = highlights?.relationships.get(edge.id)?.kind;
+    const stroke = change
+      ? colors[change]
+      : edge.id === edgeId
+        ? "var(--c4-edge-selected)"
+        : "var(--c4-edge)";
+    return {
       ...edge,
       type: "smoothstep",
-      label: edge.label,
+      label: change ? `${symbols[change]} ${edge.label}` : edge.label,
       selectable: false,
       selected: edge.id === edgeId,
       markerEnd: {
         type: MarkerType.ArrowClosed,
         width: 20,
         height: 20,
-        color: "var(--c4-edge)",
+        color: stroke,
       },
       style: {
-        strokeWidth: 2,
-        stroke: edge.id === edgeId ? "var(--c4-edge-selected)" : "var(--c4-edge)",
+        strokeWidth: change ? 4 : 2,
+        strokeDasharray: change === "removed" ? "8 4" : undefined,
+        stroke,
       },
       labelStyle: { fontSize: 11, fontWeight: 600, fill: "var(--on-surface)" },
       labelBgStyle: { fill: "var(--c4-edge-label-bg)", fillOpacity: 0.95 },
       labelBgPadding: [8, 4] as [number, number],
       labelBgBorderRadius: 8,
-    }));
+    };
+  });
 
-  return { flowNodes, flowEdges };
+  return { flowNodes, flowEdges, visibleRelationships };
 }

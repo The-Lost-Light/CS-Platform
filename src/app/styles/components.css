@@ -301,6 +301,42 @@
   }
 
   /* Markdown Body */
+  .history-change-badge {
+    @apply me-1 inline-block rounded px-1.5 py-0.5 text-xs font-semibold;
+  }
+  .history-change-badge[data-change="added"],
+  .ui-markdown [data-change="added"] {
+    @apply bg-success-container text-on-success-container;
+  }
+  .history-change-badge[data-change="removed"],
+  .ui-markdown [data-change="removed"] {
+    @apply bg-danger-container text-on-danger-container;
+  }
+  .history-change-badge[data-change="modified"] {
+    @apply bg-warning-container text-on-warning-container;
+  }
+  .history-nested-pill {
+    @apply inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold;
+  }
+  .history-nested-pill[data-nested-change="added"] {
+    @apply bg-success-container text-on-success-container;
+  }
+  .history-nested-pill[data-nested-change="modified"] {
+    @apply bg-warning-container text-on-warning-container;
+  }
+  .history-nested-pill[data-nested-change="removed"] {
+    @apply bg-danger-container text-on-danger-container;
+  }
+  .ui-markdown ins[data-change] {
+    text-decoration: underline;
+  }
+  .ui-markdown del[data-change] {
+    text-decoration: line-through;
+  }
+  .ui-markdown [data-change]:not(ins, del) {
+    outline: 2px dashed currentColor;
+    outline-offset: -1px;
+  }
   .ui-markdown {
     @apply min-h-96 wrap-break-word text-sm leading-7 text-on-surface
       [&_h1]:text-2xl [&_h2]:text-xl [&_h3]:text-lg

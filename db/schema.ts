@@ -83,6 +83,7 @@ export const workspaces = sqliteTable(
       .notNull()
       .references(() => userTable.id, { onDelete: "cascade" }),
     updatedAt: integer("updated_at").notNull(),
+    historyVersion: integer("history_version"),
   },
   (table) => [
     unique().on(table.projectId, table.userId),
@@ -101,4 +102,35 @@ export const workspaceParts = sqliteTable(
     content: text("content").notNull(),
   },
   (table) => [primaryKey({ columns: [table.revision, table.part] })],
+);
+
+export const designVersions = sqliteTable(
+  "design_version",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    editedAt: integer("edited_at").notNull(),
+    checkpoint: integer("checkpoint", { mode: "boolean" }).notNull(),
+    changedFields: integer("changed_fields"),
+    editingSession: text("editing_session"),
+  },
+  (table) => [unique().on(table.projectId, table.userId, table.version)],
+);
+
+export const designVersionParts = sqliteTable(
+  "design_version_part",
+  {
+    id: text("id")
+      .notNull()
+      .references(() => designVersions.id, { onDelete: "cascade" }),
+    part: integer("part").notNull(),
+    content: text("content").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.id, table.part] })],
 );

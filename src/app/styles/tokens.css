@@ -53,6 +53,7 @@
   --on-success-container: #1f4f34;
   --success-outline: rgba(138, 189, 159, 0.65);
 
+  --warning: #b37b2c;
   --warning-container: rgba(248, 238, 214, 0.8);
   --on-warning-container: #634416;
   --warning-outline: rgba(186, 152, 92, 0.65);
@@ -292,6 +293,7 @@
   --on-success-container: #d2eee0;
   --success-outline: rgba(86, 148, 112, 0.5);
 
+  --warning: #e0b465;
   --warning-container: rgba(84, 65, 29, 0.65);
   --on-warning-container: #f7e6c0;
   --warning-outline: rgba(176, 140, 74, 0.5);
@@ -538,6 +540,7 @@
   --color-on-success-container: var(--on-success-container);
   --color-success-outline: var(--success-outline);
 
+  --color-warning: var(--warning);
   --color-warning-container: var(--warning-container);
   --color-on-warning-container: var(--on-warning-container);
   --color-warning-outline: var(--warning-outline);

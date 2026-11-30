@@ -1,7 +1,10 @@
+import { C4ChangeBadge, C4SubtreePills } from "@modules/c4-editor";
 import { canExploreC4Node, type C4File, type C4Node, type C4Relationship } from "@modules/c4-model";
 import { useI18n, type MessageKey } from "@modules/i18n";
+import type { ReactNode } from "react";
 
 import type { ModelChanges } from "../model/c4Diff";
+import { compareReadmes, type TextRange } from "../model/readmeDiff";
 
 const fieldLabels = {
   label: "c4.name",
@@ -21,14 +24,66 @@ const fieldLabels = {
   MessageKey
 >;
 
+function formatFieldValue(
+  field: keyof typeof fieldLabels,
+  value: string,
+  labels: Map<string, string>,
+) {
+  if (!value) return "—";
+  if (
+    (field === "source" || field === "target" || field === "parentId") &&
+    labels.has(value) &&
+    labels.get(value) !== value
+  ) {
+    return `${labels.get(value)} (${value})`;
+  }
+  return value;
+}
+
+function renderInlineText(text: string, ranges: TextRange[], side: "removed" | "added"): ReactNode {
+  if (!text) return "—";
+  if (!ranges.length) return text;
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  for (let i = 0; i < ranges.length; i++) {
+    const { start, end } = ranges[i];
+    if (cursor < start) parts.push(text.slice(cursor, start));
+    const slice = text.slice(start, end);
+    parts.push(
+      side === "removed" ? (
+        <del
+          key={i}
+          data-change="removed"
+          className="rounded bg-danger-container px-0.5 text-on-danger-container line-through"
+        >
+          {slice}
+        </del>
+      ) : (
+        <ins
+          key={i}
+          data-change="added"
+          className="rounded bg-success-container px-0.5 text-on-success-container no-underline"
+        >
+          {slice}
+        </ins>
+      ),
+    );
+    cursor = end;
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return parts;
+}
+
 export function ModelSummary({
   level,
   allNodes,
+  peerNodes,
   changes,
   onNavigate,
 }: {
   level: Pick<C4File, "nodes" | "relationships">;
   allNodes: C4Node[];
+  peerNodes?: C4Node[];
   changes?: ModelChanges;
   onNavigate?: (scopeId: string) => void;
 }) {
@@ -58,21 +113,7 @@ export function ModelSummary({
                 className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-outline-subtle bg-surface-sunken px-2.5 py-1 text-xs font-medium text-on-surface hover:bg-surface-hover cursor-pointer"
               >
                 <span>{node.label || node.id}</span>
-                {counts.added > 0 && (
-                  <span className="history-nested-pill" data-nested-change="added">
-                    {`+${counts.added}`}
-                  </span>
-                )}
-                {counts.modified > 0 && (
-                  <span className="history-nested-pill" data-nested-change="modified">
-                    {`Δ${counts.modified}`}
-                  </span>
-                )}
-                {counts.removed > 0 && (
-                  <span className="history-nested-pill" data-nested-change="removed">
-                    {`−${counts.removed}`}
-                  </span>
-                )}
+                <C4SubtreePills counts={counts} />
               </button>
             </li>
           );
@@ -90,7 +131,9 @@ export function ModelSummary({
       </div>
     );
   }
-  const labels = new Map(allNodes.map((node) => [node.id, node.label || node.id]));
+  const labels = new Map(
+    [...(peerNodes ?? []), ...allNodes].map((node) => [node.id, node.label || node.id]),
+  );
   function items(visible: (C4Node | C4Relationship)[], group: "nodes" | "relationships") {
     const heading =
       group === "nodes"
@@ -103,44 +146,71 @@ export function ModelSummary({
     return (
       <div>
         <h4 className="font-semibold">{t(heading, { count: visible.length })}</h4>
-        <ul className="space-y-2">
+        <ul className="mt-1.5 space-y-2">
           {visible.map((element) => {
             const change = changes?.[group].get(element.id);
-            const details =
-              change && "boundary" in element ? { ...element, boundary: undefined } : element;
-            const title =
-              "kind" in element
-                ? `${element.parentId ? labels.get(element.parentId) + " › " : ""}${labels.get(element.id)} · ${element.kind}`
-                : `${labels.get(element.source)} → ${labels.get(element.target)} · ${element.label}`;
+            const isNode = "kind" in element;
+            const title = isNode
+              ? `${element.parentId ? labels.get(element.parentId) + " › " : ""}${labels.get(element.id)} · ${element.kind}`
+              : `${labels.get(element.source) ?? element.source} → ${labels.get(element.target) ?? element.target} · ${element.label}`;
             return (
-              <li key={element.id}>
-                <details>
-                  <summary className="cursor-pointer wrap-break-word">
-                    {change && (
-                      <span className="history-change-badge" data-change={change.kind}>
-                        {t(`history.${change.kind}`)}
-                      </span>
-                    )}
-                    {title}
-                  </summary>
-                  <pre className="whitespace-pre-wrap break-all text-xs">
-                    {JSON.stringify(details, null, 2)}
-                  </pre>
-                </details>
+              <li
+                key={element.id}
+                className="rounded-xl border border-outline-subtle bg-surface-sunken px-3 py-2 text-sm"
+              >
+                <div className="flex flex-wrap items-center gap-1.5 font-medium wrap-break-word">
+                  {change && <C4ChangeBadge kind={change.kind} />}
+                  <span>{title}</span>
+                  {element.technology && (!change || change.kind !== "modified") && (
+                    <span className="c4-node-tech mt-0">[{element.technology}]</span>
+                  )}
+                </div>
+                {isNode && element.description && (!change || change.kind !== "modified") && (
+                  <p className="mt-1 text-xs text-on-muted whitespace-pre-wrap wrap-anywhere">
+                    {element.description}
+                  </p>
+                )}
                 {change && change.fields.length > 0 && (
-                  <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 pl-4 text-sm">
-                    {change.fields.map(({ field, value }) => (
-                      <div key={field} className="contents">
-                        <dt className="text-on-muted">{t(fieldLabels[field])}</dt>
-                        <dd className="whitespace-pre-wrap wrap-anywhere">
-                          {(field === "source" || field === "target" || field === "parentId") &&
-                          labels.has(value) &&
-                          labels.get(value) !== value
-                            ? `${labels.get(value)} (${value})`
-                            : value || "—"}
-                        </dd>
-                      </div>
-                    ))}
+                  <dl className="mt-2 space-y-1 border-t border-outline-subtle pt-2 text-xs">
+                    {change.fields.map(({ field, before, after }) => {
+                      const isDescription = field === "description" && before && after;
+                      const textDiff = isDescription ? compareReadmes(before, after) : null;
+                      return (
+                        <div
+                          key={field}
+                          className="grid grid-cols-[auto_1fr] items-baseline gap-x-2"
+                        >
+                          <dt className="font-semibold text-on-muted">{t(fieldLabels[field])}</dt>
+                          <dd className="flex flex-wrap items-baseline gap-1.5 whitespace-pre-wrap wrap-anywhere">
+                            <span
+                              className={
+                                textDiff
+                                  ? "rounded bg-surface-high px-1.5 py-0.5 text-on-muted"
+                                  : "rounded bg-danger-container/60 px-1.5 py-0.5 text-on-danger-container line-through"
+                              }
+                            >
+                              {textDiff
+                                ? renderInlineText(before, textDiff.removed, "removed")
+                                : formatFieldValue(field, before, labels)}
+                            </span>
+                            <span aria-hidden="true" className="text-on-subtle">
+                              →
+                            </span>
+                            <span
+                              className={
+                                textDiff
+                                  ? "rounded bg-surface-high px-1.5 py-0.5 text-on-surface"
+                                  : "rounded bg-success-container/70 px-1.5 py-0.5 text-on-success-container"
+                              }
+                            >
+                              {textDiff
+                                ? renderInlineText(after, textDiff.added, "added")
+                                : formatFieldValue(field, after, labels)}
+                            </span>
+                          </dd>
+                        </div>
+                      );
+                    })}
                   </dl>
                 )}
               </li>

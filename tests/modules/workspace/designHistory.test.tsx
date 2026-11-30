@@ -1,13 +1,24 @@
-import { C4Architect, createC4History } from "@modules/c4-editor";
+import { C4Architect } from "@modules/c4-editor";
 import { I18nProvider } from "@modules/i18n";
 import { emptyModel, type DesignVersion } from "@modules/workspace";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { assert, test, vi } from "vite-plus/test";
 
 import { compareC4 } from "@/modules/workspace/model/c4Diff";
+import {
+  analyzeC4,
+  analyzeCadence,
+  analyzeReadme,
+  buildContributionGraph,
+} from "@/modules/workspace/model/progressMetrics";
 import { compareReadmes } from "@/modules/workspace/model/readmeDiff";
 import { loadDesignSessions } from "@/modules/workspace/services/workspaceApi";
-import { DesignHistory } from "@/modules/workspace/ui/DesignHistory";
+import {
+  DesignHistory,
+  MissingScopeView,
+  type HistoryTab,
+} from "@/modules/workspace/ui/DesignHistory";
+import { HistoryDashboard } from "@/modules/workspace/ui/HistoryDashboard";
 import { ModelSummary } from "@/modules/workspace/ui/ModelSummary";
 import { ReadmeComparison } from "@/modules/workspace/ui/ReadmeComparison";
 
@@ -50,12 +61,17 @@ vi.mock("@shared/useAsyncLoad", () => ({
             ? null
             : versions.find((entry) => entry.version === version),
       };
-    const summary = (version: number, firstVersion = version) => ({
+    const summary = (
+      version: number,
+      firstVersion = version,
+      startedAt = version * 86_400_000,
+      endedAt = startedAt + 60_000,
+    ) => ({
       firstVersion,
       version,
       count: 5,
-      startedAt: 1000,
-      endedAt: 2000,
+      startedAt,
+      endedAt,
     });
     const readme =
       account === "diagram-only"
@@ -66,32 +82,61 @@ vi.mock("@shared/useAsyncLoad", () => ({
             ? [summary(4, 1)]
             : account === "same"
               ? [summary(1), summary(2)]
-              : [summary(1), summary(4)];
-    return { data: { readme, diagram: [2, 3, 4].map((v) => summary(v)) } };
+              : [
+                  summary(
+                    1,
+                    1,
+                    Date.parse("2026-11-18T10:00:00+08:00"),
+                    Date.parse("2026-11-18T10:05:00+08:00"),
+                  ),
+                  summary(
+                    4,
+                    4,
+                    Date.parse("2026-11-19T14:00:00+08:00"),
+                    Date.parse("2026-11-19T14:10:00+08:00"),
+                  ),
+                ];
+    const diagram = [2, 3, 4].map((v) => summary(v, v, v * 86_400_000, v * 86_400_000 + 60_000));
+    const sessions = (readme.length ? readme : diagram).map((entry, idx) => ({
+      editingSession: `s-${idx}`,
+      startedAt: entry.startedAt,
+      endedAt: entry.endedAt,
+      readme: readme[idx] ?? null,
+      diagram: diagram[idx] ?? null,
+    }));
+    return { data: { sessions, readme, diagram } };
   },
 }));
 
-async function renderHistory(tab: "readme" | "diagram", account = "student") {
+async function renderHistory(tab: HistoryTab, account = "student", dueDate?: string) {
   const stream = await renderToReadableStream(
     <I18nProvider initialLanguage="zh-TW">
-      <DesignHistory projectId="project" accountId={account} tab={tab} />
+      <DesignHistory projectId="project" accountId={account} tab={tab} dueDate={dueDate} />
     </I18nProvider>,
   );
   await stream.allReady;
-  return new Response(stream).text();
+  return (await new Response(stream).text()).replaceAll("<!-- -->", "");
 }
 
 test("history compares two versions with formatted Markdown in each card", async () => {
   const html = await renderHistory("readme");
-  assert.include(html, "README.md 修改歷程 · 共 2 個編輯階段");
-  assert.include(html, "本階段修改 5 次");
+  assert.notInclude(html, "修改歷程");
+  assert.include(html, "第 1 版 (修改 5 次)");
+  assert.include(html, "第 2 版 (修改 5 次)");
+  assert.notInclude(html, ">起始版本<");
+  assert.notInclude(html, ">對照版本<");
+  assert.include(html, "flex-nowrap");
+  assert.notInclude(html, "ui-panel");
+  assert.match(html, /role="tooltip"[^>]*>[^<]*2026-11-18 10:00/);
   assert.equal(html.match(/class="ui-card[ "]/g)?.length, 2);
   assert.equal(html.match(/<article class="ui-markdown"/g)?.length, 2);
   assert.include(html, 'aria-pressed="true"');
   assert.include(html, "標示差異");
+  assert.isBelow(html.indexOf('data-change="removed"'), html.indexOf("標示差異"));
   assert.include(html, '<del data-change="removed">');
   assert.include(html, '<ins data-change="added">');
   const [first, last] = html.replace(/<\/?(?:ins|del)\b[^>]*>/g, "").split("</section>");
+  assert.notInclude(first, "<h3");
   assert.match(first, /<h1>初稿<\/h1>/);
   assert.match(first, /<li><strong>工作區<\/strong><\/li>/);
   assert.match(last, /<h2>定稿<\/h2>/);
@@ -101,13 +146,23 @@ test("history compares two versions with formatted Markdown in each card", async
 
 test("history embeds two distinct read-only C4 canvases alongside their change summaries and nested badges", async () => {
   const html = await renderHistory("diagram");
-  assert.include(html, "C4 Model 修改歷程 · 共 3 個編輯階段");
+  assert.notInclude(html, "修改歷程");
   assert.include(html, "包含位置與大小");
   assert.include(html, "同步層級");
+  assert.isBelow(html.indexOf('data-change="modified"'), html.indexOf("標示差異"));
   assert.equal(html.match(/class="ui-card[ "]/g)?.length, 2);
-  const paneIds = Array.from(html.matchAll(/<h3 id="([^"]+)"/g), (match) => match[1]);
+  assert.notInclude(html, "react-flow__minimap");
+  assert.notInclude(html, "操作說明");
+  assert.notInclude(html, "react-flow__attribution");
+  const paneIds = Array.from(
+    html.matchAll(/<section[^>]*aria-labelledby="([^"]+)"/g),
+    (match) => match[1],
+  );
   assert.equal(new Set(paneIds).size, 2);
-  for (const id of paneIds) assert.include(html, `id="${id}-canvas"`);
+  for (const id of paneIds) {
+    assert.include(html, `id="${id}"`);
+    assert.include(html, `id="${id}-canvas"`);
+  }
   assert.equal(html.match(/此版本在目前層級沒有變更標記/g)?.length, 2);
   assert.include(html, "下層有變動的元素（1）");
   assert.include(html, 'data-nested-change="removed">−1');
@@ -138,27 +193,27 @@ test("session history merges page fragments and splits on ten minutes or a new w
     editingSession: null,
     startedAt: 1000,
     endedAt: 4000,
-    readme: { firstVersion: 1, version: 1, count: 1 },
-    diagram: { firstVersion: 2, version: 7, count: 6 },
+    readme: { firstVersion: 1, version: 1, count: 1, startedAt: 1000, endedAt: 1000 },
+    diagram: { firstVersion: 2, version: 7, count: 6, startedAt: 1500, endedAt: 4000 },
   };
   const continued = {
     ...first,
     startedAt: 603_999,
     endedAt: 604_000,
-    readme: { firstVersion: 8, version: 12, count: 3 },
+    readme: { firstVersion: 8, version: 12, count: 3, startedAt: 603_999, endedAt: 604_000 },
     diagram: null,
   };
   const afterIdle = {
     ...continued,
     startedAt: 1_204_000,
     endedAt: 1_204_000,
-    readme: { firstVersion: 13, version: 13, count: 1 },
+    readme: { firstVersion: 13, version: 13, count: 1, startedAt: 1_204_000, endedAt: 1_204_000 },
   };
   const reopened = {
     ...afterIdle,
     editingSession: "new",
     readme: null,
-    diagram: { firstVersion: 14, version: 14, count: 1 },
+    diagram: { firstVersion: 14, version: 14, count: 1, startedAt: 1_204_000, endedAt: 1_204_000 },
   };
   const request = vi
     .fn()
@@ -169,16 +224,40 @@ test("session history merges page fragments and splits on ten minutes or a new w
   vi.stubGlobal("fetch", request);
   try {
     const signal = new AbortController().signal;
-    assert.deepEqual(await loadDesignSessions("project", "student", signal), {
-      readme: [
-        { firstVersion: 1, version: 12, count: 4, startedAt: 1000, endedAt: 604_000 },
-        { firstVersion: 13, version: 13, count: 1, startedAt: 1_204_000, endedAt: 1_204_000 },
-      ],
-      diagram: [
-        { firstVersion: 2, version: 7, count: 6, startedAt: 1000, endedAt: 604_000 },
-        { firstVersion: 14, version: 14, count: 1, startedAt: 1_204_000, endedAt: 1_204_000 },
-      ],
-    });
+    const loaded = await loadDesignSessions("project", "student", signal);
+    assert.equal(loaded.sessions.length, 3);
+    assert.deepEqual(loaded.readme, [
+      {
+        firstVersion: 1,
+        version: 12,
+        count: 4,
+        startedAt: 1000,
+        endedAt: 604_000,
+      },
+      {
+        firstVersion: 13,
+        version: 13,
+        count: 1,
+        startedAt: 1_204_000,
+        endedAt: 1_204_000,
+      },
+    ]);
+    assert.deepEqual(loaded.diagram, [
+      {
+        firstVersion: 2,
+        version: 7,
+        count: 6,
+        startedAt: 1500,
+        endedAt: 4000,
+      },
+      {
+        firstVersion: 14,
+        version: 14,
+        count: 1,
+        startedAt: 1_204_000,
+        endedAt: 1_204_000,
+      },
+    ]);
     assert.deepEqual(
       request.mock.calls,
       [0, 7].map((after) => [
@@ -259,7 +338,7 @@ test("C4 differences ignore layout moves by default and expose them when request
   assert.isFalse(semanticOnly.layoutOnly);
   assert.deepEqual([...semanticOnly.right.nodes.keys()], [api.id, extra.id]);
   assert.deepEqual(semanticOnly.left.nodes.get(api.id)?.fields, [
-    { field: "label", value: api.label },
+    { field: "label", before: api.label, after: "課程服務" },
   ]);
   assert.equal(semanticOnly.right.relationships.get("new")?.kind, "added");
   assert.equal(semanticOnly.left.relationships.get("old")?.kind, "removed");
@@ -276,16 +355,31 @@ test("C4 differences ignore layout moves by default and expose them when request
 
   const withLayout = compareC4(before, after, { includeLayout: true });
   assert.deepEqual(withLayout.left.nodes.get(api.id)?.fields, [
-    { field: "label", value: api.label },
-    { field: "x", value: "0" },
+    { field: "label", before: api.label, after: "課程服務" },
+    { field: "x", before: "0", after: "40" },
   ]);
   const html = renderToStaticMarkup(
     <I18nProvider initialLanguage="zh-TW">
-      <ModelSummary level={after} allNodes={after.nodes} changes={withLayout.right} />
+      <ModelSummary
+        level={after}
+        allNodes={after.nodes}
+        peerNodes={before.nodes}
+        changes={withLayout.right}
+      />
     </I18nProvider>,
   );
-  for (const value of ["名稱", "課程服務", "水平位置", ">40</dd>", "終點", ">HTTPS</dd>"])
+  for (const value of [
+    "名稱",
+    api.label,
+    "課程服務",
+    "水平位置",
+    ">0</span>",
+    ">40</span>",
+    "終點",
+    "HTTPS",
+  ])
     assert.include(html, value);
+  assert.notInclude(html, "<pre");
 });
 
 test("identical versions are explicit and a pending peer never creates a false difference", async () => {
@@ -321,7 +415,9 @@ test("C4 child edits and internal boundary layout only expose changes on the aff
   };
   const { right } = compareC4(before, after);
   assert.isFalse(right.nodes.has(root.id));
-  assert.deepEqual(right.nodes.get(container.id)?.fields, [{ field: "label", value: "前端" }]);
+  assert.deepEqual(right.nodes.get(container.id)?.fields, [
+    { field: "label", before: container.label, after: "前端" },
+  ]);
   assert.deepEqual(right.subtrees.get(root.id), { added: 1, modified: 2, removed: 0 });
   assert.deepEqual(right.subtrees.get(container.id), { added: 1, modified: 0, removed: 0 });
   const summary = (
@@ -366,10 +462,6 @@ test("history and workspace share the formatted README preview and empty state",
           designTab="readme"
           designDoc={source}
           readOnly
-          history={createC4History()}
-          dispatchModel={() => {}}
-          onChangeDesignDoc={() => {}}
-          onChangeDesignTab={() => {}}
           emptyReadOnlyMessage="此版 README.md 為空白。"
         />
       </I18nProvider>,
@@ -393,9 +485,10 @@ test("history and workspace share the formatted README preview and empty state",
 
 test("single editing session with multiple edits compares its first draft against its final draft", async () => {
   const html = await renderHistory("readme", "single-multi");
-  assert.include(html, "README.md 修改歷程 · 共 1 個編輯階段");
-  assert.include(html, "階段初稿");
-  assert.include(html, "階段末稿");
+  assert.notInclude(html, "修改歷程");
+  assert.include(html, "第 1 版");
+  assert.include(html, "第 4 版 (修改 5 次)");
+  assert.include(html, 'role="tooltip"');
   const plain = html.replace(/<\/?(?:ins|del)\b[^>]*>/g, "");
   assert.include(plain, "<h1>初稿</h1>");
   assert.include(plain, "<h2>定稿</h2>");
@@ -433,14 +526,10 @@ test("controlled scopeId preserves the selected C4 drilldown level across versio
     <I18nProvider initialLanguage="zh-TW">
       <C4Architect
         designTab="diagram"
-        designDoc=""
         readOnly
         importRevision={4}
         scopeId={sampleC4Nodes[0].id}
-        history={createC4History({ ...emptyModel(), nodes: sampleC4Nodes })}
-        dispatchModel={() => {}}
-        onChangeDesignDoc={() => {}}
-        onChangeDesignTab={() => {}}
+        model={{ ...emptyModel(), nodes: sampleC4Nodes }}
       />
     </I18nProvider>,
   );
@@ -448,4 +537,184 @@ test("controlled scopeId preserves the selected C4 drilldown level across versio
   const html = (await new Response(stream).text()).replaceAll("<!-- -->", "");
   assert.match(html, /aria-current="page"[^>]*>C2 · Container/);
   assert.include(html, sampleC4Nodes[1].label);
+  assert.notInclude(html, "react-flow__attribution");
+
+  const missingHtml = renderToStaticMarkup(
+    <I18nProvider initialLanguage="zh-TW">
+      <MissingScopeView
+        scopeId={sampleC4Nodes[0].id}
+        peerNodes={sampleC4Nodes}
+        onNavigate={() => {}}
+      />
+    </I18nProvider>,
+  );
+  assert.match(missingHtml, /aria-current="page"[^>]*>C2 · Container/);
+  assert.include(missingHtml, `此版本尚無「${sampleC4Nodes[0].label}」層級。`);
+});
+
+test("progressMetrics computes README structure, C4 depth and completeness, cadence, and contribution graph", () => {
+  const readme = analyzeReadme(
+    "# 架構\n\n說明文字\n\n## 模組\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```ts\n# 註解\nconst x = 1;\n```\n",
+  );
+  assert.equal(readme.headings, 2);
+  assert.equal(readme.tables, 1);
+  assert.equal(readme.codeBlocks, 1);
+  assert.equal(readme.blocks, 2);
+  assert.isAbove(readme.chars, 10);
+
+  assert.deepEqual(analyzeC4(emptyModel()), {
+    nodes: 0,
+    relationships: 0,
+    maxLevel: 0,
+    describedNodes: 0,
+    completenessPercent: null,
+    techEligibleNodes: 0,
+    techFilledNodes: 0,
+  });
+
+  const c4Nodes = sampleC4Nodes.slice(0, 4).map((node, index) => ({
+    ...node,
+    description: index < 3 ? "職責" : "",
+    technology: index === 1 ? "React" : "",
+  }));
+  assert.deepEqual(analyzeC4({ ...emptyModel(), nodes: c4Nodes }), {
+    nodes: 4,
+    relationships: 0,
+    maxLevel: 3,
+    describedNodes: 3,
+    completenessPercent: 75,
+    techEligibleNodes: 3,
+    techFilledNodes: 1,
+  });
+
+  const day1 = Date.parse("2026-11-24T10:00:00+08:00");
+  const day2 = Date.parse("2026-11-26T01:00:00+08:00");
+  const sessions = [
+    {
+      editingSession: "a",
+      startedAt: day1,
+      endedAt: day1 + 1000,
+      readme: { firstVersion: 1, version: 3, count: 5, startedAt: day1, endedAt: day1 + 1000 },
+      diagram: { firstVersion: 2, version: 4, count: 2, startedAt: day1, endedAt: day1 + 1000 },
+    },
+    {
+      editingSession: "b",
+      startedAt: day2,
+      endedAt: day2 + 1000,
+      readme: { firstVersion: 5, version: 5, count: 1, startedAt: day2, endedAt: day2 + 1000 },
+      diagram: null,
+    },
+  ];
+  const cadence = analyzeCadence(sessions, "2026-11-25 23:59");
+  assert.deepEqual(cadence, {
+    totalSessions: 2,
+    totalEdits: 8,
+    activeDays: 2,
+    firstAt: day1,
+    lastAt: day2 + 1000,
+    lateSessions: 1,
+  });
+
+  const graph = buildContributionGraph(sessions, "2026-11-25 23:59");
+  assert.equal(graph.deadlineDate, "2026-11-25");
+  assert.isAtLeast(graph.weeks.length, 20);
+  for (const week of graph.weeks) assert.equal(week.length, 7);
+
+  const flatDays = graph.weeks.flat();
+  const nov24 = flatDays.find((day) => day.date === "2026-11-24");
+  const nov25 = flatDays.find((day) => day.date === "2026-11-25");
+  const nov26 = flatDays.find((day) => day.date === "2026-11-26");
+  assert.isDefined(nov24);
+  assert.equal(nov24!.edits, 7);
+  assert.equal(nov24!.level, 4);
+  assert.equal(nov24!.readme, true);
+  assert.equal(nov24!.diagram, true);
+  assert.equal(nov24!.late, false);
+  assert.isDefined(nov25);
+  assert.equal(nov25!.isDeadline, true);
+  assert.equal(nov25!.edits, 0);
+  assert.isDefined(nov26);
+  assert.equal(nov26!.edits, 1);
+  assert.equal(nov26!.level, 1);
+  assert.equal(nov26!.late, true);
+
+  const emptyGraph = buildContributionGraph([], "2026-11-25 23:59", { minWeeks: 8 });
+  assert.equal(emptyGraph.weeks.length, 8);
+  assert.equal(
+    emptyGraph.weeks.flat().some((day) => day.isDeadline),
+    true,
+  );
+});
+
+test("DesignHistory renders dashboard with contribution graph and keeps comparison tabs concise", async () => {
+  const dashHtml = await renderHistory("dashboard", "student", "2026-11-20 23:59");
+  assert.include(dashHtml, "活躍紀錄");
+  assert.include(dashHtml, "活躍天數");
+  assert.include(dashHtml, "編輯階段");
+  assert.include(dashHtml, "累計修改");
+  assert.include(dashHtml, "皆於截止前完成");
+  assert.include(dashHtml, 'aria-label="設計活躍度熱力圖"');
+  assert.include(dashHtml, 'data-date="2026-11-20" data-deadline="true"');
+  assert.include(dashHtml, 'data-date="2026-11-18"');
+  assert.include(dashHtml, ">少<");
+  assert.include(dashHtml, ">多<");
+  assert.include(dashHtml, "README.md");
+  assert.include(dashHtml, "C4 Model");
+
+  const emptyDashHtml = renderToStaticMarkup(
+    <I18nProvider initialLanguage="zh-TW">
+      <HistoryDashboard
+        sessions={[]}
+        readmeEntries={[]}
+        diagramEntries={[]}
+        latest={null}
+        firstReadme={null}
+        firstDiagram={null}
+        loading={false}
+      />
+    </I18nProvider>,
+  );
+  assert.include(emptyDashHtml, "這位學生尚無設計修改紀錄");
+
+  const readmeCompareHtml = await renderHistory("readme", "student", "2026-11-19 00:00");
+  assert.notInclude(readmeCompareHtml, "修改歷程");
+  assert.include(readmeCompareHtml, 'aria-label="比較版本區間"');
+  assert.equal(readmeCompareHtml.match(/type="range"/g)?.length, 2);
+  assert.include(readmeCompareHtml, 'aria-label="起始版本"');
+  assert.include(readmeCompareHtml, 'aria-label="對照版本"');
+  assert.include(readmeCompareHtml, 'value="1"');
+  assert.include(readmeCompareHtml, 'value="2"');
+  assert.include(readmeCompareHtml, ">逾期<");
+  assert.notInclude(readmeCompareHtml, "全程首末");
+  assert.notInclude(readmeCompareHtml, "逐步演進");
+  assert.notInclude(readmeCompareHtml, "活躍紀錄");
+  assert.notInclude(readmeCompareHtml, 'aria-label="設計活躍度熱力圖"');
+
+  const diagramCompareHtml = await renderHistory("diagram", "student");
+  assert.include(diagramCompareHtml, 'aria-label="比較版本區間"');
+  assert.equal(diagramCompareHtml.match(/type="range"/g)?.length, 2);
+  assert.include(diagramCompareHtml, 'value="3"');
+  assert.notMatch(diagramCompareHtml, /type="range"[^>]*disabled/);
+});
+
+test("ModelSummary renders inline description diff and avoids raw JSON output", () => {
+  const [api, data] = sampleC4Nodes.slice(0, 2).map((node) => ({ ...node, parentId: null }));
+  const before = {
+    ...emptyModel(),
+    nodes: [{ ...api, description: "處理使用者登入驗證" }, data],
+  };
+  const after = {
+    ...emptyModel(),
+    nodes: [{ ...api, description: "處理使用者登入驗證與權限檢查" }, data],
+  };
+  const { right } = compareC4(before, after);
+  const html = renderToStaticMarkup(
+    <I18nProvider initialLanguage="zh-TW">
+      <ModelSummary level={after} allNodes={after.nodes} changes={right} />
+    </I18nProvider>,
+  );
+  assert.include(html, "職責說明");
+  assert.include(html, '<ins data-change="added"');
+  assert.include(html, "與權限檢查");
+  assert.notInclude(html, "<pre");
 });

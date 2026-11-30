@@ -1,3 +1,4 @@
+import type { C4Node } from "@modules/c4-model";
 import { Button, Card, CardHeader, IconBadge, Menu, MenuItem } from "@shared/ui";
 import { Background, Controls, MiniMap } from "@xyflow/react";
 import { ChevronRight, HelpCircle, Layers, Pencil, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
@@ -9,12 +10,59 @@ import { C4Inspector } from "./C4Inspector";
 
 const levelNames = ["Container", "Component", "Code"] as const;
 
+/** Shared C4 hierarchy breadcrumb navigation (C1..C4). */
+export function C4Breadcrumb({
+  path,
+  activeScopeId,
+  onNavigate,
+}: {
+  path: C4Node[];
+  activeScopeId: string;
+  onNavigate: (scopeId: string) => void;
+}) {
+  return (
+    <div className="flex min-w-48 flex-1 items-center gap-2.5">
+      <IconBadge icon={Layers} size="xs" />
+      <nav
+        aria-label="Breadcrumb"
+        className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto whitespace-nowrap py-0.5 text-xs"
+      >
+        <button
+          type="button"
+          onClick={() => onNavigate("")}
+          aria-current={!activeScopeId ? "page" : undefined}
+          className="ui-breadcrumb-pill"
+        >
+          C1 · Context
+        </button>
+        {path.map((node, index) => (
+          <span key={node.id} className="flex shrink-0 items-center gap-1.5">
+            <ChevronRight className="w-3.5 h-3.5 text-on-subtle" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => onNavigate(node.id)}
+              aria-current={node.id === activeScopeId ? "page" : undefined}
+              className="ui-breadcrumb-pill"
+            >
+              C{index + 2} · {levelNames[index]}
+            </button>
+          </span>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
 export function C4Diagram({
   editor,
   embeddedCanvasId,
+  hideMiniMap = false,
+  hideHelp = false,
 }: {
   editor: C4Editor;
   embeddedCanvasId?: string;
+  hideMiniMap?: boolean;
+  hideHelp?: boolean;
 }) {
   const {
     t,
@@ -113,101 +161,77 @@ export function C4Diagram({
     >
       <Frame className="overflow-hidden bg-surface-sunken">
         <CardHeader layoutClassName="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
-          <div className="flex min-w-48 flex-1 items-center gap-2.5">
-            <IconBadge icon={Layers} size="xs" />
-            <nav
-              aria-label="Breadcrumb"
-              className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto whitespace-nowrap py-0.5 text-xs"
-            >
-              <button
-                type="button"
-                onClick={() => navigate("")}
-                aria-current={!scope ? "page" : undefined}
-                className="ui-breadcrumb-pill"
-              >
-                C1 · Context
-              </button>
-              {path.map((node, index) => (
-                <span key={node.id} className="flex shrink-0 items-center gap-1.5">
-                  <ChevronRight className="w-3.5 h-3.5 text-on-subtle" aria-hidden="true" />
-                  <button
-                    type="button"
-                    onClick={() => navigate(node.id)}
-                    aria-current={node.id === scope?.id ? "page" : undefined}
-                    className="ui-breadcrumb-pill"
+          <C4Breadcrumb path={path} activeScopeId={scope?.id ?? ""} onNavigate={navigate} />
+          {(!readOnly || !hideHelp) && (
+            <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
+              {!readOnly && (
+                <>
+                  <Button
+                    size="sm"
+                    variant={drawing.creating ? "primary" : "outlined"}
+                    icon={Plus}
+                    disabled={!canCreateNode}
+                    aria-pressed={drawing.creating}
+                    onClick={() => {
+                      setContextMenu(null);
+                      drawing.toggleCreating();
+                    }}
                   >
-                    C{index + 2} · {levelNames[index]}
-                  </button>
-                </span>
-              ))}
-            </nav>
-          </div>
-          <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
-            {!readOnly && (
-              <>
-                <Button
-                  size="sm"
-                  variant={drawing.creating ? "primary" : "outlined"}
-                  icon={Plus}
-                  disabled={!canCreateNode}
-                  aria-pressed={drawing.creating}
-                  onClick={() => {
-                    setContextMenu(null);
-                    drawing.toggleCreating();
-                  }}
-                >
-                  {t("c4.createNode")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outlined"
-                  icon={Undo2}
-                  disabled={!canUndo}
-                  onClick={() => stepHistory("undo")}
-                >
-                  {t("c4.undo")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outlined"
-                  icon={Redo2}
-                  disabled={!canRedo}
-                  onClick={() => stepHistory("redo")}
-                >
-                  {t("c4.redo")}
-                </Button>
-              </>
-            )}
-            <details ref={helpRef} className="relative group">
-              <summary className="ui-btn-outlined bg-surface text-primary border-primary-outline px-3 py-1.5 text-xs list-none [&::-webkit-details-marker]:hidden">
-                <HelpCircle aria-hidden="true" className="w-3.5 h-3.5" />
-                <span>{t("c4.help")}</span>
-              </summary>
-              <div className="ui-menu absolute right-0 top-10 z-30 w-80 max-w-[calc(100vw-3rem)] p-4 space-y-2.5 text-xs text-on-muted">
-                <p className="leading-relaxed">{t("c4.canvasInstructions")}</p>
-                <p className="leading-relaxed">{t("c4.levelsDescription")}</p>
-                <div className="pt-2 border-t border-outline-subtle space-y-1.5">
-                  <p className="flex items-center gap-2">
-                    <span
-                      className="h-3 w-3 rounded border-2"
-                      style={{ borderColor: "var(--c4-expandable-border)" }}
-                    />
-                    {t("c4.expandable")}
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <span
-                      className="h-3 w-3 rounded border-2"
-                      style={{ borderColor: "var(--c4-leaf-border)" }}
-                    />
-                    {t("c4.leaf")}
-                  </p>
-                </div>
-                <p className="text-[11px] text-on-subtle pt-2 border-t border-outline-subtle">
-                  {t("c4.fileHelp")}
-                </p>
-              </div>
-            </details>
-          </div>
+                    {t("c4.createNode")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outlined"
+                    icon={Undo2}
+                    disabled={!canUndo}
+                    onClick={() => stepHistory("undo")}
+                  >
+                    {t("c4.undo")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outlined"
+                    icon={Redo2}
+                    disabled={!canRedo}
+                    onClick={() => stepHistory("redo")}
+                  >
+                    {t("c4.redo")}
+                  </Button>
+                </>
+              )}
+              {!hideHelp && (
+                <details ref={helpRef} className="relative group">
+                  <summary className="ui-btn-outlined bg-surface text-primary border-primary-outline px-3 py-1.5 text-xs list-none [&::-webkit-details-marker]:hidden">
+                    <HelpCircle aria-hidden="true" className="w-3.5 h-3.5" />
+                    <span>{t("c4.help")}</span>
+                  </summary>
+                  <div className="ui-menu absolute right-0 top-10 z-30 w-80 max-w-[calc(100vw-3rem)] p-4 space-y-2.5 text-xs text-on-muted">
+                    <p className="leading-relaxed">{t("c4.canvasInstructions")}</p>
+                    <p className="leading-relaxed">{t("c4.levelsDescription")}</p>
+                    <div className="pt-2 border-t border-outline-subtle space-y-1.5">
+                      <p className="flex items-center gap-2">
+                        <span
+                          className="h-3 w-3 rounded border-2"
+                          style={{ borderColor: "var(--c4-expandable-border)" }}
+                        />
+                        {t("c4.expandable")}
+                      </p>
+                      <p className="flex items-center gap-2">
+                        <span
+                          className="h-3 w-3 rounded border-2"
+                          style={{ borderColor: "var(--c4-leaf-border)" }}
+                        />
+                        {t("c4.leaf")}
+                      </p>
+                    </div>
+                    <p className="text-[11px] text-on-subtle pt-2 border-t border-outline-subtle">
+                      {t("c4.fileHelp")}
+                    </p>
+                  </div>
+                </details>
+              )}
+            </div>
+          )}
         </CardHeader>
         <div className="relative">
           <div
@@ -314,7 +338,7 @@ export function C4Diagram({
             >
               <Background gap={24} color="var(--c4-grid)" />
               <Controls showInteractive={!readOnly} onInteractiveChange={setInteractive} />
-              <MiniMap nodeColor="var(--c4-node-bg)" pannable zoomable />
+              {!hideMiniMap && <MiniMap nodeColor="var(--c4-node-bg)" pannable zoomable />}
             </C4Canvas>
             {!readOnly && drawing.preview && (
               <div

@@ -1,8 +1,13 @@
-import type { C4History, C4HistoryAction } from "./modelHistory";
+import type { C4Graph, C4History, C4HistoryAction } from "./modelHistory";
 
 export type DesignTab = "readme" | "diagram";
 
 export type C4Change = "added" | "removed" | "modified";
+export const C4_CHANGE_SYMBOLS: Record<C4Change, string> = {
+  added: "+",
+  removed: "−",
+  modified: "Δ",
+};
 export interface SubtreeChanges {
   added: number;
   modified: number;
@@ -15,12 +20,13 @@ export interface C4Highlights {
 }
 
 export type C4ArchitectProps = {
-  history: C4History;
-  dispatchModel: (action: C4HistoryAction) => void;
-  designDoc: string;
-  onChangeDesignDoc: (doc: string) => void;
+  model?: C4Graph;
+  history?: C4History;
+  dispatchModel?: (action: C4HistoryAction) => void;
+  designDoc?: string;
+  onChangeDesignDoc?: (doc: string) => void;
   designTab: DesignTab;
-  onChangeDesignTab: (tab: DesignTab) => void;
+  onChangeDesignTab?: (tab: DesignTab) => void;
   importing?: boolean;
   importRevision?: number;
   readOnly?: boolean;

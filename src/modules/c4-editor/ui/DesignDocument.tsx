@@ -13,7 +13,7 @@ export function DesignDocument({
   emptyReadOnlyMessage,
 }: {
   designDoc: string;
-  onChangeDesignDoc: (doc: string) => void;
+  onChangeDesignDoc?: (doc: string) => void;
   readmeMode: "reading" | "source";
   setReadmeMode: Dispatch<SetStateAction<"reading" | "source">>;
   readOnly?: boolean;
@@ -57,7 +57,8 @@ export function DesignDocument({
             maxLength={MAX_DESIGN_DOC_LENGTH}
             value={designDoc}
             onChange={(event) => {
-              if (!readOnly) onChangeDesignDoc(event.target.value.slice(0, MAX_DESIGN_DOC_LENGTH));
+              if (!readOnly)
+                onChangeDesignDoc?.(event.target.value.slice(0, MAX_DESIGN_DOC_LENGTH));
             }}
           />
         ) : (

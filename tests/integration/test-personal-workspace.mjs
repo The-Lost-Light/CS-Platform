@@ -303,12 +303,17 @@ try {
     assert.equal(summary.sessions[0].editingSession, null);
     for (const tab of ["readme", "diagram"]) {
       const versions = page[tab];
-      assert.deepEqual(
-        summary.sessions[0][tab],
-        versions.length
-          ? { firstVersion: versions[0], version: versions.at(-1), count: versions.length }
-          : null,
-      );
+      if (!versions.length) {
+        assert.equal(summary.sessions[0][tab], null);
+      } else {
+        const entry = summary.sessions[0][tab];
+        assert.equal(entry.firstVersion, versions[0]);
+        assert.equal(entry.version, versions.at(-1));
+        assert.equal(entry.count, versions.length);
+        assert.equal(typeof entry.startedAt, "number");
+        assert.equal(typeof entry.endedAt, "number");
+        assert.ok(entry.startedAt <= entry.endedAt);
+      }
     }
     paged.readme.push(...page.readme);
     paged.diagram.push(...page.diagram);
@@ -447,14 +452,14 @@ try {
         editingSession: visit,
         startedAt: time(0),
         endedAt: time(18),
-        readme: { firstVersion: 1, version: 3, count: 2 },
-        diagram: { firstVersion: 2, version: 2, count: 1 },
+        readme: { firstVersion: 1, version: 3, count: 2, startedAt: time(0), endedAt: time(18) },
+        diagram: { firstVersion: 2, version: 2, count: 1, startedAt: time(9), endedAt: time(9) },
       },
       {
         editingSession: visit,
         startedAt: time(28),
         endedAt: time(28),
-        readme: { firstVersion: 4, version: 4, count: 1 },
+        readme: { firstVersion: 4, version: 4, count: 1, startedAt: time(28), endedAt: time(28) },
         diagram: null,
       },
       {
@@ -462,7 +467,7 @@ try {
         startedAt: time(28),
         endedAt: time(28),
         readme: null,
-        diagram: { firstVersion: 5, version: 5, count: 1 },
+        diagram: { firstVersion: 5, version: 5, count: 1, startedAt: time(28), endedAt: time(28) },
       },
     ],
     next: null,

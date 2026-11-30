@@ -15,7 +15,8 @@ const LAYOUT_NODE_FIELDS = ["x", "y", "width", "height"] as const satisfies read
 
 interface FieldChange {
   field: Field;
-  value: string;
+  before: string;
+  after: string;
 }
 interface ElementChange {
   kind: C4Change;
@@ -41,14 +42,13 @@ function compareElements(before: ModelElement[], after: ModelElement[], fields: 
     remaining.delete(item.id);
     const changed = fields.filter((field) => item[field] !== next[field]);
     if (changed.length) {
-      left.set(item.id, {
-        kind: "modified",
-        fields: changed.map((field) => ({ field, value: String(item[field] ?? "") })),
-      });
-      right.set(item.id, {
-        kind: "modified",
-        fields: changed.map((field) => ({ field, value: String(next[field] ?? "") })),
-      });
+      const changeFields = changed.map((field) => ({
+        field,
+        before: String(item[field] ?? ""),
+        after: String(next[field] ?? ""),
+      }));
+      left.set(item.id, { kind: "modified", fields: changeFields });
+      right.set(item.id, { kind: "modified", fields: changeFields });
     }
   }
   for (const id of remaining.keys()) right.set(id, { kind: "added", fields: [] });

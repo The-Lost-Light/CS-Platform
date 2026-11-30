@@ -1,34 +1,87 @@
-import { C4Architect, createC4History, type DesignTab } from "@modules/c4-editor";
+import { C4Architect, C4Breadcrumb, C4ChangeBadge, type DesignTab } from "@modules/c4-editor";
 import { c4Drilldown, canExploreC4Node, type C4Node } from "@modules/c4-model";
 import { useI18n } from "@modules/i18n";
-import { formatTaipeiDateTime } from "@modules/projects";
-import { Button, Card, EmptyState, FeedbackBanner, IconButton, LoadingPanel } from "@shared/ui";
+import { formatTaipeiDateTime, isWorkspaceLate } from "@modules/projects";
+import {
+  Button,
+  Card,
+  CardHeader,
+  Chip,
+  cn,
+  EmptyState,
+  FeedbackBanner,
+  LoadingPanel,
+} from "@shared/ui";
 import { useAsyncLoad } from "@shared/useAsyncLoad";
-import { ChevronLeft, ChevronRight, GitCompareArrows, Layers, Link2, Move } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { GitCompareArrows, Link2, Move } from "lucide-react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { compareC4, type ModelChanges } from "../model/c4Diff";
+import type { SessionDocument } from "../model/designSession";
+import type { DesignVersion } from "../model/personalWorkspace";
 import { compareReadmes, type TextRange } from "../model/readmeDiff";
 import {
   loadDesignSessions,
   loadDesignVersion,
-  type ComparisonVersion,
+  type DesignHistorySessions,
 } from "../services/workspaceApi";
+import { HistoryDashboard } from "./HistoryDashboard";
 import { ModelSummary } from "./ModelSummary";
 import { ReadmeComparison } from "./ReadmeComparison";
 
-const LEVEL_NAMES = ["Container", "Component", "Code"] as const;
+export type HistoryTab = "dashboard" | DesignTab;
 
 function HistoryError({ retry }: { retry: () => void }) {
   const { t } = useI18n();
   return (
-    <FeedbackBanner kind="error" action={<Button onClick={retry}>{t("auth.retry")}</Button>}>
+    <FeedbackBanner kind="error" onRetry={retry} retryLabel={t("auth.retry")}>
       {t("history.error")}
     </FeedbackBanner>
   );
 }
 
-type HistoryProps = { projectId: string; accountId: string; tab: DesignTab };
+interface HistoryHeaderSlots {
+  toolbarActions: ReactNode;
+  rangeBar: ReactNode;
+}
+
+type HistoryProps = {
+  projectId: string;
+  accountId: string;
+  tab: HistoryTab;
+  dueDate?: string;
+  onSelectTab?: (tab: DesignTab) => void;
+  renderHeader?: (slots: HistoryHeaderSlots) => ReactNode;
+};
+
+function renderHistoryLayout(
+  tab: HistoryTab,
+  content: ReactNode,
+  renderHeader?: (slots: HistoryHeaderSlots) => ReactNode,
+  slots: HistoryHeaderSlots = { toolbarActions: null, rangeBar: null },
+) {
+  if (renderHeader) {
+    return (
+      <>
+        {renderHeader(slots)}
+        <div role="tabpanel" id="design-history-panel" aria-labelledby={`design-tab-${tab}`}>
+          {content}
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      {slots.toolbarActions && (
+        <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+          {slots.toolbarActions}
+        </div>
+      )}
+      {slots.rangeBar && <div className="mb-4">{slots.rangeBar}</div>}
+      {content}
+    </>
+  );
+}
 
 function useVersion(projectId: string, accountId: string, version: number) {
   return useAsyncLoad((signal) => loadDesignVersion(projectId, accountId, version, signal), {
@@ -37,7 +90,7 @@ function useVersion(projectId: string, accountId: string, version: number) {
   });
 }
 
-function MissingScopeView({
+export function MissingScopeView({
   scopeId,
   peerNodes,
   onNavigate,
@@ -50,91 +103,277 @@ function MissingScopeView({
   const peerPath = peerNodes ? c4Drilldown(peerNodes, scopeId).path : [];
   const missingName = peerPath.at(-1)?.label;
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2.5 rounded-xl border border-outline-subtle bg-surface-sunken px-4 py-3">
-        <Layers className="w-4 h-4 shrink-0 text-primary" aria-hidden="true" />
-        <nav
-          aria-label="Breadcrumb"
-          className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto whitespace-nowrap py-0.5 text-xs"
-        >
-          <button type="button" onClick={() => onNavigate("")} className="ui-breadcrumb-pill">
-            C1 · Context
-          </button>
-          {peerPath.map((node, index) => (
-            <span key={node.id} className="flex shrink-0 items-center gap-1.5">
-              <ChevronRight className="w-3.5 h-3.5 text-on-subtle" aria-hidden="true" />
-              <button
-                type="button"
-                onClick={() => onNavigate(node.id)}
-                aria-current={node.id === scopeId ? "page" : undefined}
-                className="ui-breadcrumb-pill"
-              >
-                C{index + 2} · {LEVEL_NAMES[index]}
-              </button>
-            </span>
-          ))}
-        </nav>
+    <div className="overflow-hidden rounded-2xl border border-outline-subtle bg-surface-sunken">
+      <CardHeader layoutClassName="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
+        <C4Breadcrumb path={peerPath} activeScopeId={scopeId} onNavigate={onNavigate} />
+      </CardHeader>
+      <div className="p-4">
+        <EmptyState>
+          {missingName
+            ? t("history.missingScope", { name: missingName })
+            : t("history.missingScopeGeneric")}
+        </EmptyState>
       </div>
-      <EmptyState>
-        {missingName
-          ? t("history.missingScope", { name: missingName })
-          : t("history.missingScopeGeneric")}
-      </EmptyState>
+    </div>
+  );
+}
+
+interface EndpointMeta {
+  id: string;
+  text: string;
+  isLate: boolean;
+}
+
+interface TrackStop {
+  stop: number;
+  tooltip: string;
+}
+
+function VersionRangeBar({
+  total,
+  from,
+  to,
+  canCompare,
+  stops,
+  leftMeta,
+  rightMeta,
+  rightFallbackId,
+  rightFallbackLabel,
+  onChange,
+}: {
+  total: number;
+  from: number;
+  to: number;
+  canCompare: boolean;
+  stops: TrackStop[];
+  leftMeta: EndpointMeta;
+  rightMeta: EndpointMeta;
+  rightFallbackId: string;
+  rightFallbackLabel: string;
+  onChange: (from: number, to: number) => void;
+}) {
+  const { t } = useI18n();
+  const [hoveredStop, setHoveredStop] = useState<number | null>(null);
+  const hasSlider = total >= 2;
+  const span = Math.max(1, total - 1);
+  const leftPercent = hasSlider ? ((from - 1) / span) * 100 : 0;
+  const rightPercent = hasSlider ? ((total - to) / span) * 100 : 0;
+
+  function updateFrom(raw: number) {
+    const nextFrom = Math.max(1, Math.min(total - 1, raw));
+    const nextTo = Math.max(to, nextFrom + 1);
+    onChange(nextFrom, nextTo);
+    setHoveredStop(nextFrom);
+  }
+
+  function updateTo(raw: number) {
+    const nextTo = Math.max(2, Math.min(total, raw));
+    const nextFrom = Math.min(from, nextTo - 1);
+    onChange(nextFrom, nextTo);
+    setHoveredStop(nextTo);
+  }
+
+  const visibleStops =
+    stops.length <= 40
+      ? stops.map((item, idx) => ({ ...item, idx }))
+      : stops
+          .map((item, idx) => ({ ...item, idx }))
+          .filter(
+            ({ stop }) =>
+              stop === 1 ||
+              stop === stops.length ||
+              stop === from ||
+              stop === to ||
+              stop === hoveredStop,
+          );
+
+  const trackStopCount = Math.max(1, stops.length - 1);
+
+  return (
+    <div
+      role={hasSlider ? "group" : undefined}
+      aria-label={hasSlider ? t("history.rangeLabel") : undefined}
+      className="flex flex-nowrap items-center gap-3 sm:gap-4"
+    >
+      <div id={leftMeta.id} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+        <span className="font-mono text-xs sm:text-sm font-semibold text-on-surface tabular-nums">
+          {leftMeta.text}
+        </span>
+        {leftMeta.isLate && (
+          <Chip size="sm" variant="danger">
+            {t("workspace.studentLate")}
+          </Chip>
+        )}
+      </div>
+
+      <div
+        className="relative flex h-7 min-w-24 flex-1 items-center"
+        onPointerMove={(event) => {
+          if (!stops.length) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          if (stops.length === 1) {
+            const centerX = rect.left + rect.width / 2;
+            setHoveredStop(Math.abs(event.clientX - centerX) <= 22 ? stops[0].stop : null);
+            return;
+          }
+          const usable = rect.width - 18;
+          if (usable <= 0) return;
+          const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left - 9) / usable));
+          const nearestIdx = Math.round(ratio * trackStopCount);
+          const stopX = rect.left + 9 + (nearestIdx / trackStopCount) * usable;
+          setHoveredStop(Math.abs(event.clientX - stopX) <= 18 ? stops[nearestIdx].stop : null);
+        }}
+        onPointerLeave={() => setHoveredStop(null)}
+        onPointerDown={(event) => {
+          if (!hasSlider || total <= 2 || event.target !== event.currentTarget) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          const usable = rect.width - 18;
+          if (usable <= 0) return;
+          const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left - 9) / usable));
+          const clicked = Math.round(1 + ratio * span);
+          if (Math.abs(clicked - from) <= Math.abs(clicked - to)) {
+            updateFrom(clicked);
+          } else {
+            updateTo(clicked);
+          }
+        }}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-[9px] top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-surface-container"
+        >
+          {(hasSlider || stops.length >= 2) && (
+            <div
+              className="absolute inset-y-0 rounded-full bg-primary"
+              style={{ left: `${leftPercent}%`, right: `${rightPercent}%` }}
+            />
+          )}
+        </div>
+
+        <div className="pointer-events-none absolute inset-x-[9px] top-1/2 -translate-y-1/2">
+          {visibleStops.map(({ stop, tooltip, idx }) => {
+            const ratio = stops.length === 1 ? 0.5 : idx / trackStopCount;
+            const active = hasSlider ? stop >= from && stop <= to : true;
+            const staticEndpoint = !hasSlider;
+            const alignClass =
+              ratio <= 0.15
+                ? "left-0 translate-x-0"
+                : ratio >= 0.85
+                  ? "right-0 left-auto translate-x-0"
+                  : "left-1/2 -translate-x-1/2";
+            const visibleTooltip = hoveredStop === stop;
+            return (
+              <div
+                key={stop}
+                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2"
+                style={{ left: `${ratio * 100}%` }}
+              >
+                <span
+                  tabIndex={staticEndpoint ? 0 : undefined}
+                  aria-label={staticEndpoint ? tooltip : undefined}
+                  onFocus={staticEndpoint ? () => setHoveredStop(stop) : undefined}
+                  onBlur={staticEndpoint ? () => setHoveredStop(null) : undefined}
+                  className={cn(
+                    "relative block rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                    staticEndpoint
+                      ? "pointer-events-auto size-3.5 bg-primary border-2 border-surface-solid shadow-m3-1"
+                      : cn("size-2", active ? "bg-primary" : "bg-outline"),
+                  )}
+                />
+                <span
+                  role="tooltip"
+                  aria-hidden={!visibleTooltip}
+                  className={cn(
+                    "ui-tooltip bg-surface-elevated border-outline-subtle text-on-surface font-mono",
+                    alignClass,
+                    visibleTooltip && "!visible !opacity-100",
+                  )}
+                >
+                  {tooltip}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        {hasSlider && (
+          <>
+            <input
+              type="range"
+              aria-label={t("history.from")}
+              min={1}
+              max={total}
+              step={1}
+              value={from}
+              disabled={total <= 2}
+              onChange={(event) => updateFrom(event.currentTarget.valueAsNumber)}
+              onFocus={() => setHoveredStop(from)}
+              onBlur={() => setHoveredStop(null)}
+              className="history-dual-range history-dual-range-from z-10"
+            />
+            <input
+              type="range"
+              aria-label={t("history.to")}
+              min={1}
+              max={total}
+              step={1}
+              value={to}
+              disabled={total <= 2}
+              onChange={(event) => updateTo(event.currentTarget.valueAsNumber)}
+              onFocus={() => setHoveredStop(to)}
+              onBlur={() => setHoveredStop(null)}
+              className="history-dual-range history-dual-range-to z-20"
+            />
+          </>
+        )}
+      </div>
+
+      {canCompare ? (
+        <div
+          id={rightMeta.id}
+          className="flex shrink-0 items-center justify-end gap-1.5 whitespace-nowrap"
+        >
+          {rightMeta.isLate && (
+            <Chip size="sm" variant="danger">
+              {t("workspace.studentLate")}
+            </Chip>
+          )}
+          <span className="font-mono text-xs sm:text-sm font-semibold text-on-surface tabular-nums">
+            {rightMeta.text}
+          </span>
+        </div>
+      ) : (
+        <span id={rightFallbackId} className="sr-only">
+          {rightFallbackLabel}
+        </span>
+      )}
     </div>
   );
 }
 
 function VersionPane({
+  paneId,
   tab,
   result,
   textChanges,
   modelChanges,
-  version,
-  session,
-  min,
-  max,
   baseline,
-  singleSessionRole,
   paneScopeId,
   peerNodes,
   onNavigateScope,
-  onChange,
 }: {
+  paneId: string;
   tab: DesignTab;
   result: ReturnType<typeof useVersion>;
   textChanges?: TextRange[];
   modelChanges?: ModelChanges;
-  version: number;
-  session: ComparisonVersion;
-  min: number;
-  max: number;
   baseline: boolean;
-  singleSessionRole?: "start" | "end";
   paneScopeId: string;
   peerNodes?: C4Node[];
   onNavigateScope: (scopeId: string) => void;
-  onChange: (value: number) => void;
 }) {
   const { t } = useI18n();
-  const label = singleSessionRole
-    ? t(singleSessionRole === "start" ? "history.sessionStart" : "history.sessionEnd")
-    : t(baseline ? "history.from" : "history.to");
-  const paneId = useId();
-  const start = formatTaipeiDateTime(session.startedAt);
-  const end = formatTaipeiDateTime(session.endedAt);
   const snapshot = result.data;
-  const subtitle = singleSessionRole
-    ? (() => {
-        const timestamp = snapshot
-          ? formatTaipeiDateTime(snapshot.editedAt)
-          : singleSessionRole === "start"
-            ? start
-            : end;
-        return singleSessionRole === "end"
-          ? `${timestamp} (UTC+8) · ${t("history.editCount", { count: session.count })}`
-          : `${timestamp} (UTC+8)`;
-      })()
-    : `${start === end ? start : `${start} – ${end}`} (UTC+8) · ${t("history.editCount", { count: session.count })}`;
   const missingScope =
     tab === "diagram" &&
     Boolean(snapshot) &&
@@ -142,40 +381,7 @@ function VersionPane({
     !canExploreC4Node(snapshot!.model.nodes, paneScopeId);
 
   return (
-    <Card as="section" aria-labelledby={paneId} className="min-w-0 p-4 sm:p-5 space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <h3 id={paneId} className="font-bold">
-          {label}
-        </h3>
-        <span className="font-mono text-sm">{t("history.version", { version })}</span>
-      </div>
-      {!singleSessionRole && (
-        <div className="flex items-center gap-2">
-          <IconButton
-            icon={ChevronLeft}
-            label={t("history.previous", { label })}
-            disabled={version <= min}
-            onClick={() => onChange(version - 1)}
-          />
-          <input
-            aria-label={label}
-            type="range"
-            min={min}
-            max={max}
-            value={version}
-            disabled={min === max}
-            onChange={(e) => onChange(e.currentTarget.valueAsNumber)}
-            className="w-full accent-primary"
-          />
-          <IconButton
-            icon={ChevronRight}
-            label={t("history.next", { label })}
-            disabled={version >= max}
-            onClick={() => onChange(version + 1)}
-          />
-        </div>
-      )}
-      <p className="text-xs text-on-muted">{subtitle}</p>
+    <Card as="section" aria-labelledby={paneId} className="min-w-0 p-4 sm:p-5">
       {result.error ? (
         <HistoryError retry={result.reload} />
       ) : !snapshot ? (
@@ -195,6 +401,8 @@ function VersionPane({
       ) : (
         <C4Architect
           embeddedCanvasId={`${paneId}-canvas`}
+          hideMiniMap
+          hideHelp
           importRevision={snapshot.version}
           scopeId={paneScopeId}
           onNavigate={onNavigateScope}
@@ -203,27 +411,96 @@ function VersionPane({
             <ModelSummary
               level={level}
               allNodes={snapshot.model.nodes}
+              peerNodes={peerNodes}
               changes={modelChanges}
               onNavigate={onNavigateScope}
             />
           )}
-          history={createC4History(snapshot.model)}
-          designDoc={snapshot.designDoc}
+          model={snapshot.model}
           designTab="diagram"
           readOnly
-          dispatchModel={() => {}}
-          onChangeDesignDoc={() => {}}
-          onChangeDesignTab={() => {}}
         />
       )}
     </Card>
   );
 }
 
+function DashboardContainer({
+  projectId,
+  accountId,
+  versions,
+  dueDate,
+  onSelectTab,
+}: {
+  projectId: string;
+  accountId: string;
+  versions: DesignHistorySessions;
+  dueDate?: string;
+  onSelectTab?: (tab: DesignTab) => void;
+}) {
+  const sessions = versions.sessions ?? [];
+  const lastSession = sessions.at(-1);
+  const latestVersion = lastSession
+    ? Math.max(lastSession.readme?.version ?? 0, lastSession.diagram?.version ?? 0)
+    : 0;
+  const firstReadmeVersion = versions.readme[0]?.firstVersion ?? 0;
+  const firstDiagramVersion = versions.diagram[0]?.firstVersion ?? 0;
+
+  const latestResult = useVersion(projectId, accountId, latestVersion);
+  const firstReadmeResult = useVersion(
+    projectId,
+    accountId,
+    firstReadmeVersion > 0 && firstReadmeVersion !== latestVersion ? firstReadmeVersion : 0,
+  );
+  const firstDiagramResult = useVersion(
+    projectId,
+    accountId,
+    firstDiagramVersion > 0 &&
+      firstDiagramVersion !== latestVersion &&
+      firstDiagramVersion !== firstReadmeVersion
+      ? firstDiagramVersion
+      : 0,
+  );
+
+  if (latestResult.error) return <HistoryError retry={latestResult.reload} />;
+
+  const latest = latestResult.data ?? null;
+  const firstReadme =
+    firstReadmeVersion === latestVersion ? latest : (firstReadmeResult.data ?? null);
+  const firstDiagram =
+    firstDiagramVersion === latestVersion
+      ? latest
+      : firstDiagramVersion === firstReadmeVersion
+        ? firstReadme
+        : (firstDiagramResult.data ?? null);
+
+  return (
+    <HistoryDashboard
+      sessions={sessions}
+      readmeEntries={versions.readme}
+      diagramEntries={versions.diagram}
+      latest={latest}
+      firstReadme={firstReadme}
+      firstDiagram={firstDiagram}
+      loading={latestVersion > 0 && !latest}
+      dueDate={dueDate}
+      onOpenTab={onSelectTab}
+    />
+  );
+}
+
 function CompareVersions({
   versions,
+  renderHeader,
   ...props
-}: HistoryProps & { versions: Record<DesignTab, ComparisonVersion[]> }) {
+}: {
+  projectId: string;
+  accountId: string;
+  tab: DesignTab;
+  dueDate?: string;
+  versions: DesignHistorySessions;
+  renderHeader?: (slots: HistoryHeaderSlots) => ReactNode;
+}) {
   const { t } = useI18n();
   const [ranges, setRanges] = useState(() => ({
     readme: { from: 1, to: versions.readme.length },
@@ -233,6 +510,8 @@ function CompareVersions({
   const [includeLayout, setIncludeLayout] = useState(false);
   const [syncScope, setSyncScope] = useState(true);
   const [diagramScopes, setDiagramScopes] = useState({ left: "", right: "" });
+  const leftPaneId = useId();
+  const rightPaneId = useId();
   const { tab } = props;
   const entries = versions[tab];
   const total = entries.length;
@@ -260,154 +539,239 @@ function CompareVersions({
     }
     return { model: compareC4(left.model, right.model, { includeLayout }) };
   }, [highlight, includeLayout, left, right, tab, canCompare]);
-  function select(side: "from" | "to", value: number) {
-    setRanges((previous) => ({ ...previous, [tab]: { ...previous[tab], [side]: value } }));
+
+  function selectRange(nextFrom: number, nextTo: number) {
+    setRanges((previous) => ({ ...previous, [tab]: { from: nextFrom, to: nextTo } }));
   }
+
   function navigateScope(side: "left" | "right", nextScopeId: string) {
     setDiagramScopes((previous) =>
       syncScope ? { left: nextScopeId, right: nextScopeId } : { ...previous, [side]: nextScopeId },
     );
   }
+
+  function describeEndpoint(
+    id: string,
+    baseline: boolean,
+    session: SessionDocument,
+    snapshot: DesignVersion | null | undefined,
+    displayVersion: number,
+  ): EndpointMeta {
+    const singleBaseline = singleSessionCompare && baseline;
+    const text = singleBaseline
+      ? t("history.version", { version: displayVersion })
+      : t("history.versionWithEdits", { version: displayVersion, count: session.count });
+    const isLate = Boolean(
+      props.dueDate &&
+      isWorkspaceLate(
+        props.dueDate,
+        singleSessionCompare ? (snapshot?.editedAt ?? session.endedAt) : session.endedAt,
+      ),
+    );
+    return { id, text, isLate };
+  }
+
+  function formatTooltipTime(
+    versionNumber: number,
+    startTs: number,
+    endTs: number,
+    isLate: boolean,
+  ): string {
+    const startText = formatTaipeiDateTime(startTs);
+    const endText = formatTaipeiDateTime(endTs);
+    const timeRange = startText === endText ? startText : `${startText} – ${endText}`;
+    const base = `${t("history.version", { version: versionNumber })} · ${timeRange} (UTC+8)`;
+    return isLate ? `${base} · ${t("workspace.studentLate")}` : base;
+  }
+
   const sharedScope = diagramScopes.right || diagramScopes.left;
   const leftScope = syncScope ? sharedScope : diagramScopes.left;
   const rightScope = syncScope ? sharedScope : diagramScopes.right;
   const document = tab === "readme" ? "README.md" : "C4 Model";
-  if (!total)
-    return (
+
+  if (!total) {
+    return renderHistoryLayout(
+      tab,
       <Card as="section" className="p-6">
         {t("history.empty", { document })}
-      </Card>
+      </Card>,
+      renderHeader,
     );
-  return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold">{t("history.heading", { document, total })}</h2>
-        {canCompare && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant={highlight ? "tonal" : "outlined"}
-              icon={GitCompareArrows}
-              aria-pressed={highlight}
-              onClick={() => setHighlight((value) => !value)}
-            >
-              {t("history.highlight")}
-            </Button>
-            {tab === "diagram" && highlight && (
-              <Button
-                size="sm"
-                variant={includeLayout ? "tonal" : "outlined"}
-                icon={Move}
-                aria-pressed={includeLayout}
-                onClick={() => setIncludeLayout((value) => !value)}
-              >
-                {t("history.includeLayout")}
-              </Button>
-            )}
-            {tab === "diagram" && (
-              <Button
-                size="sm"
-                variant={syncScope ? "tonal" : "outlined"}
-                icon={Link2}
-                aria-pressed={syncScope}
-                onClick={() =>
-                  setSyncScope((value) => {
-                    const next = !value;
-                    if (next) {
-                      setDiagramScopes((scopes) => {
-                        const target = scopes.right || scopes.left;
-                        return { left: target, right: target };
-                      });
-                    }
-                    return next;
-                  })
-                }
-              >
-                {t("history.syncLevels")}
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-      {diff?.text && (
-        <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-on-muted">
-          {diff.identical ? (
-            t("history.identical")
-          ) : (
-            <>
-              <span className="history-change-badge" data-change="removed">
-                − {t("history.removed")}
-              </span>
-              <span className="history-change-badge" data-change="added">
-                + {t("history.added")}
-              </span>
-            </>
-          )}
-        </p>
+  }
+
+  const leftSession = singleSessionCompare ? entries[0] : entries[from - 1];
+  const rightSession = singleSessionCompare ? entries[0] : entries[to - 1];
+  const leftMeta = describeEndpoint(
+    leftPaneId,
+    true,
+    leftSession,
+    left,
+    singleSessionCompare ? fromVersion : from,
+  );
+  const rightMeta = describeEndpoint(
+    rightPaneId,
+    false,
+    rightSession,
+    right,
+    singleSessionCompare ? toVersion : to,
+  );
+
+  const stops: TrackStop[] = singleSessionCompare
+    ? [
+        {
+          stop: 1,
+          tooltip: formatTooltipTime(
+            fromVersion,
+            left?.editedAt ?? leftSession.startedAt,
+            left?.editedAt ?? leftSession.startedAt,
+            leftMeta.isLate,
+          ),
+        },
+        {
+          stop: 2,
+          tooltip: formatTooltipTime(
+            toVersion,
+            right?.editedAt ?? rightSession.endedAt,
+            right?.editedAt ?? rightSession.endedAt,
+            rightMeta.isLate,
+          ),
+        },
+      ]
+    : entries.map((entry, idx) => {
+        const displayVersion = idx + 1;
+        const isLate = Boolean(props.dueDate && isWorkspaceLate(props.dueDate, entry.endedAt));
+        return {
+          stop: displayVersion,
+          tooltip: formatTooltipTime(displayVersion, entry.startedAt, entry.endedAt, isLate),
+        };
+      });
+
+  const diffLegend = diff?.text ? (
+    diff.identical ? (
+      <span role="status" className="text-xs text-on-muted">
+        {t("history.identical")}
+      </span>
+    ) : (
+      <span role="status" className="inline-flex flex-wrap items-center gap-1.5 text-xs">
+        <C4ChangeBadge kind="removed" showSymbol />
+        <C4ChangeBadge kind="added" showSymbol />
+      </span>
+    )
+  ) : diff?.model ? (
+    diff.model.identical ? (
+      <span role="status" className="text-xs text-on-muted">
+        {t("history.identical")}
+      </span>
+    ) : diff.model.layoutOnly ? (
+      <span role="status" className="text-xs text-on-muted">
+        {t("history.layoutOnlyChanges")}
+      </span>
+    ) : (
+      <span role="status" className="inline-flex flex-wrap items-center gap-1.5 text-xs">
+        <C4ChangeBadge kind="added" showSymbol />
+        <C4ChangeBadge kind="modified" showSymbol />
+        <C4ChangeBadge kind="removed" showSymbol />
+      </span>
+    )
+  ) : null;
+
+  const toolbarActions = canCompare ? (
+    <>
+      {diffLegend}
+      <Button
+        size="sm"
+        variant={highlight ? "tonal" : "outlined"}
+        icon={GitCompareArrows}
+        aria-pressed={highlight}
+        onClick={() => setHighlight((value) => !value)}
+      >
+        {t("history.highlight")}
+      </Button>
+      {tab === "diagram" && highlight && (
+        <Button
+          size="sm"
+          variant={includeLayout ? "tonal" : "outlined"}
+          icon={Move}
+          aria-pressed={includeLayout}
+          onClick={() => setIncludeLayout((value) => !value)}
+        >
+          {t("history.includeLayout")}
+        </Button>
       )}
-      {diff?.model && (
-        <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-on-muted">
-          {diff.model.identical ? (
-            t("history.identical")
-          ) : diff.model.layoutOnly ? (
-            t("history.layoutOnlyChanges")
-          ) : (
-            <>
-              <span className="history-change-badge" data-change="added">
-                + {t("history.added")}
-              </span>
-              <span className="history-change-badge" data-change="modified">
-                Δ {t("history.modified")}
-              </span>
-              <span className="history-change-badge" data-change="removed">
-                − {t("history.removed")}
-              </span>
-            </>
-          )}
-        </p>
+      {tab === "diagram" && (
+        <Button
+          size="sm"
+          variant={syncScope ? "tonal" : "outlined"}
+          icon={Link2}
+          aria-pressed={syncScope}
+          onClick={() =>
+            setSyncScope((value) => {
+              const next = !value;
+              if (next) {
+                setDiagramScopes((scopes) => {
+                  const target = scopes.right || scopes.left;
+                  return { left: target, right: target };
+                });
+              }
+              return next;
+            })
+          }
+        >
+          {t("history.syncLevels")}
+        </Button>
       )}
-      <div className="grid grid-cols-[repeat(2,minmax(17rem,1fr))] items-start gap-4 overflow-x-auto p-1">
+    </>
+  ) : null;
+
+  const rangeBar = (
+    <VersionRangeBar
+      total={total}
+      from={from}
+      to={to}
+      canCompare={canCompare}
+      stops={stops}
+      leftMeta={leftMeta}
+      rightMeta={rightMeta}
+      rightFallbackId={rightPaneId}
+      rightFallbackLabel={t("history.to")}
+      onChange={selectRange}
+    />
+  );
+
+  return renderHistoryLayout(
+    tab,
+    <section className="grid grid-cols-[repeat(2,minmax(17rem,1fr))] items-start gap-4 overflow-x-auto p-1">
+      <VersionPane
+        paneId={leftPaneId}
+        tab={props.tab}
+        result={start}
+        textChanges={diff?.text?.removed}
+        modelChanges={diff?.model?.left}
+        baseline
+        paneScopeId={leftScope}
+        peerNodes={right?.model.nodes}
+        onNavigateScope={(id) => navigateScope("left", id)}
+      />
+      {!canCompare ? (
+        <Card as="section" aria-labelledby={rightPaneId} className="min-w-0 p-4 sm:p-5">
+          <EmptyState>{t("history.singleSession", { document })}</EmptyState>
+        </Card>
+      ) : (
         <VersionPane
+          paneId={rightPaneId}
           tab={props.tab}
-          result={start}
-          textChanges={diff?.text?.removed}
-          modelChanges={diff?.model?.left}
-          baseline
-          singleSessionRole={singleSessionCompare ? "start" : undefined}
-          version={singleSessionCompare ? fromVersion : from}
-          session={singleSessionCompare ? entries[0] : entries[from - 1]}
-          min={1}
-          max={to}
-          paneScopeId={leftScope}
-          peerNodes={right?.model.nodes}
-          onNavigateScope={(id) => navigateScope("left", id)}
-          onChange={(value) => select("from", value)}
+          result={end}
+          textChanges={diff?.text?.added}
+          modelChanges={diff?.model?.right}
+          baseline={false}
+          paneScopeId={rightScope}
+          peerNodes={left?.model.nodes}
+          onNavigateScope={(id) => navigateScope("right", id)}
         />
-        {!canCompare ? (
-          <Card as="section" className="min-w-0 p-4 sm:p-5 space-y-4">
-            <h3 className="font-bold">{t("history.to")}</h3>
-            <EmptyState>{t("history.singleSession", { document })}</EmptyState>
-          </Card>
-        ) : (
-          <VersionPane
-            tab={props.tab}
-            result={end}
-            textChanges={diff?.text?.added}
-            modelChanges={diff?.model?.right}
-            baseline={false}
-            singleSessionRole={singleSessionCompare ? "end" : undefined}
-            version={singleSessionCompare ? toVersion : to}
-            session={singleSessionCompare ? entries[0] : entries[to - 1]}
-            min={from}
-            max={total}
-            paneScopeId={rightScope}
-            peerNodes={left?.model.nodes}
-            onNavigateScope={(id) => navigateScope("right", id)}
-            onChange={(value) => select("to", value)}
-          />
-        )}
-      </div>
-    </section>
+      )}
+    </section>,
+    renderHeader,
+    { toolbarActions, rangeBar },
   );
 }
 
@@ -417,7 +781,41 @@ export function DesignHistory(props: HistoryProps) {
     (signal) => loadDesignSessions(props.projectId, props.accountId, signal),
     { key: JSON.stringify([props.projectId, props.accountId]) },
   );
-  if (result.error) return <HistoryError retry={result.reload} />;
-  if (!result.data) return <LoadingPanel label={t("common.loading")} />;
-  return <CompareVersions {...props} versions={result.data} />;
+  if (result.error) {
+    return renderHistoryLayout(
+      props.tab,
+      <HistoryError retry={result.reload} />,
+      props.renderHeader,
+    );
+  }
+  if (!result.data) {
+    return renderHistoryLayout(
+      props.tab,
+      <LoadingPanel label={t("common.loading")} />,
+      props.renderHeader,
+    );
+  }
+  if (props.tab === "dashboard") {
+    return renderHistoryLayout(
+      props.tab,
+      <DashboardContainer
+        projectId={props.projectId}
+        accountId={props.accountId}
+        versions={result.data}
+        dueDate={props.dueDate}
+        onSelectTab={props.onSelectTab}
+      />,
+      props.renderHeader,
+    );
+  }
+  return (
+    <CompareVersions
+      projectId={props.projectId}
+      accountId={props.accountId}
+      tab={props.tab}
+      dueDate={props.dueDate}
+      versions={result.data}
+      renderHeader={props.renderHeader}
+    />
+  );
 }

@@ -213,7 +213,13 @@ export async function listDesignSessions(userId: string, projectId: string, afte
   const { changes, next } = await readChangesPage(userId, projectId, after);
   const sessions: DesignSession[] = [];
   for (const { version, editedAt, editingSession, fields } of changes) {
-    const document = { firstVersion: version, version, count: 1 };
+    const document = {
+      firstVersion: version,
+      version,
+      count: 1,
+      startedAt: editedAt,
+      endedAt: editedAt,
+    };
     appendDesignSession(sessions, {
       editingSession,
       startedAt: editedAt,

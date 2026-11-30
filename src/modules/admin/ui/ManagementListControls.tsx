@@ -109,7 +109,7 @@ export function ManagementSection({
   );
 }
 
-export function ManagementListHeader({
+function ManagementListHeader({
   title,
   icon,
   disabled,
@@ -147,7 +147,7 @@ export function ManagementListHeader({
   );
 }
 
-export function ManagementSearch({
+function ManagementSearch({
   value,
   onChange,
 }: {

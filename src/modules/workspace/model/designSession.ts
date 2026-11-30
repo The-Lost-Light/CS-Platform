@@ -2,6 +2,8 @@ export interface SessionDocument {
   firstVersion: number;
   version: number;
   count: number;
+  startedAt: number;
+  endedAt: number;
 }
 
 export interface DesignSession {
@@ -20,6 +22,8 @@ function mergeDocument(previous: SessionDocument | null, next: SessionDocument |
         firstVersion: previous ? previous.firstVersion : next.firstVersion,
         version: next.version,
         count: (previous?.count ?? 0) + next.count,
+        startedAt: previous ? previous.startedAt : next.startedAt,
+        endedAt: next.endedAt,
       }
     : previous;
 }

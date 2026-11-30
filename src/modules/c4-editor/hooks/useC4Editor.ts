@@ -26,9 +26,10 @@ export interface C4ContextMenu {
 }
 
 export function useC4Editor({
-  designDoc,
+  designDoc = "",
   designTab,
   onChangeDesignTab,
+  model,
   history,
   dispatchModel,
   importing = false,
@@ -39,13 +40,13 @@ export function useC4Editor({
   onNavigate,
 }: C4ArchitectProps) {
   const { t } = useI18n();
-  const { nodes, relationships } = history.present;
+  const { nodes, relationships } = history?.present ?? model ?? { nodes: [], relationships: [] };
   const editGroup = useRef<symbol | undefined>(undefined);
   function beginEditGroup() {
     editGroup.current = Symbol();
   }
   function edit(apply: (graph: C4Graph) => C4Graph, group?: symbol) {
-    if (readOnly) return;
+    if (readOnly || !dispatchModel) return;
     dispatchModel({ type: "edit", apply, group });
   }
   const [readmeMode, setReadmeMode] = useState<"reading" | "source">(
@@ -103,7 +104,7 @@ export function useC4Editor({
           : graph.nodes;
       return { ...graph, nodes: [...existing, { ...node, ...size }] };
     });
-    onChangeDesignTab("diagram");
+    onChangeDesignTab?.("diagram");
     updateView({ selectedId: node.id, edgeId: "", contextMenu: null });
   };
 
@@ -116,8 +117,9 @@ export function useC4Editor({
     onNavigate?.(id);
   };
   function stepHistory(type: "undo" | "redo") {
+    if (!history || !dispatchModel || importing || readOnly) return;
     const target = (type === "undo" ? history.past : history.future).at(-1);
-    if (!target || importing || readOnly) return;
+    if (!target) return;
     drawing.cancelDrawing();
     const patch: Partial<Omit<typeof view, "revision">> = {
       contextMenu: null,
@@ -212,8 +214,8 @@ export function useC4Editor({
       selectedEdge && nodes.find((node) => node.id === selectedEdge.target)?.label,
     updateEdge,
     beginEditGroup,
-    canUndo: !readOnly && !importing && history.past.length > 0,
-    canRedo: !readOnly && !importing && history.future.length > 0,
+    canUndo: !readOnly && !importing && Boolean(history?.past.length),
+    canRedo: !readOnly && !importing && Boolean(history?.future.length),
     stepHistory,
     canConnect,
     connect,

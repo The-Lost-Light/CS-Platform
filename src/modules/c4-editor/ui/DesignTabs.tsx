@@ -1,17 +1,19 @@
 import { useI18n } from "@modules/i18n";
-import { SegmentedControl } from "@shared/ui";
+import { SegmentedControl, type SegmentedOption } from "@shared/ui";
 import { FileText, Network } from "lucide-react";
 
 import type { DesignTab } from "../model/types";
 
-export function DesignTabs({
+export function DesignTabs<T extends string = DesignTab>({
   designTab,
   onChangeDesignTab,
-  history = false,
+  leadingOptions = [],
+  panelId,
 }: {
-  designTab: DesignTab;
-  onChangeDesignTab: (tab: DesignTab) => void;
-  history?: boolean;
+  designTab: T;
+  onChangeDesignTab: (tab: T) => void;
+  leadingOptions?: readonly SegmentedOption<T>[];
+  panelId?: string;
 }) {
   const { t } = useI18n();
   return (
@@ -23,19 +25,20 @@ export function DesignTabs({
       className="shrink-0"
       itemClassName="px-4"
       options={[
+        ...leadingOptions,
         {
-          value: "readme",
+          value: "readme" as T,
           label: "README.md",
           icon: FileText,
           id: "design-tab-readme",
-          ariaControls: history ? "design-history-panel" : "design-panel-readme",
+          ariaControls: panelId ?? "design-panel-readme",
         },
         {
-          value: "diagram",
+          value: "diagram" as T,
           label: "C4 Model",
           icon: Network,
           id: "design-tab-diagram",
-          ariaControls: history ? "design-history-panel" : "design-panel-diagram",
+          ariaControls: panelId ?? "design-panel-diagram",
         },
       ]}
     />

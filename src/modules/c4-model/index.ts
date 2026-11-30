@@ -1,6 +1,7 @@
 export {
   type C4Node,
   type C4Relationship,
+  C4_MAX_LEVELS,
   C4_MAX_NODES,
   C4_MAX_RELATIONSHIPS,
   C4_NODE_FIELD_LIMITS,

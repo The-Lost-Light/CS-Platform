@@ -2,14 +2,13 @@ import { BOUNDARY_ID, c4NodeBounds, type C4Node, type C4Relationship } from "@mo
 import { MarkerType } from "@xyflow/react";
 
 import type { CanvasNode } from "./flowTypes";
-import type { C4Highlights } from "./types";
+import { C4_CHANGE_SYMBOLS, type C4Highlights } from "./types";
 
 const colors = {
   added: "var(--success)",
   removed: "var(--danger)",
   modified: "var(--warning)",
 };
-const symbols = { added: "+", removed: "−", modified: "Δ" };
 
 interface FlowView {
   visible: C4Node[];
@@ -82,7 +81,7 @@ export function buildFlowElements({
     return {
       ...edge,
       type: "smoothstep",
-      label: change ? `${symbols[change]} ${edge.label}` : edge.label,
+      label: change ? `${C4_CHANGE_SYMBOLS[change]} ${edge.label}` : edge.label,
       selectable: false,
       selected: edge.id === edgeId,
       markerEnd: {

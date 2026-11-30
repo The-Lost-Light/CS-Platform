@@ -500,3 +500,42 @@ test("PersonalProject renders StudentWorkspaceList when initialShowStudentList i
   );
   assert.ok(html.includes("All students (0)"));
 });
+
+test("ProjectWorkspace retains student navigation and back link in history mode", () => {
+  const html = renderToStaticMarkup(
+    <ThemeProvider>
+      <I18nProvider initialLanguage="en">
+        <ProjectWorkspace
+          project={enProject}
+          snapshot={{ accountId: "s2", draft: null, revision: "rev-2", updatedAt: null }}
+          initialActiveTab="design"
+          initialShowHistory
+          readOnly
+          studentName="Bob"
+          closeHref={`/projects/${enProject.id}?students=1`}
+          studentNavigation={{
+            currentIndex: 1,
+            total: 3,
+            previousName: "Alice",
+            nextName: "Charlie",
+            onPrevious: () => {},
+            onNext: () => {},
+          }}
+        />
+      </I18nProvider>
+    </ThemeProvider>,
+  );
+  assert.ok(html.includes("Viewing: Bob"));
+  assert.ok(html.includes("2 / 3"));
+  assert.ok(html.includes('aria-label="Previous student: Alice"'));
+  assert.ok(html.includes('aria-label="Next student: Charlie"'));
+  assert.ok(html.includes('aria-label="Exit history mode"'));
+  assert.ok(html.includes('title="Exit history mode"'));
+  assert.ok(!html.includes("Back to student list"));
+  assert.ok(!html.includes(">Exit history mode<"));
+  assert.ok(html.includes('id="design-tab-dashboard"'));
+  assert.ok(html.includes('aria-selected="true"'));
+  assert.ok(html.includes("Dashboard"));
+  assert.ok(html.includes('id="design-tab-readme"'));
+  assert.ok(html.includes('id="design-tab-diagram"'));
+});

@@ -15,10 +15,12 @@ const C4Diagram = lazy(() =>
 export function C4Architect(
   props: C4ArchitectProps & {
     embeddedCanvasId?: string;
+    hideMiniMap?: boolean;
+    hideHelp?: boolean;
     renderLevelSummary?: (level: C4Graph) => ReactNode;
   },
 ) {
-  const { designDoc, onChangeDesignDoc, readOnly, emptyReadOnlyMessage } = props;
+  const { designDoc = "", onChangeDesignDoc, readOnly, emptyReadOnlyMessage } = props;
   const editor = useC4Editor(props);
   const { t, designTab, readmeMode, setReadmeMode } = editor;
   return designTab === "readme" ? (
@@ -32,7 +34,12 @@ export function C4Architect(
     />
   ) : (
     <Suspense fallback={<LoadingPanel label={t("common.loading")} />}>
-      <C4Diagram editor={editor} embeddedCanvasId={props.embeddedCanvasId} />
+      <C4Diagram
+        editor={editor}
+        embeddedCanvasId={props.embeddedCanvasId}
+        hideMiniMap={props.hideMiniMap}
+        hideHelp={props.hideHelp}
+      />
       {props.renderLevelSummary?.({
         nodes: editor.visible,
         relationships: editor.visibleRelationships,

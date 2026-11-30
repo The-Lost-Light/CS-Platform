@@ -11,6 +11,7 @@ import {
   sortStudentWorkspaces,
   type StudentStatusFilter,
 } from "../model/studentList";
+import { type HistoryTab } from "./DesignHistory";
 import { ProjectWorkspace, type StudentNavigation } from "./ProjectWorkspace";
 import { StudentWorkspaceList } from "./StudentWorkspaceList";
 
@@ -55,6 +56,8 @@ export function PersonalProject({
   const [designTab, setDesignTab] = useState<DesignTab>("readme");
   const [studentSearch, setStudentSearch] = useState("");
   const [studentStatusFilter, setStudentStatusFilter] = useState<StudentStatusFilter>("all");
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyTab, setHistoryTab] = useState<HistoryTab>("dashboard");
   const [now, setNow] = useState(() => Date.now());
   const [serverDeadlineLocked, setServerDeadlineLocked] = useState(false);
 
@@ -82,6 +85,10 @@ export function PersonalProject({
   const studentList = useStudentWorkspaces(project.id, isAdmin && (showingList || viewingStudent));
 
   function handleSelectStudent(nextStudentId: string) {
+    if (!nextStudentId) {
+      setShowHistory(false);
+      setHistoryTab("dashboard");
+    }
     setViewOverride({
       base: urlKey,
       mode: nextStudentId ? "student" : "list",
@@ -174,6 +181,10 @@ export function PersonalProject({
       snapshot={snapshot}
       initialActiveTab={viewingStudent ? studentTab : selfTab}
       initialDesignTab={designTab}
+      initialShowHistory={viewingStudent && showHistory}
+      onShowHistoryChange={viewingStudent ? setShowHistory : undefined}
+      initialHistoryTab={viewingStudent ? historyTab : "dashboard"}
+      onHistoryTabChange={viewingStudent ? setHistoryTab : undefined}
       readOnly={viewingStudent}
       deadlineLocked={deadlineLocked}
       onDeadlineLocked={() => setServerDeadlineLocked(true)}

@@ -13,7 +13,7 @@ export interface WorkspaceSnapshot {
   draft: PersonalWorkspace | null;
 }
 
-export type DesignContent = Pick<PersonalWorkspace, "designDoc" | "model">;
+type DesignContent = Pick<PersonalWorkspace, "designDoc" | "model">;
 export type DesignEdit = DesignContent & { editedAt: number };
 export type DesignVersion = DesignEdit & { version: number };
 export const MAX_EDITS_PER_SAVE = 12;

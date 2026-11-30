@@ -82,13 +82,17 @@ export function loadDesignVersion(
   return historyJson<DesignVersion>(projectId, accountId, { version: String(version) }, signal);
 }
 
-export type ComparisonVersion = SessionDocument & Pick<DesignSession, "startedAt" | "endedAt">;
+export interface DesignHistorySessions {
+  sessions: DesignSession[];
+  readme: SessionDocument[];
+  diagram: SessionDocument[];
+}
 
 export async function loadDesignSessions(
   projectId: string,
   accountId: string,
   signal: AbortSignal,
-) {
+): Promise<DesignHistorySessions> {
   const sessions: DesignSession[] = [];
   let after: number | null = 0;
   do {
@@ -101,12 +105,10 @@ export async function loadDesignSessions(
     for (const session of page.sessions) appendDesignSession(sessions, session);
     after = page.next;
   } while (after !== null);
-  function versionsFor(tab: "readme" | "diagram"): ComparisonVersion[] {
-    return sessions.flatMap(({ startedAt, endedAt, [tab]: document }) =>
-      document ? [{ ...document, startedAt, endedAt }] : [],
-    );
+  function versionsFor(tab: "readme" | "diagram"): SessionDocument[] {
+    return sessions.flatMap((session) => (session[tab] ? [session[tab]] : []));
   }
-  return { readme: versionsFor("readme"), diagram: versionsFor("diagram") };
+  return { sessions, readme: versionsFor("readme"), diagram: versionsFor("diagram") };
 }
 
 export type SaveResult =

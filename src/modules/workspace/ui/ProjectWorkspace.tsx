@@ -26,7 +26,6 @@ import {
 } from "@shared/ui";
 import {
   AlertCircle,
-  ArrowLeft,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -36,6 +35,7 @@ import {
   FolderGit2,
   GitBranch,
   History,
+  LayoutDashboard,
   Lock,
   X,
 } from "lucide-react";
@@ -45,7 +45,7 @@ import { useProjectWorkspace, type WorkspaceTab } from "../hooks/useProjectWorks
 import { useWorkspaceAutosave } from "../hooks/useWorkspaceAutosave";
 import type { WorkspaceSnapshot } from "../model/personalWorkspace";
 import { AssignmentPanel } from "./AssignmentPanel";
-import { DesignHistory } from "./DesignHistory";
+import { DesignHistory, type HistoryTab } from "./DesignHistory";
 import { SaveWorkspace } from "./SaveWorkspace";
 
 const toolbarRowClass = "mt-4 -mx-5 sm:-mx-6 border-t border-outline-subtle px-5 sm:px-6 pt-4";
@@ -64,6 +64,10 @@ export function ProjectWorkspace({
   snapshot,
   initialActiveTab,
   initialDesignTab,
+  initialShowHistory = false,
+  onShowHistoryChange,
+  initialHistoryTab = "dashboard",
+  onHistoryTabChange,
   readOnly = false,
   deadlineLocked = false,
   onDeadlineLocked,
@@ -80,6 +84,10 @@ export function ProjectWorkspace({
   snapshot: WorkspaceSnapshot;
   initialActiveTab?: WorkspaceTab;
   initialDesignTab?: DesignTab;
+  initialShowHistory?: boolean;
+  onShowHistoryChange?: (show: boolean) => void;
+  initialHistoryTab?: HistoryTab;
+  onHistoryTabChange?: (tab: HistoryTab) => void;
   readOnly?: boolean;
   deadlineLocked?: boolean;
   onDeadlineLocked?: () => void;
@@ -95,7 +103,8 @@ export function ProjectWorkspace({
   const { t } = useI18n();
   const [lastSavedAt, setLastSavedAt] = useState(snapshot.updatedAt);
   const effectiveReadOnly = readOnly || deadlineLocked;
-  const [showHistory, setShowHistory] = useState(false);
+  const [showHistory, setShowHistory] = useState(initialShowHistory);
+  const [historyTab, setHistoryTab] = useState<HistoryTab>(initialHistoryTab);
   const historyButtonId = useId();
   const autosave = useWorkspaceAutosave(
     project.id,
@@ -119,6 +128,11 @@ export function ProjectWorkspace({
     setDesignTab(tab);
     onDesignTabChange?.(tab);
   }
+  function handleHistoryTabChange(tab: HistoryTab) {
+    setHistoryTab(tab);
+    onHistoryTabChange?.(tab);
+    if (tab !== "dashboard") handleDesignTabChange(tab);
+  }
   const c4File = useC4ModelFile({
     nodes: history.present.nodes,
     relationships: history.present.relationships,
@@ -131,37 +145,155 @@ export function ProjectWorkspace({
   const historyButton = (
     <Button
       id={historyButtonId}
-      icon={showHistory ? ArrowLeft : History}
+      icon={History}
       variant="outlined"
       onClick={() => {
-        setShowHistory(!showHistory);
-        requestAnimationFrame(() => document.getElementById(historyButtonId)?.focus());
+        setHistoryTab("dashboard");
+        onHistoryTabChange?.("dashboard");
+        setShowHistory(true);
+        onShowHistoryChange?.(true);
       }}
     >
-      {t(showHistory ? "history.exit" : "history.open")}
+      {t("history.open")}
     </Button>
+  );
+  const exitHistoryButton = (
+    <IconButton
+      icon={X}
+      label={t("history.exit")}
+      withTitle
+      onClick={() => {
+        setShowHistory(false);
+        onShowHistoryChange?.(false);
+        requestAnimationFrame(() => document.getElementById(historyButtonId)?.focus());
+      }}
+    />
+  );
+
+  const readOnlyChips = readOnly && (
+    <>
+      <Chip variant="secondary" icon={Eye} className="shrink-0">
+        <span>
+          {studentName
+            ? t("workspace.viewingStudent", { name: studentName })
+            : t("workspace.readOnlyBadge")}
+        </span>
+      </Chip>
+      {lastSavedAt !== null && (
+        <Chip
+          variant={lateSaved ? "danger" : "neutral"}
+          icon={lateSaved ? AlertCircle : Clock}
+          className="shrink-0"
+        >
+          <time dateTime={toTaipeiIsoString(lastSavedAt)}>
+            {t(lateSaved ? "workspace.lateSavedAt" : "workspace.lastUpdatedAt", {
+              time: formatTaipeiDateTime(lastSavedAt),
+            })}
+          </time>
+        </Chip>
+      )}
+      {studentNavigation && studentNavigation.total > 1 && (
+        <div className="inline-flex items-center gap-1 rounded-full border border-outline-subtle bg-surface-container px-1.5 py-0.5 shrink-0">
+          <IconButton
+            icon={ChevronLeft}
+            size="sm"
+            disabled={!studentNavigation.onPrevious}
+            onClick={studentNavigation.onPrevious}
+            label={
+              studentNavigation.previousName
+                ? t("workspace.previousStudentNamed", {
+                    name: studentNavigation.previousName,
+                  })
+                : t("workspace.previousStudent")
+            }
+            withTitle
+          />
+          <span className="px-1.5 font-mono text-xs font-semibold text-on-muted tabular-nums">
+            {studentNavigation.currentIndex + 1} / {studentNavigation.total}
+          </span>
+          <IconButton
+            icon={ChevronRight}
+            size="sm"
+            disabled={!studentNavigation.onNext}
+            onClick={studentNavigation.onNext}
+            label={
+              studentNavigation.nextName
+                ? t("workspace.nextStudentNamed", { name: studentNavigation.nextName })
+                : t("workspace.nextStudent")
+            }
+            withTitle
+          />
+        </div>
+      )}
+    </>
+  );
+
+  const closeLink = (
+    <IconLink
+      href={closeHref ?? "/"}
+      icon={X}
+      label={backLabel}
+      withTitle
+      onClick={
+        onClose
+          ? (event) => {
+              event.preventDefault();
+              onClose();
+            }
+          : undefined
+      }
+    />
   );
 
   if (readOnly && showHistory) {
     return (
       <PageContainer variant="workspace" className="w-full px-3 sm:px-6 xl:w-[90%]">
-        <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-xl font-bold break-words">{project.title}</h1>
-            {studentName && (
-              <p className="text-sm text-on-muted">
-                {t("workspace.viewingStudent", { name: studentName })}
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <DesignTabs designTab={designTab} onChangeDesignTab={handleDesignTabChange} history />
-            {historyButton}
-          </div>
-        </header>
-        <div role="tabpanel" id="design-history-panel" aria-labelledby={`design-tab-${designTab}`}>
-          <DesignHistory projectId={project.id} accountId={snapshot.accountId} tab={designTab} />
-        </div>
+        <DesignHistory
+          projectId={project.id}
+          accountId={snapshot.accountId}
+          tab={historyTab}
+          dueDate={project.dueDate}
+          onSelectTab={handleHistoryTabChange}
+          renderHeader={({ toolbarActions, rangeBar }) => (
+            <PageHeaderCard
+              compact
+              icon={History}
+              title={project.title}
+              titleAttr={project.title}
+              className="relative z-10 mb-5"
+              actionsClassName="max-w-full self-start lg:self-auto"
+              actions={
+                <>
+                  {readOnlyChips}
+                  {exitHistoryButton}
+                </>
+              }
+            >
+              <div
+                className={cn(toolbarRowClass, "flex flex-wrap items-center justify-between gap-3")}
+              >
+                <DesignTabs
+                  designTab={historyTab}
+                  onChangeDesignTab={handleHistoryTabChange}
+                  panelId="design-history-panel"
+                  leadingOptions={[
+                    {
+                      value: "dashboard",
+                      label: t("history.tab.dashboard"),
+                      icon: LayoutDashboard,
+                      id: "design-tab-dashboard",
+                      ariaControls: "design-history-panel",
+                    },
+                  ]}
+                />
+                {toolbarActions && (
+                  <div className="flex flex-wrap items-center gap-2">{toolbarActions}</div>
+                )}
+              </div>
+              {rangeBar && <div className={toolbarRowClass}>{rangeBar}</div>}
+            </PageHeaderCard>
+          )}
+        />
       </PageContainer>
     );
   }
@@ -178,61 +310,7 @@ export function ProjectWorkspace({
         actions={
           <>
             {readOnly ? (
-              <>
-                <Chip variant="secondary" icon={Eye} className="shrink-0">
-                  <span>
-                    {studentName
-                      ? t("workspace.viewingStudent", { name: studentName })
-                      : t("workspace.readOnlyBadge")}
-                  </span>
-                </Chip>
-                {lastSavedAt !== null && (
-                  <Chip
-                    variant={lateSaved ? "danger" : "neutral"}
-                    icon={lateSaved ? AlertCircle : Clock}
-                    className="shrink-0"
-                  >
-                    <time dateTime={toTaipeiIsoString(lastSavedAt)}>
-                      {t(lateSaved ? "workspace.lateSavedAt" : "workspace.lastUpdatedAt", {
-                        time: formatTaipeiDateTime(lastSavedAt),
-                      })}
-                    </time>
-                  </Chip>
-                )}
-                {studentNavigation && studentNavigation.total > 1 && (
-                  <div className="inline-flex items-center gap-1 rounded-full border border-outline-subtle bg-surface-container px-1.5 py-0.5 shrink-0">
-                    <IconButton
-                      icon={ChevronLeft}
-                      size="sm"
-                      disabled={!studentNavigation.onPrevious}
-                      onClick={studentNavigation.onPrevious}
-                      label={
-                        studentNavigation.previousName
-                          ? t("workspace.previousStudentNamed", {
-                              name: studentNavigation.previousName,
-                            })
-                          : t("workspace.previousStudent")
-                      }
-                      withTitle
-                    />
-                    <span className="px-1.5 font-mono text-xs font-semibold text-on-muted tabular-nums">
-                      {studentNavigation.currentIndex + 1} / {studentNavigation.total}
-                    </span>
-                    <IconButton
-                      icon={ChevronRight}
-                      size="sm"
-                      disabled={!studentNavigation.onNext}
-                      onClick={studentNavigation.onNext}
-                      label={
-                        studentNavigation.nextName
-                          ? t("workspace.nextStudentNamed", { name: studentNavigation.nextName })
-                          : t("workspace.nextStudent")
-                      }
-                      withTitle
-                    />
-                  </div>
-                )}
-              </>
+              readOnlyChips
             ) : deadlineLocked ? (
               <Chip variant="danger" icon={Lock} className="shrink-0">
                 <span>{t("workspace.deadlineLockedBadge")}</span>
@@ -270,20 +348,7 @@ export function ProjectWorkspace({
                 },
               ]}
             />
-            <IconLink
-              href={closeHref ?? "/"}
-              icon={X}
-              label={backLabel}
-              withTitle
-              onClick={
-                onClose
-                  ? (event) => {
-                      event.preventDefault();
-                      onClose();
-                    }
-                  : undefined
-              }
-            />
+            {closeLink}
           </>
         }
       >

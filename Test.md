@@ -1,17 +1,17 @@
 # 課程作業平台測試清冊
 
-**最近同步**　2026-12-01 完成低優先優化、整合清理強化與真實 DOM 測試擴充：核對 `tests/` 共 32 個測試與資料檔、26 個測試檔、207 個具名案例及 2 支整合腳本；實測 `.\node_modules\.bin\vp.cmd fmt`（236 檔）、`.\node_modules\.bin\vp.cmd check`（236 檔格式化與 213 檔 lint／型別零警告錯誤）、`.\node_modules\.bin\vp.cmd test run`（26/26 檔、207/207 案全數通過）、`.\node_modules\.bin\vp.cmd build`（正式建置通過；`.woff` 歸零、`.woff2` 117 檔、`layout-B1v3Rx9Y.css` 降至 223,619 B）與 `node --check tests/integration/test-auth.mjs`（語法檢查通過；本回合未重跑需連線之本機 HTTP 整合服務）。
+**最近同步**　2026-12-02 已核對 `tests/` 的 33 個檔案、具名案例與來源行號。Vite+ 27 檔、215 案全數通過，兩支本機 HTTP 腳本另在套用七份 migration 的隔離 D1 通過。涵蓋工作區衝突復原、專案版本交易、大量排序及純模型依賴。[架構評估](Architecture.md#architecture-review)
 
-`tests/` 共 32 個檔案。Vite+ 收集其中 26 個測試檔，實際登錄 **207 個案例**。另有 2 支以 HTTP 連本機服務的整合腳本，以及 4 個提供資料／資料庫的 fixture。本文逐一列出可獨立執行的具名案例。兩支腳本從頭執行到尾，另依斷言順序列出情境。架構與功能對照見 [Architecture.md](Architecture.md)。
+`tests/` 共 33 個檔案。Vite+ 收集其中 27 個測試檔，實際登錄 **215 個案例**。另有 2 支以 HTTP 連本機服務的整合腳本，以及 4 個提供資料／資料庫的 fixture。本文逐一列出可獨立執行的具名案例。兩支腳本從頭執行到尾，另依斷言順序列出情境。架構與功能對照見 [Architecture.md](Architecture.md)。
 
-| 範圍                                  | 檔案 | 案例與本次驗證                                                                                        |
-| ------------------------------------- | ---: | ----------------------------------------------------------------------------------------------------- |
-| `tests/*.test.ts`、`tests/*.test.tsx` |   16 | 120 案，通過。涵蓋模組邊界、驗證、資料庫、服務、領域模型、真實 DOM 與跨頁行為。                       |
-| `tests/modules/**/*.test.*`           |   10 | 87 案，通過。涵蓋帳號、管理、設定、C4 編輯器、倉庫與工作區。                                          |
-| `tests/integration/*.mjs`             |    2 | 已核對兩支本機 HTTP 整合腳本（含 `test-auth.mjs` 動態期限／`finally` 與行號），本回合未重跑本機實例。 |
-| `tests/fixtures/*.ts`                 |    4 | 支援測試的輸入與 SQLite 工廠，未登錄獨立案例。                                                        |
+| 範圍                                  | 檔案 | 案例與本次驗證                                                                 |
+| ------------------------------------- | ---: | ------------------------------------------------------------------------------ |
+| `tests/*.test.ts`、`tests/*.test.tsx` |   17 | 128 案，通過。涵蓋模組邊界、驗證、資料庫、服務、領域模型、DOM 互動與跨頁行為。 |
+| `tests/modules/**/*.test.*`           |   10 | 87 案，通過。涵蓋帳號、管理、設定、C4 編輯器、倉庫與工作區。                   |
+| `tests/integration/*.mjs`             |    2 | 在 127.0.0.1:5219 的隔離 Void 服務依序執行兩支腳本，均通過。                   |
+| `tests/fixtures/*.ts`                 |    4 | 支援測試的輸入與 SQLite 工廠，未登錄獨立案例。                                 |
 
-**執行方式。** 在專案根目錄安裝鎖檔依賴並完成 `pnpm run Prepare` 後，可用以下指令。`vite.config.ts` 預設指定 Node 環境與 `tests/**/*.test.{ts,tsx}`，而 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx) 另透過檔案頂端 `@vitest-environment happy-dom` 執行真實瀏覽器 DOM 生命週期與互動斷言。測試使用 `vite-plus/test`。最近一次記錄的 `vp test run` 結果為 **26/26 檔、207/207 案通過**。其餘 UI 案例主要檢查 React 靜態輸出，部分直接呼叫事件 handler；SQLite 查詢計畫使用記憶體資料庫，GitHub 服務使用可控的 HTTP 回應。
+**執行方式。** 在專案根目錄安裝鎖檔依賴並完成 `pnpm run Prepare` 後，可用以下指令。`vite.config.ts` 預設指定 Node 環境與 `tests/**/*.test.{ts,tsx}`，而 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx) 另透過檔案頂端 `@vitest-environment happy-dom` 在模擬 DOM 環境驗證元件生命週期與事件。測試使用 `vite-plus/test`。最近一次記錄的 `vp test run` 結果為 **27/27 檔、215/215 案通過**。其餘 UI 案例主要檢查 React 靜態輸出，部分直接呼叫事件 handler；SQLite 查詢計畫使用記憶體資料庫，GitHub 服務使用可控的 HTTP 回應。
 
 ```sh
 pnpm exec vp test run
@@ -19,18 +19,20 @@ pnpm run Test:watch
 pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 ```
 
-每列保留執行器中的原始英文名稱與繁中斷言說明。點選案名可開啟原檔的測試定義。同一迴圈展開的七個翻譯測試會指向同一行。
+專案寫入案例使用正式的查詢建構器，在已套 migration 的記憶體 SQLite 中執行，並在每次綁定時檢查 D1 的 100 個參數上限。HTTP 測試另由本機 Worker 走實際登入及 API 路由。[專案交易測試](tests/projectWrites.test.ts) · [本機整合腳本](#local)
+
+每列保留執行器中的原始英文名稱與繁中斷言說明。點選案名可開啟原檔的測試定義。七個翻譯案例與三個不同筆數的排序案例，各自指向展開該組案例的測試定義。
 
 ## 查閱索引
 
 | 功能群組                          | 測試檔 | 具名案例 |
 | --------------------------------- | -----: | -------: |
-| [跨模組、登入與帳號](#group-1)    |      5 |       33 |
-| [專案、期限與資料庫](#group-2)    |      5 |       23 |
+| [跨模組、登入與帳號](#group-1)    |      5 |       34 |
+| [專案、期限與資料庫](#group-2)    |      6 |       27 |
 | [個人工作區與儲存](#group-3)      |      5 |       49 |
 | [C4 模型與畫布](#group-4)         |      5 |       38 |
 | [GitHub 服務與瀏覽介面](#group-5) |      2 |       30 |
-| [語系、設定與共用元件](#group-6)  |      4 |       34 |
+| [語系、設定與共用元件](#group-6)  |      4 |       37 |
 
 另見[本機 HTTP 整合腳本](#local)與[共用測試資料](#fixtures)。
 
@@ -38,7 +40,7 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 
 ## 跨模組、登入與帳號
 
-### 模組邊界（5 案）
+### 模組邊界（6 案）
 
 從磁碟讀取 TypeScript 原始碼，以 tsconfig 別名、相對路徑與 index 檔解析匯入圖。範圍含 src、pages、routes、server、db、tests 與 auth.ts。 [tests/architecture.test.tsx](tests/architecture.test.tsx)
 
@@ -49,6 +51,7 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 |   3 | [files and features have no dependency cycles, including type imports](tests/architecture.test.tsx#L106)                          | 分別走訪檔案圖及壓縮後的功能模組圖，追蹤當前遞迴路徑，兩者皆須無循環，型別引用也計入。                                                                                                                                                |
 |   4 | [lazy-loaded C4 diagram and design history boundaries stay free of static imports](tests/architecture.test.tsx#L122)              | 檢查 `c4-editor/index.ts`、`C4Architect.tsx`、`useC4Editor.ts`、`flowElements.ts` 與 `pages/layout.tsx` 不含對 `C4Diagram` 或執行期／樣式 `@xyflow/react` 的靜態匯入，且 `ProjectWorkspace.tsx` 不含對 `DesignHistory` 的靜態值匯入。 |
 |   5 | [app font entrypoint imports only variable woff2 packages and avoids static fontsource weights](tests/architecture.test.tsx#L150) | 確認 `src/app/styles/fonts.css` 不含靜態 `@fontsource/` 匯入且僅匯入三個 `@fontsource-variable/*` 套件，並檢查 `tokens.css` 的 `--font-sans`／`--font-mono` 與 `base.css` 變數引用一致。                                              |
+|   6 | [workspace server code and its model entry point stay independent of the workspace UI](tests/architecture.test.tsx#L169)          | 確認工作區後端沒有匯入工作區 UI 模組，並走訪純模型入口的傳遞依賴，限制在工作區模型、C4 模型及共用程式。                                                                                                                               |
 
 ### 登入與建帳（7 案）
 
@@ -159,14 +162,25 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 
 使用套用 migration 的記憶體 SQLite，配合模擬 void/db 擷取儲存層組成的查詢、批次與 SQLite 查詢計畫。 [tests/projectAttachments.test.ts](tests/projectAttachments.test.ts)
 
-|   # | 原始案例名稱                                                                                                                                                  | 輸入、操作與預期結果                                                                                                                                                                                                                  |
-| --: | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|   1 | [project attachment tables enforce cascade deletes for attachment and project removal](tests/projectAttachments.test.ts#L205)                                 | 核對分段表的四個欄位。實體刪除單一附件及整個專案，分別驗證複合外鍵與專案外鍵的級聯清除範圍。                                                                                                                                          |
-|   2 | [listProjects reads attachment metadata via the covering index on project_attachment](tests/projectAttachments.test.ts#L239)                                  | listProjects 僅發出兩個 SELECT。附件從涵蓋索引取中繼資料、按專案和名稱排序。比對跨專案分組、空清單及刪除資料的可見性，目錄不取分段內容。                                                                                              |
-|   3 | [saveProject soft-deletes omitted attachments, writes chunks separately, and reads back via covering index seek](tests/projectAttachments.test.ts#L322)       | 編修專案時省略的舊檔標為 deleted。大檔產生一筆中繼資料及兩筆 part，空檔只產生中繼資料。檢查 part 無冗餘檔名／大小、project index 及指定專案回讀的涵蓋索引搜尋。                                                                       |
-|   4 | [downloadProjectAttachment uses PK left join and hides soft-deleted attachments and projects](tests/projectAttachments.test.ts#L452)                          | 下載多段內容應按 part 還原，零長度檔也有成功回應與下載標頭。已刪附件／專案及不存在的附件回 null。查詢計畫核對主鍵搜尋及 LEFT JOIN。                                                                                                   |
-|   5 | [listCatalogSummary omits Markdown content via json_extract and getProjectById loads a single active project](tests/projectAttachments.test.ts#L520)          | `listCatalogSummary` 透過 `json_extract` 省略長篇 `content`（回空字串）仍維持順序、標題、期限、配分、附件中繼資料與 `workspaceStatuses`；`getProjectById` 以單一 `db.batch` 正確算回順序與完整 Markdown，已刪／不存在回 `null`。      |
-|   6 | [listActiveProjectIds, getProjectDeadline, and streaming downloadProjectAttachment minimize D1 reads and chunk memory](tests/projectAttachments.test.ts#L681) | 檢查 `listActiveProjectIds` 走 `course_project_deleted_index_idx` 涵蓋索引不讀 `data`、`deleteProject`/`reorderProjects` 預檢不觸及附件表、`getProjectDeadline` 以 `json_extract` 讀取期限，且下載串流逐段吐出解碼後的 `Uint8Array`。 |
+|   # | 原始案例名稱                                                                                                                                            | 輸入、操作與預期結果                                                                                                                                                                                                             |
+| --: | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|   1 | [project attachment tables enforce cascade deletes for attachment and project removal](tests/projectAttachments.test.ts#L202)                           | 核對分段表的四個欄位。實體刪除單一附件及整個專案，分別驗證複合外鍵與專案外鍵的級聯清除範圍。                                                                                                                                     |
+|   2 | [listProjects reads attachment metadata via the covering index on project_attachment](tests/projectAttachments.test.ts#L236)                            | listProjects 僅發出兩個 SELECT。附件從涵蓋索引取中繼資料、按專案和名稱排序。比對跨專案分組、空清單及刪除資料的可見性，目錄不取分段內容。                                                                                         |
+|   3 | [saveProject soft-deletes omitted attachments, writes chunks separately, and reads back via covering index seek](tests/projectAttachments.test.ts#L319) | 編修專案時省略的舊檔標為 deleted。大檔產生一筆中繼資料及兩筆 part，空檔只產生中繼資料。檢查 part 無冗餘檔名／大小、project index 及指定專案回讀的涵蓋索引搜尋。                                                                  |
+|   4 | [downloadProjectAttachment uses PK left join and hides soft-deleted attachments and projects](tests/projectAttachments.test.ts#L449)                    | 下載多段內容應按 part 還原，零長度檔也有成功回應與下載標頭。已刪附件／專案及不存在的附件回 null。查詢計畫核對主鍵搜尋及 LEFT JOIN。                                                                                              |
+|   5 | [listCatalogSummary omits Markdown content via json_extract and getProjectById loads a single active project](tests/projectAttachments.test.ts#L517)    | `listCatalogSummary` 透過 `json_extract` 省略長篇 `content`（回空字串）仍維持順序、標題、期限、配分、附件中繼資料與 `workspaceStatuses`；`getProjectById` 以單一 `db.batch` 正確算回順序與完整 Markdown，已刪／不存在回 `null`。 |
+|   6 | [getProjectDeadline and streaming downloadProjectAttachment minimize D1 reads and chunk memory](tests/projectAttachments.test.ts#L682)                  | 期限查詢只讀取 JSON 日期欄位，下載依序解碼檔案分塊，核對查詢計畫、串流內容及缺失專案。                                                                                                                                           |
+
+### 專案編修、排序與 D1 交易（4 案）
+
+以正式查詢產生器和全套 migration 執行每一批次，失敗時回滾。[專案寫入測試](tests/projectWrites.test.ts)
+
+|   # | 原始案例名稱                                                                                                                                | 輸入、操作與預期結果                                                                                                          |
+| --: | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+|   1 | [concurrent project edits preserve the winning fields, attachments and chunks, including legacy revisions](tests/projectWrites.test.ts#L68) | 讀取無版號的舊專案，兩份表單從第 0 版同時送出不同題目與教材。僅一筆成功且只保留該筆的檔案分段。新版可續存，軟刪後的儲存無效。 |
+|   2 | [reorder and delete keep 33 projects within D1's parameter limit](tests/projectWrites.test.ts#L106)                                         | 建立 33 個專案，在每句最多 100 個參數下重排並刪除中央一筆。錯誤集合遭拒，實際資料列保留完整順序與連續序號，軟刪記錄保留。     |
+|   3 | [reorder and delete keep 34 projects within D1's parameter limit](tests/projectWrites.test.ts#L106)                                         | 建立 34 個專案，在每句最多 100 個參數下重排並刪除中央一筆。錯誤集合遭拒，實際資料列保留完整順序與連續序號，軟刪記錄保留。     |
+|   4 | [reorder and delete keep 1000 projects within D1's parameter limit](tests/projectWrites.test.ts#L106)                                       | 建立 1000 個專案，在每句最多 100 個參數下重排並刪除中央一筆。錯誤集合遭拒，實際資料列保留完整順序與連續序號，軟刪記錄保留。   |
 
 <a id="group-3"></a>
 
@@ -202,14 +216,14 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 
 |   # | 原始案例名稱                                                                                                                                     | 輸入、操作與預期結果                                                                                                                                                                                  |
 | --: | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|   1 | [idle time and repeated copies of the same content never schedule another save](tests/modules/workspace/saveQueue.test.tsx#L18)                  | 用假時鐘閒置十秒、傳入相同模型的深層副本，再重複輸入相同文字。只有一次真正的文字修改進入儲存批次。                                                                                                    |
-|   2 | [autosave preserves every edit in order across batching and unmount during a write](tests/modules/workspace/saveQueue.test.tsx#L41)              | 快速修改並在寫入期間卸載，確認各次編輯按序送達，批次識別不同但同次開啟共用編輯識別。重開工作區取得新識別。                                                                                            |
-|   3 | [transient failures retry while conflicts and deadline locks stop later writes](tests/modules/workspace/saveQueue.test.tsx#L93)                  | 可重試的暫時錯誤先顯示 saveError，5 秒後以相同批次識別與內容重送。若回 conflict 便停止後續修改與寫入。另測 deadlinePassed，同樣保持終止狀態。                                                         |
-|   4 | [batched transport round-trips interleaved README, C4 and undo edits with their original times](tests/modules/workspace/saveQueue.test.tsx#L132) | 經用戶端編碼與伺服器輸入驗證，讀回同一個編輯識別、空稿、README、C4 匯入及復原時的完整內容與時間。                                                                                                     |
-|   5 | [oversized batches split in order and a corrected draft can follow a rejected single edit](tests/modules/workspace/saveQueue.test.tsx#L186)      | 模擬超限批次，確認分批寫入的順序、拒絕的單筆內容以及修正後能成功儲存。                                                                                                                                |
-|   6 | [grouped updates coalesce within 1.5s and flush within 5s while discrete edits stay separate](tests/modules/workspace/saveQueue.test.tsx#L212)   | 同群組連續編輯在 1.5 秒內原地合併成一筆，持續編輯滿 5 秒強制送出一次；不同群組與離散更新各自保留於批次中。                                                                                            |
-|   7 | [unmount and keepalive flushes notify onPersisted after unmount and bound keepalive payloads](tests/modules/workspace/saveQueue.test.tsx#L264)   | `unmount()` 後完成的在途及後續批次改以 `{ keepalive: true }` 送出且仍逐批觸發 `onPersisted`（同時維持 `onSaved` 不於卸載後呼叫）；`saveDraft` 對 `<= 60 KiB` 啟用 `keepalive: true`、超限為 `false`。 |
-|   8 | [utf8ByteLength matches Blob sizes and saveDraft serializes earlier edits in a single pass](tests/modules/workspace/saveQueue.test.tsx#L329)     | 比對 ASCII、中日韓、代理對與孤立代理對的 `utf8ByteLength` 與 `new Blob().size` 完全相等；驗證 `saveDraft` 單次序列化 `earlier` 差異陣列並於超過 1 MiB 時回 `draft.tooLarge` 且不呼叫 `fetch`。        |
+|   1 | [idle time and repeated copies of the same content never schedule another save](tests/modules/workspace/saveQueue.test.tsx#L17)                  | 用假時鐘閒置十秒、傳入相同模型的深層副本，再重複輸入相同文字。只有一次真正的文字修改進入儲存批次。                                                                                                    |
+|   2 | [autosave preserves every edit in order across batching and unmount during a write](tests/modules/workspace/saveQueue.test.tsx#L40)              | 快速修改並在寫入期間卸載，確認各次編輯按序送達，批次識別不同但同次開啟共用編輯識別。重開工作區取得新識別。                                                                                            |
+|   3 | [transient failures retry while conflicts and deadline locks stop later writes](tests/modules/workspace/saveQueue.test.tsx#L92)                  | 可重試的暫時錯誤先顯示 saveError，5 秒後以相同批次識別與內容重送。若回 conflict 便停止後續修改與寫入。另測 deadlinePassed，同樣保持終止狀態。                                                         |
+|   4 | [batched transport round-trips interleaved README, C4 and undo edits with their original times](tests/modules/workspace/saveQueue.test.tsx#L131) | 經用戶端編碼與伺服器輸入驗證，讀回同一個編輯識別、空稿、README、C4 匯入及復原時的完整內容與時間。                                                                                                     |
+|   5 | [oversized batches split in order and a corrected draft can follow a rejected single edit](tests/modules/workspace/saveQueue.test.tsx#L185)      | 模擬超限批次，確認分批寫入的順序、拒絕的單筆內容以及修正後能成功儲存。                                                                                                                                |
+|   6 | [grouped updates coalesce within 1.5s and flush within 5s while discrete edits stay separate](tests/modules/workspace/saveQueue.test.tsx#L211)   | 同群組連續編輯在 1.5 秒內原地合併成一筆，持續編輯滿 5 秒強制送出一次；不同群組與離散更新各自保留於批次中。                                                                                            |
+|   7 | [unmount and keepalive flushes notify onPersisted after unmount and bound keepalive payloads](tests/modules/workspace/saveQueue.test.tsx#L263)   | `unmount()` 後完成的在途及後續批次改以 `{ keepalive: true }` 送出且仍逐批觸發 `onPersisted`（同時維持 `onSaved` 不於卸載後呼叫）；`saveDraft` 對 `<= 60 KiB` 啟用 `keepalive: true`、超限為 `false`。 |
+|   8 | [utf8ByteLength matches Blob sizes and saveDraft serializes earlier edits in a single pass](tests/modules/workspace/saveQueue.test.tsx#L328)     | 比對 ASCII、中日韓、代理對與孤立代理對的 `utf8ByteLength` 與 `new Blob().size` 完全相等；驗證 `saveDraft` 單次序列化 `earlier` 差異陣列並於超過 1 MiB 時回 `draft.tooLarge` 且不呼叫 `fetch`。        |
 
 ### 工作區分頁、名單與唯讀介面（13 案）
 
@@ -436,22 +450,25 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 |   7 | [Dialog and FormDialog render shared shell, form fieldset, error banner, and confirm mode](tests/sharedUi.test.tsx#L294)                         | 一般／寬版 dialog 具有標題關聯、關閉鈕及指定寬度。表單儲存中鎖住 fieldset 並顯示錯誤／等待文字。確認刪除模式使用 alertdialog 與危險操作按鈕。                                                           |
 |   8 | [ButtonLink, IconLink, CardList, ChevronIndicator, MarkdownContent, FeedbackBanner retry, and getRovingFocusIndex](tests/sharedUi.test.tsx#L360) | 檢查按鈕式連結、首頁圖示連結、清單空態／分隔、可點與靜態箭頭、Markdown 標題、重試按鈕、鍵盤焦點函式及 `isPlainLeftClick`（排除修飾鍵、中右鍵與已攔截事件）。                                            |
 
-### 真實 DOM 互動與生命週期（4 案）
+### 模擬 DOM 互動與生命週期（7 案）
 
-以 `@vitest-environment happy-dom` 掛載真實元件樹並透過 `createRoot`／`act`、公開 `@modules/*` 邊界與攔截 `fetch` 驗證真實 DOM 事件與卸載副作用。 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx)
+以 `@vitest-environment happy-dom` 掛載真實元件樹並透過 `createRoot`／`act`、公開 `@modules/*` 邊界與攔截 `fetch` 驗證 DOM 事件與卸載副作用。 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx)
 
 |   # | 原始案例名稱                                                                                                                                 | 輸入、操作與預期結果                                                                                                                                                           |
 | --: | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-|   1 | [unmounting ProjectWorkspace flushes pending changes via keepalive and updates HomeDashboard status](tests/domInteractions.test.tsx#L65)     | 在共用 `ProjectCatalogProvider` 內切換進入 `ProjectWorkspace` 修改 README 後點擊關閉卸載，確認即刻送出 `keepalive: true` 的 `PUT` 儲存請求並只將該作業首頁列更新為「已儲存」。 |
-|   2 | [SegmentedControl supports roving keyboard navigation across tabs](tests/domInteractions.test.tsx#L172)                                      | 在實際 `tablist` 聚焦第一個分頁並派發 `ArrowRight`、`End`、`ArrowLeft` 與 `Home` 鍵盤事件，確認 `preventDefault()`、實體焦點、`tabIndex` 與 `aria-selected` 連動切換。         |
-|   3 | [AdminPage ProjectList performs optimistic reorder with 409 rollback and 200 confirmation](tests/domInteractions.test.tsx#L241)              | 掛載 `AdminPage` 點擊上移按鈕立即看到樂觀重排；當 `PUT /api/projects` 回 409 時還原舊順序並出現錯誤警示，重試回 200 後確認新順序並清除警示。                                   |
-|   4 | [Dialog coordinates showModal, close, Escape and backdrop dismiss while locking dismissal when pending](tests/domInteractions.test.tsx#L351) | 驗證開啟時呼叫 `showModal()`、內部點擊不關閉、背景點擊／`cancel`（Escape）／`close` 觸發 `onDismiss`，並在 `pending=true` 時停用關閉鈕與封鎖三種關閉途徑。                     |
+|   1 | [unmounting ProjectWorkspace flushes pending changes via keepalive and updates HomeDashboard status](tests/domInteractions.test.tsx#L66)     | 在共用 `ProjectCatalogProvider` 內切換進入 `ProjectWorkspace` 修改 README 後點擊關閉卸載，確認即刻送出 `keepalive: true` 的 `PUT` 儲存請求並只將該作業首頁列更新為「已儲存」。 |
+|   2 | [SegmentedControl supports roving keyboard navigation across tabs](tests/domInteractions.test.tsx#L173)                                      | 在實際 `tablist` 聚焦第一個分頁並派發 `ArrowRight`、`End`、`ArrowLeft` 與 `Home` 鍵盤事件，確認 `preventDefault()`、實體焦點、`tabIndex` 與 `aria-selected` 連動切換。         |
+|   3 | [AdminPage ProjectList performs optimistic reorder with 409 rollback and 200 confirmation](tests/domInteractions.test.tsx#L242)              | 掛載 `AdminPage` 點擊上移按鈕立即看到樂觀重排；當 `PUT /api/projects` 回 409 時還原舊順序並出現錯誤警示，重試回 200 後確認新順序並清除警示。                                   |
+|   4 | [Dialog coordinates showModal, close, Escape and backdrop dismiss while locking dismissal when pending](tests/domInteractions.test.tsx#L352) | 驗證開啟時呼叫 `showModal()`、內部點擊不關閉、背景點擊／`cancel`（Escape）／`close` 觸發 `onDismiss`，並在 `pending=true` 時停用關閉鈕與封鎖三種關閉途徑。                     |
+|   5 | [a workspace conflict freezes editing and exports the latest local draft before reload](tests/domInteractions.test.tsx#L420)                 | 儲存請求在途時再修改 README，回 409 後檢查欄位唯讀、下載 JSON 保留最後的文字、模型及網址，並顯示載入新版操作且停止送出。                                                       |
+|   6 | [the admin edit form submits its opening revision and keeps local fields on conflict](tests/domInteractions.test.tsx#L487)                   | 從管理清單開啟題目、編輯並送出，核對 PATCH 的版本標頭。回 409 後表單保留輸入並顯示重新載入提示。                                                                               |
+|   7 | [a C4 import finishing after the workspace becomes read-only preserves the local model](tests/domInteractions.test.tsx#L530)                 | 檔案讀取中切換唯讀，再完成讀取，確認模型與分頁都維持原狀。                                                                                                                     |
 
 <a id="local"></a>
 
 ## 本機 HTTP 整合腳本
 
-兩支腳本使用 Node 原生 `assert`，任何一項失敗即中止後續流程。以下各列描述腳本的預期結果。它們有自己的前置資料及副作用，Vite+ 的 207 案通過數只計入上方六組。
+兩支腳本使用 Node 原生 `assert`，任何一項失敗即中止後續流程。以下各列描述腳本的預期結果。它們有自己的前置資料及副作用，Vite+ 的 215 案通過數只計入上方六組。
 
 ### 身分、管理、教材與個人帳號
 
@@ -461,32 +478,32 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 
 | 原碼行                                          | 情境                     | 操作及預期斷言                                                                                                                                                                                                                                 |
 | ----------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [29–44](tests/integration/test-auth.mjs#L29)    | 訪客與管理員登入         | 未登入訪問專案回 302，session 查詢 200 且無 user。公開註冊、錯誤密碼登入遭拒。正確管理員登入回 200 並含 HttpOnly Cookie，憑該 Cookie 可開啟 /admin，並記錄測試前既有的專案順序 `preTestOrderIds`。                                             |
-| [45–92](tests/integration/test-auth.mjs#L45)    | 學生建帳與登入           | 以 8 與 16 字元密碼作為合法邊界，分別用 7、17 測建帳拒絕。缺密碼、空／過長姓名、過長 email、缺／錯／陣列角色及夾帶帳戶旗標等回 400。管理員建立正常學生回 200（記錄 `createdStudentId`），學生可登入。                                          |
-| [93–127](tests/integration/test-auth.mjs#L93)   | 頁面、角色與來源限制     | 學生開不存在的專案回 404，開 /admin 回 403。學生請求建立管理員或變更角色均失敗。管理員 Cookie 搭配跨來源的建帳請求也失敗。                                                                                                                     |
-| [128–144](tests/integration/test-auth.mjs#L128) | 建立專案之前的驗證       | 匿名 GET 專案目錄回 401，學生 POST 回 403，跨來源管理員寫入失敗，提交負配分回 400。                                                                                                                                                            |
-| [145–181](tests/integration/test-auth.mjs#L145) | 兩種建案及附件下載       | multipart 建立含大型中文附件的第一個專案，JSON 建立第二個，兩者回 201（登錄 `createdProjectIds` 並暫寫 `.void/crud-project-ids.json`）。檢查標題、有效序號、學生深層連結與附件數。訪客下載回 401，學生可逐字讀回檔案。清單含新專案且序號有序。 |
-| [182–216](tests/integration/test-auth.mjs#L182) | 排序授權與集合驗證       | 匿名、學生、跨來源管理員 PUT 分別回 401、403、403。缺欄位、非陣列、重複 ID、多餘欄位回 400。只送部分 ID 或加不存在的 ID 回 409。                                                                                                               |
-| [217–243](tests/integration/test-auth.mjs#L217) | 排序生效與語系一致       | 將新專案移至第一，繁中請求回正確 ID 順序及連續 1…N。學生以英文查詢讀到相同順序。再以管理員恢復先前順序，深層連結仍有效。                                                                                                                       |
-| [244–281](tests/integration/test-auth.mjs#L244) | 學生儲存完整草稿         | 新工作區 draft 為 null，用正確帳號標頭及空前版寫入私人 README、Repo 與含節點的 C4，預期回 200。                                                                                                                                                |
-| [282–306](tests/integration/test-auth.mjs#L282) | 更新教材與保留作答       | 管理員改題目、保留原附件並加新檔，附件數變為 2。重讀學生草稿與原值一致。再次 PATCH 只保留原檔，新檔下載回 404。                                                                                                                                |
-| [310–312](tests/integration/test-auth.mjs#L310) | 登出撤銷                 | 登出回 200，持舊 Cookie 查 session 得 null，再訪已建立專案回 302。                                                                                                                                                                             |
-| [318–331](tests/integration/test-auth.mjs#L318) | 管理清單的資料範圍       | 管理員能取得學生 ID 與 currentUserId，清單各列均無 password／token。訪客讀取回 401，重新登入的學生讀取回 403。                                                                                                                                 |
-| [332–384](tests/integration/test-auth.mjs#L332) | 個資與密碼路由分工       | 混送個資與新密碼到任一路徑回 400。學生不能經管理端改密碼。管理員重設學生時，長度 7／17 或附上任何舊密碼皆回 400。改自己密碼卻缺／空／錯舊密碼則回 invalidCurrentPassword。失敗後原學生 session 仍有效。                                        |
-| [385–435](tests/integration/test-auth.mjs#L385) | 管理操作的拒絕情形       | 內建設密碼端點遭拒，學生對管理端改／刪帳號皆回 403，管理員刪自己或把自己降權回 409，使用既有管理員信箱改學生資料也回 409。                                                                                                                     |
-| [436–458](tests/integration/test-auth.mjs#L436) | 停用的管理端點           | 內建更新、冒用／結束冒用、解除停權、列出／查詢使用者、列出／撤銷 session 及權限查詢逐項得到 404。                                                                                                                                              |
-| [459–494](tests/integration/test-auth.mjs#L459) | 更新帳號、並行重設       | 管理員改學生姓名及信箱成功，原 session 失效。用新信箱、舊密碼可登入。同時送兩個重設，僅一次 200，另一次 409。清單資料正確，先前登入狀態撤銷，舊密碼失效。                                                                                      |
-| [495–534](tests/integration/test-auth.mjs#L495) | 編輯與軟刪專案           | 已撤銷 Cookie 嘗試編輯回 401。管理員 JSON 編輯可改內容、標題並保留原附件。刪除兩專案後，深層連結、附件及再修改回 404。專案消失於目錄，其餘序號連續。                                                                                           |
-| [535–584](tests/integration/test-auth.mjs#L535) | 學生自助修改個資         | 新密碼可登入。匿名或跨來源修改被拒。夾帶 ID／角色回 400，重複 email 回 409。內建個人資料、改密碼、改信箱與刪除 API 各回 404。合法自改資料回 signedOut，原 cookie 查無 user。                                                                   |
-| [585–614](tests/integration/test-auth.mjs#L585) | 學生自助修改密碼         | 以新信箱登入，核對 session 的 ID、姓名、studentId、user 角色。舊密碼錯誤回 400，正確可更新並獲 signedOut。舊 session 失效，改後密碼可重新登入。                                                                                                |
-| [615–645](tests/integration/test-auth.mjs#L615) | 提升為管理員後的密碼規則 | 將學生升為 admin 並登入。另一位管理員若缺、空或送錯目標舊密碼均收到 invalidCurrentPassword，既有 session 保持有效。提供正確舊密碼可更新並撤銷該 session。                                                                                      |
-| [646–692](tests/integration/test-auth.mjs#L646) | 刪除目標帳號與例外清理   | 先確認升權後的帳號可用新密碼登入。由原管理員刪除後，其 session 失效、無法重新登入，管理清單也查不到該 ID；`finally` 另確保清除暫存檔、殘留測試專案／學生帳號並還原 `preTestOrderIds`。                                                         |
+| [36–51](tests/integration/test-auth.mjs#L36)    | 訪客與管理員登入         | 未登入訪問專案回 302，session 查詢 200 且無 user。公開註冊、錯誤密碼登入遭拒。正確管理員登入回 200 並含 HttpOnly Cookie，憑該 Cookie 可開啟 /admin，並記錄測試前既有的專案順序 `preTestOrderIds`。                                             |
+| [52–99](tests/integration/test-auth.mjs#L52)    | 學生建帳與登入           | 以 8 與 16 字元密碼作為合法邊界，分別用 7、17 測建帳拒絕。缺密碼、空／過長姓名、過長 email、缺／錯／陣列角色及夾帶帳戶旗標等回 400。管理員建立正常學生回 200（記錄 `createdStudentId`），學生可登入。                                          |
+| [100–134](tests/integration/test-auth.mjs#L100) | 頁面、角色與來源限制     | 學生開不存在的專案回 404，開 /admin 回 403。學生請求建立管理員或變更角色均失敗。管理員 Cookie 搭配跨來源的建帳請求也失敗。                                                                                                                     |
+| [135–151](tests/integration/test-auth.mjs#L135) | 建立專案之前的驗證       | 匿名 GET 專案目錄回 401，學生 POST 回 403，跨來源管理員寫入失敗，提交負配分回 400。                                                                                                                                                            |
+| [152–188](tests/integration/test-auth.mjs#L152) | 兩種建案及附件下載       | multipart 建立含大型中文附件的第一個專案，JSON 建立第二個，兩者回 201（登錄 `createdProjectIds` 並暫寫 `.void/crud-project-ids.json`）。檢查標題、有效序號、學生深層連結與附件數。訪客下載回 401，學生可逐字讀回檔案。清單含新專案且序號有序。 |
+| [189–224](tests/integration/test-auth.mjs#L189) | 排序授權與集合驗證       | 匿名回 401，學生回 403，跨來源排序遭拒（401 或 403）且順序維持原值。缺欄位、非陣列、重複 ID、多餘欄位回 400。只送部分 ID 或加不存在的 ID 回 409。                                                                                              |
+| [225–251](tests/integration/test-auth.mjs#L225) | 排序生效與語系一致       | 將新專案移至第一，繁中請求回正確 ID 順序及連續 1…N。學生以英文查詢讀到相同順序。再以管理員恢復先前順序，深層連結仍有效。                                                                                                                       |
+| [252–289](tests/integration/test-auth.mjs#L252) | 學生儲存完整草稿         | 新工作區 draft 為 null，用正確帳號標頭及空前版寫入私人 README、Repo 與含節點的 C4，預期回 200。                                                                                                                                                |
+| [290–322](tests/integration/test-auth.mjs#L290) | 更新教材與保留作答       | 省略版號回 428、非法版號回 400。兩份同版請求同時新增教材，只得到一筆 200 與一筆 409，學生草稿維持原值。用舊版再送回 409，完整專案及兩份附件維持成功版本。帶新版號可移除新檔，下載回 404。                                                      |
+| [326–328](tests/integration/test-auth.mjs#L326) | 登出撤銷                 | 登出回 200，持舊 Cookie 查 session 得 null，再訪已建立專案回 302。                                                                                                                                                                             |
+| [334–347](tests/integration/test-auth.mjs#L334) | 管理清單的資料範圍       | 管理員能取得學生 ID 與 currentUserId，清單各列均無 password／token。訪客讀取回 401，重新登入的學生讀取回 403。                                                                                                                                 |
+| [348–400](tests/integration/test-auth.mjs#L348) | 個資與密碼路由分工       | 混送個資與新密碼到任一路徑回 400。學生不能經管理端改密碼。管理員重設學生時，長度 7／17 或附上任何舊密碼皆回 400。改自己密碼卻缺／空／錯舊密碼則回 invalidCurrentPassword。失敗後原學生 session 仍有效。                                        |
+| [401–451](tests/integration/test-auth.mjs#L401) | 管理操作的拒絕情形       | 內建設密碼端點遭拒，學生對管理端改／刪帳號皆回 403，管理員刪自己或把自己降權回 409，使用既有管理員信箱改學生資料也回 409。                                                                                                                     |
+| [452–474](tests/integration/test-auth.mjs#L452) | 停用的管理端點           | 內建更新、冒用／結束冒用、解除停權、列出／查詢使用者、列出／撤銷 session 及權限查詢逐項得到 404。                                                                                                                                              |
+| [475–510](tests/integration/test-auth.mjs#L475) | 更新帳號、並行重設       | 管理員改學生姓名及信箱成功，原 session 失效。用新信箱、舊密碼可登入。同時送兩個重設，僅一次 200，另一次 409。清單資料正確，先前登入狀態撤銷，舊密碼失效。                                                                                      |
+| [511–552](tests/integration/test-auth.mjs#L511) | 編輯與軟刪專案           | 已撤銷 Cookie 嘗試編輯回 401。管理員 JSON 編輯可改內容、標題並保留原附件。刪除兩專案後，深層連結、附件及再修改回 404。專案消失於目錄，其餘序號連續。                                                                                           |
+| [553–602](tests/integration/test-auth.mjs#L553) | 學生自助修改個資         | 新密碼可登入。匿名或跨來源修改被拒。夾帶 ID／角色回 400，重複 email 回 409。內建個人資料、改密碼、改信箱與刪除 API 各回 404。合法自改資料回 signedOut，原 cookie 查無 user。                                                                   |
+| [603–632](tests/integration/test-auth.mjs#L603) | 學生自助修改密碼         | 以新信箱登入，核對 session 的 ID、姓名、studentId、user 角色。舊密碼錯誤回 400，正確可更新並獲 signedOut。舊 session 失效，改後密碼可重新登入。                                                                                                |
+| [633–663](tests/integration/test-auth.mjs#L633) | 提升為管理員後的密碼規則 | 將學生升為 admin 並登入。另一位管理員若缺、空或送錯目標舊密碼均收到 invalidCurrentPassword，既有 session 保持有效。提供正確舊密碼可更新並撤銷該 session。                                                                                      |
+| [664–710](tests/integration/test-auth.mjs#L664) | 刪除目標帳號與例外清理   | 先確認升權後的帳號可用新密碼登入。由原管理員刪除後，其 session 失效、無法重新登入，管理清單也查不到該 ID；`finally` 另確保清除暫存檔、殘留測試專案／學生帳號並還原 `preTestOrderIds`。                                                         |
 
 ### 個人工作區隔離與並行
 
 [tests/integration/test-personal-workspace.mjs](tests/integration/test-personal-workspace.mjs) 預設連到 `127.0.0.1:5173`，可用 `WORKSPACE_TEST_PORT` 調整。腳本透過 Void CLI 對本機 D1 建立兩個一般帳號、一個管理員帳號及兩個無期限專案。伺服器與 CLI 必須使用同一個本機資料庫。從根目錄執行 `node tests/integration/test-personal-workspace.mjs`。
 
-**前次執行（2026-11-28）。** 在獨立本機 D1 套用五份 migration，於 5192 連接埠完整執行個人工作區腳本。核對既有的 46 版儲存與還原流程，以及另一份作業的 5 筆修改合併成 3 個編輯階段後仍可逐筆讀回。（2026-11-30 已在原始碼補上 `sessionsAfter` 的 `firstVersion` 與各作品獨立 `startedAt`／`endedAt` 斷言，未重新啟動本機 D1 重跑此腳本。）
+**本次執行（2026-12-02）。** 在隔離本機 D1 套用七份 migration，於 5219 連接埠完整執行腳本。46 版工作區還原、三個編輯階段與五筆原稿，以及各作品版號和時間的斷言全部通過。
 
 | 原碼行                                                        | 情境                        | 操作及預期斷言                                                                                                                                                       |
 | ------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -517,6 +534,6 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 | 檔案                                                         | 內容與用途                                                                                                                                                                                             |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [tests/fixtures/c4Model.ts](tests/fixtures/c4Model.ts)       | `sampleC4Nodes` 提供 system、前端與 API container、資料庫、編輯器等七個節點，含父層、座標及固定 ID，可延伸出 code、關係及深度邊界。                                                                    |
-| [tests/fixtures/projects.ts](tests/fixtures/projects.ts)     | `sampleProjects` 提供兩個有穩定 ID、序號、標題、期限、配分及 Markdown 的專案。各案例可複製後替換日期、語言或附件。                                                                                     |
+| [tests/fixtures/projects.ts](tests/fixtures/projects.ts)     | `sampleProjects` 提供兩個具有初版 revision、穩定 ID、序號、標題、期限、配分及 Markdown 的專案。各案例可複製後替換日期、語言或附件。                                                                    |
 | [tests/fixtures/repository.ts](tests/fixtures/repository.ts) | `createRepoFixture()` 建立 API 形狀的公開倉庫，有 main、語言、tag、PR、兩個完整 SHA、統計、檔名與 patch，以及檔案樹和配額。測試自行替換其中的分頁或錯誤資料。                                          |
 | [tests/fixtures/migratedDb.ts](tests/fixtures/migratedDb.ts) | `createMigratedDb()` 建立 Node SQLite 記憶體資料庫並啟用外鍵，依 migration journal 順序、以 statement-breakpoint 切開並執行實際 SQL，可在指定 migration 前植入舊資料，驗證回填、外鍵、索引及查詢計畫。 |

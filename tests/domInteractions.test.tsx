@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { AdminPage } from "@modules/admin";
+import { useC4ModelFile } from "@modules/c4-editor";
 import { HomeDashboard, ProjectCatalogProvider, useProjectCatalog } from "@modules/catalog";
 import { I18nProvider } from "@modules/i18n";
 import { type Project } from "@modules/projects";
@@ -414,4 +415,145 @@ test("Dialog coordinates showModal, close, Escape and backdrop dismiss while loc
 
   rerender(renderDialog(false, false));
   assert.ok(closeSpy.mock.calls.length >= 1);
+});
+
+test("a workspace conflict freezes editing and exports the latest local draft before reload", async () => {
+  vi.useFakeTimers();
+  try {
+    let respond!: (response: Response) => void;
+    const fetchMock = vi.fn<typeof fetch>(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const model = emptyModel();
+    const { host } = mount(
+      <I18nProvider initialLanguage="en">
+        <ProjectWorkspace
+          project={sampleProjects[0]}
+          initialActiveTab="design"
+          snapshot={{
+            accountId: "student",
+            revision: "prior",
+            updatedAt: 1,
+            draft: { designDoc: "", model, repoUrl: "owner/repo" },
+          }}
+        />
+      </I18nProvider>,
+    );
+    const textarea = host.querySelector("textarea")!;
+    setTextareaValue(textarea, "first change");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    assert.strictEqual(fetchMock.mock.calls.length, 1);
+    setTextareaValue(textarea, "latest local change");
+    await act(async () => {
+      respond(Response.json({ error: "conflict" }, { status: 409 }));
+    });
+    assert.isTrue(textarea.readOnly);
+    assert.strictEqual(textarea.value, "latest local change");
+    setTextareaValue(textarea, "ignored edit");
+    const backup = Array.from(host.querySelectorAll("button")).find(
+      (b) => b.textContent === "Download my draft",
+    );
+    assert.ok(backup);
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:backup");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    act(() => backup.click());
+    const blob = createUrl.mock.calls[0][0] as Blob;
+    assert.deepEqual(JSON.parse(await blob.text()), {
+      designDoc: "latest local change",
+      model,
+      repoUrl: "owner/repo",
+    });
+    assert.ok(
+      Array.from(host.querySelectorAll("button")).some(
+        (b) => b.textContent === "Load latest version",
+      ),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    assert.strictEqual(fetchMock.mock.calls.length, 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("the admin edit form submits its opening revision and keeps local fields on conflict", async () => {
+  const fetchMock = vi.fn<typeof fetch>(async () =>
+    Response.json({ error: "conflict" }, { status: 409 }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const { host } = mount(
+    <I18nProvider initialLanguage="en">
+      <ProjectCatalogProvider
+        userId="teacher"
+        initialCatalog={{
+          userId: "teacher",
+          hasContent: true,
+          projects: sampleProjects,
+          workspaceStatuses: {},
+        }}
+      >
+        <AdminPage />
+      </ProjectCatalogProvider>
+    </I18nProvider>,
+  );
+  const edit = Array.from(host.querySelectorAll("tbody tr button")).find(
+    (b) => b.textContent === "Edit",
+  );
+  assert.ok(edit instanceof HTMLButtonElement);
+  act(() => edit.click());
+  const form = host.querySelector("dialog form")!;
+  const title = form.querySelector<HTMLInputElement>('[name="title"]')!;
+  title.value = "still in my form";
+  await act(async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  assert.strictEqual(fetchMock.mock.calls.length, 1);
+  const [url, init] = fetchMock.mock.calls[0];
+  assert.strictEqual(url, "/api/projects/" + sampleProjects[0].id);
+  assert.strictEqual(
+    new Headers(init?.headers).get("X-Project-Revision"),
+    String(sampleProjects[0].revision),
+  );
+  assert.strictEqual(init?.method, "PATCH");
+  assert.strictEqual(title.value, "still in my form");
+  assert.ok(host.querySelector("dialog")?.textContent?.includes("This project has changed"));
+});
+
+test("a C4 import finishing after the workspace becomes read-only preserves the local model", async () => {
+  const dispatch = vi.fn();
+  const navigate = vi.fn();
+  let finishRead!: (text: string) => void;
+  const file = new File([], "model.json");
+  vi.spyOn(file, "text").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finishRead = resolve;
+      }),
+  );
+  function Harness({ readOnly }: { readOnly: boolean }) {
+    const actions = useC4ModelFile({
+      nodes: [],
+      relationships: [],
+      dispatchModel: dispatch,
+      onChangeDesignTab: navigate,
+      readOnly,
+    });
+    return <button onClick={() => void actions.importModel(file)}>Import</button>;
+  }
+  const { host, rerender } = mount(<Harness readOnly={false} />);
+  act(() => host.querySelector("button")!.click());
+  rerender(<Harness readOnly />);
+  await act(async () => {
+    finishRead(JSON.stringify(emptyModel()));
+  });
+  assert.strictEqual(dispatch.mock.calls.length, 0);
+  assert.strictEqual(navigate.mock.calls.length, 0);
 });

@@ -10,6 +10,7 @@ export interface ProjectWorkspaceStatus {
 }
 
 export interface Project {
+  revision: number;
   id: string;
   index: number;
   title: string;

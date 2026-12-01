@@ -1,6 +1,6 @@
+import { emptyModel, type WorkspaceSnapshot } from "@modules/workspace-model";
 import { useEffect, useEffectEvent, useState } from "react";
 
-import { emptyModel, type WorkspaceSnapshot } from "../model/personalWorkspace";
 import { createSaveQueue, type SaveStatus } from "../services/saveQueue";
 import { saveDraft } from "../services/workspaceApi";
 

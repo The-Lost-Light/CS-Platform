@@ -4,9 +4,9 @@ import {
   fetchGitHubProjectBundle,
   type GitHubProjectLoader,
 } from "@modules/repository";
+import type { WorkspaceSnapshot, PersonalWorkspace } from "@modules/workspace-model";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import type { WorkspaceSnapshot, PersonalWorkspace } from "../model/personalWorkspace";
 import { useProjectDraft } from "./useProjectDraft";
 
 export type WorkspaceTab = "assignment" | "design" | "github";

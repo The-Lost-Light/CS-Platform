@@ -11,8 +11,7 @@ import {
   parseProjectDueDate,
   TAIPEI_OFFSET_MS,
 } from "@modules/projects";
-
-import type { DesignSession } from "./designSession";
+import type { DesignSession } from "@modules/workspace-model";
 
 interface ReadmeMetrics {
   chars: number;

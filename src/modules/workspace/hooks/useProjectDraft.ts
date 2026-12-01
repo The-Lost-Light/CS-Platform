@@ -1,7 +1,6 @@
 import { createC4History, reduceC4History, type C4HistoryAction } from "@modules/c4-editor";
+import type { PersonalWorkspace } from "@modules/workspace-model";
 import { useRef, useState } from "react";
-
-import type { PersonalWorkspace } from "../model/personalWorkspace";
 
 export function useProjectDraft(
   initialDraft: PersonalWorkspace | null,

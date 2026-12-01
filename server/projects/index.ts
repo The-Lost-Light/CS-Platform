@@ -1,7 +1,7 @@
 import { projectAttachments, projects, workspaces, type StoredProjectData } from "@db/schema";
 import type { Project, ProjectAttachment, ProjectWorkspaceStatus } from "@modules/projects";
-import { isUniqueViolation } from "@server/errors";
-import { and, db, eq, inArray, notInArray, sql } from "void/db";
+import { hasDatabaseError, isUniqueViolation } from "@server/errors";
+import { and, db, eq, notInArray, sql } from "void/db";
 
 import { attachmentMetadata, insertAttachments } from "./attachments";
 import type { ProjectInput } from "./input";
@@ -9,11 +9,10 @@ import type { ProjectInput } from "./input";
 export { downloadProjectAttachment } from "./attachments";
 export { readProjectInput } from "./input";
 
-function toStoredProjectData(
-  project: Omit<Project, "index" | "attachments"> & { id: string },
-): StoredProjectData {
+function toStoredProjectData(project: Omit<Project, "index" | "attachments">) {
   return {
     id: project.id,
+    revision: project.revision,
     title: project.title,
     dueDate: project.dueDate,
     points: project.points,
@@ -23,11 +22,6 @@ function toStoredProjectData(
 
 function nextProjectIndexSql() {
   return sql`COALESCE((SELECT MAX(${projects.index}) FROM ${projects} WHERE ${projects.deleted} = 0), 0) + 1`;
-}
-
-function buildCaseIndexSql(orderedIds: string[]) {
-  const cases = orderedIds.map((id, index) => sql`WHEN ${projects.id} = ${id} THEN ${index + 1}`);
-  return sql`CASE ${sql.join(cases, sql` `)} ELSE 0 END`;
 }
 
 function catalogQueries() {
@@ -67,6 +61,7 @@ function assembleCatalog(
   return rows.map(({ id, data }, idx) => ({
     id,
     index: idx + 1,
+    revision: data.revision ?? 0,
     title: data.title,
     dueDate: data.dueDate,
     points: data.points,
@@ -122,6 +117,7 @@ function catalogSummaryQueries() {
       .select({
         id: projects.id,
         index: projects.index,
+        revision: sql<number>`COALESCE(json_extract(${projects.data}, '$.revision'), 0)`,
         title: sql<string>`json_extract(${projects.data}, '$.title')`,
         dueDate: sql<string>`json_extract(${projects.data}, '$.dueDate')`,
         points: sql<number>`json_extract(${projects.data}, '$.points')`,
@@ -157,6 +153,7 @@ export async function listCatalogSummary(
   const catalog = rows.map((row, idx) => ({
     id: row.id,
     index: idx + 1,
+    revision: row.revision,
     title: row.title ?? "",
     dueDate: row.dueDate ?? "",
     points: Number(row.points ?? 0),
@@ -192,21 +189,13 @@ export async function getProjectById(id: string): Promise<Project | null> {
   return {
     id: row.id,
     index: row.index,
+    revision: row.data.revision ?? 0,
     title: row.data.title,
     dueDate: row.data.dueDate,
     points: row.data.points,
     content: row.data.content,
     attachments: files,
   };
-}
-
-export async function listActiveProjectIds(): Promise<string[]> {
-  const rows = await db
-    .select({ id: projects.id })
-    .from(projects)
-    .where(eq(projects.deleted, false))
-    .orderBy(projects.index);
-  return rows.map((row) => row.id);
 }
 
 export async function getProjectDeadline(id: string): Promise<{ dueDate: string } | null> {
@@ -227,15 +216,24 @@ export async function projectExists(id: string) {
   return Boolean(await db.get(sql`SELECT 1 WHERE ${availableProject(id)}`));
 }
 
-export async function saveProject(input: ProjectInput, userId: string, existingId?: string) {
-  const id = existingId ?? crypto.randomUUID();
-  const data = toStoredProjectData({ ...input.project, id });
+export async function saveProject(
+  input: ProjectInput,
+  userId: string,
+  original?: Pick<Project, "id" | "revision">,
+) {
+  const id = original?.id ?? crypto.randomUUID();
+  const data = toStoredProjectData({
+    ...input.project,
+    id,
+    revision: (original?.revision ?? 0) + 1,
+  });
   const createdAt = Date.now();
-  const write = existingId
+  // The revision trigger aborts the entire D1 batch before any attachment changes.
+  const write = original
     ? db
         .update(projects)
         .set({ data })
-        .where(and(eq(projects.id, id), eq(projects.deleted, false)))
+        .where(eq(projects.id, id))
         .returning({ id: projects.id, index: projects.index })
     : db
         .insert(projects)
@@ -262,7 +260,6 @@ export async function saveProject(input: ProjectInput, userId: string, existingI
             eq(projectAttachments.projectId, id),
             eq(projectAttachments.deleted, false),
             keepIds.length ? notInArray(projectAttachments.attachmentId, keepIds) : undefined,
-            existingId ? availableProject(id) : undefined,
           ),
         ),
       ...uploads,
@@ -276,36 +273,33 @@ export async function saveProject(input: ProjectInput, userId: string, existingI
     if (!savedRow) return undefined;
     return { ...data, index: savedRow.index, attachments: result.at(-1) as ProjectAttachment[] };
   } catch (error) {
-    if (existingId && !(await projectExists(id))) return undefined;
+    if (original && !(await projectExists(id))) return undefined;
+    if (original && hasDatabaseError(error, "project_revision_conflict"))
+      return "conflict" as const;
     throw error;
   }
 }
 
 export async function deleteProject(id: string) {
-  const allActiveIds = await listActiveProjectIds();
-  if (!allActiveIds.includes(id)) return false;
-  const remainingIds = allActiveIds.filter((activeId) => activeId !== id);
+  // Preserve the order inside the same transaction, including a reorder that just committed.
   const result = await db.batch([
     db
       .update(projects)
-      .set({ index: 0 })
-      .where(and(eq(projects.deleted, false), inArray(projects.id, allActiveIds))),
+      .set({ index: sql`-${projects.index} - 1` })
+      .where(and(eq(projects.deleted, false), availableProject(id))),
     db
       .update(projects)
       .set({ deleted: true, index: 0 })
       .where(and(eq(projects.id, id), eq(projects.deleted, false)))
       .returning({ id: projects.id }),
-    ...(remainingIds.length > 0
-      ? [
-          db
-            .update(projects)
-            .set({ index: buildCaseIndexSql(remainingIds) })
-            .where(and(eq(projects.deleted, false), inArray(projects.id, remainingIds))),
-        ]
-      : []),
+    db.run(sql`WITH ranked AS MATERIALIZED (
+      SELECT id, ROW_NUMBER() OVER (ORDER BY project_index DESC, id) AS position
+      FROM course_project WHERE deleted = 0 AND project_index < 0
+    )
+    UPDATE course_project AS p SET project_index = ranked.position
+    FROM ranked WHERE p.id = ranked.id`),
   ]);
-  const deletedRows = result[1] as Array<{ id: string }>;
-  return deletedRows.length > 0;
+  return result[1].length > 0;
 }
 
 function parseReorderIds(body: unknown): string[] | null {
@@ -335,25 +329,27 @@ function parseReorderIds(body: unknown): string[] | null {
 export async function reorderProjects(body: unknown): Promise<Project[] | "invalid" | "conflict"> {
   const orderedIds = parseReorderIds(body);
   if (!orderedIds) return "invalid";
-  const activeIds = new Set(await listActiveProjectIds());
-  if (orderedIds.length !== activeIds.size || orderedIds.some((id) => !activeIds.has(id))) {
-    return "conflict";
-  }
-  if (orderedIds.length === 0) return [];
+  const order = JSON.stringify(orderedIds);
+  // Both statements use the same membership check inside the transaction.
+  const sameMembers = sql`(SELECT COUNT(*) FROM course_project WHERE deleted = 0) = ${orderedIds.length}
+    AND NOT EXISTS (SELECT value FROM json_each(${order}) EXCEPT SELECT id FROM course_project WHERE deleted = 0)`;
   try {
     const result = await db.batch([
       db
         .update(projects)
         .set({ index: 0 })
-        .where(and(eq(projects.deleted, false), inArray(projects.id, orderedIds))),
+        .where(and(eq(projects.deleted, false), sameMembers)),
       db
         .update(projects)
-        .set({ index: buildCaseIndexSql(orderedIds) })
-        .where(and(eq(projects.deleted, false), inArray(projects.id, orderedIds))),
+        .set({ index: sql`ordering.key + 1` })
+        .from(sql`json_each(${order}) AS ordering`)
+        .where(and(eq(projects.deleted, false), sql`${projects.id} = ordering.value`, sameMembers)),
       ...catalogQueries(),
     ]);
     const rows = result.at(-2) as Array<{ id: string; index: number; data: StoredProjectData }>;
     const files = result.at(-1) as Array<ProjectAttachment & { projectId: string }>;
+    if (rows.length !== orderedIds.length || rows.some((row, i) => row.id !== orderedIds[i]))
+      return "conflict";
     return assembleCatalog(rows, files);
   } catch (error) {
     if (isUniqueViolation(error)) return "conflict";

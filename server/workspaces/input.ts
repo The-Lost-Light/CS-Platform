@@ -1,5 +1,9 @@
 import { validateC4File, C4_FILE_MAX_BYTES } from "@modules/c4-model";
-import { MAX_EDITS_PER_SAVE, type DesignEdit, type PersonalWorkspace } from "@modules/workspace";
+import {
+  MAX_EDITS_PER_SAVE,
+  type DesignEdit,
+  type PersonalWorkspace,
+} from "@modules/workspace-model";
 import { isValidWorkspaceRepoUrl } from "@shared/githubRepoUrl";
 import { readLimitedJson } from "@shared/http/readLimitedText";
 import { isRecord } from "@shared/isRecord";

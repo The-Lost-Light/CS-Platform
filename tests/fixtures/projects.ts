@@ -3,6 +3,7 @@ import type { Project } from "@modules/projects";
 export const sampleProjects: Project[] = [
   {
     id: "sample-project-1",
+    revision: 1,
     index: 1,
     title: "Architecture Design Project",
     dueDate: "2026-11-25 23:59",
@@ -13,6 +14,7 @@ export const sampleProjects: Project[] = [
   },
   {
     id: "sample-project-2",
+    revision: 1,
     index: 2,
     title: "Repository Analysis Project",
     dueDate: "2026-12-18 23:59",

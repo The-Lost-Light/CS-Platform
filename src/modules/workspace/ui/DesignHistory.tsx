@@ -2,6 +2,7 @@ import { C4Architect, C4Breadcrumb, C4ChangeBadge, type DesignTab } from "@modul
 import { c4Drilldown, canExploreC4Node, type C4Node } from "@modules/c4-model";
 import { useI18n } from "@modules/i18n";
 import { formatTaipeiDateTime, isWorkspaceLate } from "@modules/projects";
+import type { SessionDocument, DesignVersion } from "@modules/workspace-model";
 import {
   Button,
   Card,
@@ -17,8 +18,6 @@ import { GitCompareArrows, Link2, Move } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
 import { compareC4, type ModelChanges } from "../model/c4Diff";
-import type { SessionDocument } from "../model/designSession";
-import type { DesignVersion } from "../model/personalWorkspace";
 import { compareReadmes, type TextRange } from "../model/readmeDiff";
 import {
   getCachedDesignVersion,

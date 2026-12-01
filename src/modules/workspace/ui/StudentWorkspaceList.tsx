@@ -7,6 +7,7 @@ import {
   useLiveNow,
   type Project,
 } from "@modules/projects";
+import type { StudentWorkspaceSummary } from "@modules/workspace-model";
 import {
   AvatarBadge,
   Card,
@@ -36,7 +37,6 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import type { StudentWorkspaceSummary } from "../model/personalWorkspace";
 import {
   filterStudentWorkspaces,
   isStudentOverdue,

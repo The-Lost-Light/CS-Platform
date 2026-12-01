@@ -13,6 +13,8 @@ import {
   type Project,
 } from "@modules/projects";
 import { GitHubRepoDashboard, RepositoryConnection } from "@modules/repository";
+import type { WorkspaceSnapshot } from "@modules/workspace-model";
+import { downloadJson } from "@shared/downloadJson";
 import {
   Chip,
   Button,
@@ -44,7 +46,6 @@ import { lazy, Suspense, useId, useState, type ReactNode } from "react";
 
 import { useProjectWorkspace, type WorkspaceTab } from "../hooks/useProjectWorkspace";
 import { useWorkspaceAutosave } from "../hooks/useWorkspaceAutosave";
-import type { WorkspaceSnapshot } from "../model/personalWorkspace";
 import { AssignmentPanel } from "./AssignmentPanel";
 import type { HistoryTab } from "./DesignHistory";
 import { SaveWorkspace } from "./SaveWorkspace";
@@ -107,18 +108,19 @@ export function ProjectWorkspace({
 }) {
   const { t } = useI18n();
   const [lastSavedAt, setLastSavedAt] = useState(snapshot.updatedAt);
-  const effectiveReadOnly = readOnly || deadlineLocked;
   const [showHistory, setShowHistory] = useState(initialShowHistory);
   const [historyTab, setHistoryTab] = useState<HistoryTab>(initialHistoryTab);
   const historyButtonId = useId();
   const autosave = useWorkspaceAutosave(
     project.id,
     snapshot,
-    !effectiveReadOnly,
+    !readOnly && !deadlineLocked,
     (_, time) => setLastSavedAt(time),
     onDeadlineLocked,
     (_, time) => onWorkspaceSaved?.(project.id, time),
   );
+  const conflicted = autosave.status === "draft.conflict";
+  const effectiveReadOnly = readOnly || deadlineLocked || conflicted;
   const { repository, draft, activeTab, setActiveTab, designTab, setDesignTab } =
     useProjectWorkspace(
       snapshot,
@@ -152,6 +154,7 @@ export function ProjectWorkspace({
     if (tab !== "dashboard") handleDesignTabChange(tab);
   }
   const c4File = useC4ModelFile({
+    readOnly: effectiveReadOnly,
     nodes: history.present.nodes,
     relationships: history.present.relationships,
     dispatchModel,
@@ -407,6 +410,40 @@ export function ProjectWorkspace({
         </div>
       </PageHeaderCard>
 
+      {conflicted && (
+        <FeedbackBanner
+          kind="error"
+          className="mt-4"
+          action={
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outlined"
+                onClick={() =>
+                  downloadJson(
+                    "workspace-draft.json",
+                    JSON.stringify(
+                      {
+                        designDoc,
+                        model: { format: "cap-c4", version: 1, ...history.present },
+                        repoUrl: repository.repoUrlInput,
+                      },
+                      null,
+                      2,
+                    ),
+                  )
+                }
+              >
+                {t("draft.downloadCopy")}
+              </Button>
+              <Button variant="outlined" onClick={() => window.location.reload()}>
+                {t("draft.reloadLatest")}
+              </Button>
+            </div>
+          }
+        >
+          {t("draft.conflict")}
+        </FeedbackBanner>
+      )}
       {!readOnly && deadlineLocked && (
         <FeedbackBanner kind="error" className="mt-4">
           {t("workspace.deadlineLockedNotice", { deadline: project.dueDate })}

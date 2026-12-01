@@ -5,7 +5,7 @@ import {
   parseC4File,
 } from "@modules/c4-model";
 import { useTransientNotice } from "@shared/transientNotice";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import type { C4HistoryAction } from "../model/modelHistory";
 import type { DesignTab } from "../model/types";
@@ -18,13 +18,22 @@ export function useC4ModelFile({
   relationships,
   dispatchModel,
   onChangeDesignTab,
+  readOnly = false,
 }: {
   nodes: C4Node[];
   relationships: C4Relationship[];
   dispatchModel: (action: C4HistoryAction) => void;
   onChangeDesignTab: (tab: DesignTab) => void;
+  readOnly?: boolean;
 }) {
   const [importing, setImporting] = useState(false);
+  const canImport = useRef(!readOnly);
+  useLayoutEffect(() => {
+    canImport.current = !readOnly;
+    return () => {
+      canImport.current = false;
+    };
+  }, [readOnly]);
   const {
     notice: fileStatus,
     show: showFileStatus,
@@ -42,6 +51,7 @@ export function useC4ModelFile({
   };
 
   const importModel = async (file: File) => {
+    if (!canImport.current) return;
     clearFileStatus();
     if (file.size > C4_FILE_MAX_BYTES) {
       showFileStatus("fileTooLarge");
@@ -49,7 +59,9 @@ export function useC4ModelFile({
     }
     setImporting(true);
     try {
-      const model = parseC4File(await file.text());
+      const text = await file.text();
+      if (!canImport.current) return;
+      const model = parseC4File(text);
       dispatchModel({ type: "edit", apply: () => model });
       setImportRevision((value) => value + 1);
       onChangeDesignTab("diagram");

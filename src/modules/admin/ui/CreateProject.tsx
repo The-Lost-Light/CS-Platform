@@ -41,11 +41,7 @@ export function CreateProject({
       pending={pending}
       wide
       error={
-        error
-          ? error === "attachments"
-            ? attachmentHelp
-            : t(error === "invalid" ? "admin.projects.invalid" : "admin.projects.failed")
-          : null
+        error ? (error === "attachments" ? attachmentHelp : t(`admin.projects.${error}`)) : null
       }
       cancelLabel={t("admin.cancel")}
       submitLabel={t(

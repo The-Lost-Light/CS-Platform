@@ -8,7 +8,9 @@ export function useProjectForm(original: Project | undefined, onSaved: () => voi
     original?.attachments ?? [],
   );
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<"invalid" | "failed" | "attachments" | null>(null);
+  const [error, setError] = useState<"invalid" | "failed" | "conflict" | "attachments" | null>(
+    null,
+  );
   function addFiles(files: File[]) {
     const next = [...attachments, ...files];
     if (!attachmentsWithinLimit(next)) {
@@ -33,10 +35,17 @@ export function useProjectForm(original: Project | undefined, onSaved: () => voi
     try {
       const response = await fetch(original ? `/api/projects/${original.id}` : "/api/projects", {
         method: original ? "PATCH" : "POST",
+        headers: original ? { "X-Project-Revision": String(original.revision) } : undefined,
         body: data,
       });
       if (!response.ok) {
-        setError(response.status === 400 ? "invalid" : "failed");
+        setError(
+          response.status === 409 || response.status === 428
+            ? "conflict"
+            : response.status === 400
+              ? "invalid"
+              : "failed",
+        );
         return;
       }
       const { project } = (await response.json()) as { project: Project };

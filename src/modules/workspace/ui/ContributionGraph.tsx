@@ -1,7 +1,7 @@
 import { useI18n } from "@modules/i18n";
+import type { DesignSession } from "@modules/workspace-model";
 import { useMemo, useState } from "react";
 
-import type { DesignSession } from "../model/designSession";
 import { buildContributionGraph, type ContributionDay } from "../model/progressMetrics";
 
 export function ContributionGraph({

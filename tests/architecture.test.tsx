@@ -165,3 +165,30 @@ test("app font entrypoint imports only variable woff2 packages and avoids static
   assert.match(baseCss, /font-family:\s*var\(--font-sans\);/);
   assert.match(baseCss, /font-family:\s*var\(--font-mono\);/);
 });
+
+test("workspace server code and its model entry point stay independent of the workspace UI", () => {
+  const model = "src/modules/workspace-model/";
+  for (const [file, dependencies] of graph) {
+    if (file.startsWith("server/workspaces/")) {
+      assert.ok(
+        dependencies.every((dep) => !dep.startsWith("src/modules/workspace/")),
+        file,
+      );
+    }
+  }
+  const seen = new Set<string>();
+  function verify(file: string) {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const dep of graph.get(file) ?? []) {
+      assert.ok(
+        dep.startsWith(model) ||
+          dep.startsWith("src/modules/c4-model/") ||
+          dep.startsWith("src/shared/"),
+        file + " -> " + dep,
+      );
+      verify(dep);
+    }
+  }
+  verify(model + "index.ts");
+});

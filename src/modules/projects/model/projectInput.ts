@@ -5,7 +5,7 @@ import { MAX_PROJECT_POINTS, PROJECT_FIELD_LIMITS, type Project } from "./projec
 
 export function parseProjectInput(
   value: unknown,
-): Omit<Project, "id" | "index" | "attachments"> | null {
+): Omit<Project, "revision" | "id" | "index" | "attachments"> | null {
   if (!isRecord(value)) return null;
   const fields: Record<string, string> = {};
   for (const [key, max] of Object.entries(PROJECT_FIELD_LIMITS)) {

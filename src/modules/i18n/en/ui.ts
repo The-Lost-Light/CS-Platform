@@ -72,8 +72,10 @@ export default {
   "draft.savedAt": "Saved to your account · {time} (UTC+8)",
   "draft.loadError": "Could not load your workspace. Retry or sign in again.",
   "draft.saveError": "Could not save. Your edits are still on this page.",
+  "draft.reloadLatest": "Load latest version",
+  "draft.downloadCopy": "Download my draft",
   "draft.conflict":
-    "A newer version is saved. Copy any edits you want to keep, then reload this page.",
+    "Another tab saved a newer version. Download your local draft before loading the latest version.",
   "draft.invalidRepo": "Enter a GitHub repository URL or owner/repository, or leave it empty.",
   "draft.tooLarge": "The workspace exceeds the 6 MiB save limit.",
   "draft.session": "Your sign-in has changed. Copy your edits and sign in again.",
@@ -135,6 +137,8 @@ export default {
   "admin.projects.removeAttachment": "Remove {name}",
   "admin.remove": "Remove",
   "admin.projects.invalid": "Check the required fields, deadline, points and attachments.",
+  "admin.projects.conflict":
+    "This project has changed. Copy any edits you want to keep, reload the page, and reopen the project.",
   "admin.projects.failed":
     "Could not create the project. Check your administrator session and retry.",
   "admin.projects.success": "Project created.",

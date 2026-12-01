@@ -1,8 +1,7 @@
-import type { PersonalWorkspace } from "@modules/workspace";
+import type { PersonalWorkspace, SaveBatch } from "@modules/workspace-model";
 import { readWorkspaceInput } from "@server/workspaces";
 import { assert, test, vi } from "vite-plus/test";
 
-import type { SaveBatch } from "@/modules/workspace/model/personalWorkspace";
 import { createSaveQueue } from "@/modules/workspace/services/saveQueue";
 import { saveDraft, utf8ByteLength } from "@/modules/workspace/services/workspaceApi";
 import type { SaveResult } from "@/modules/workspace/services/workspaceApi";

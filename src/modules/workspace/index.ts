@@ -1,4 +1,6 @@
 export {
+  appendDesignSession,
+  type DesignSession,
   emptyModel,
   MAX_EDITS_PER_SAVE,
   type DesignEdit,
@@ -6,8 +8,7 @@ export {
   type PersonalWorkspace,
   type StudentWorkspaceSummary,
   type WorkspaceSnapshot,
-} from "./model/personalWorkspace";
-export { appendDesignSession, type DesignSession } from "./model/designSession";
+} from "@modules/workspace-model";
 export { shouldAutoSyncRepo, type WorkspaceTab } from "./hooks/useProjectWorkspace";
 export { PersonalProject } from "./ui/PersonalProject";
 export { ProjectWorkspace } from "./ui/ProjectWorkspace";

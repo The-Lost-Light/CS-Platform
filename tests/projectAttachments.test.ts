@@ -3,14 +3,11 @@ import type { SQLInputValue } from "node:sqlite";
 
 import { projectAttachmentParts, projectAttachments, type StoredProjectData } from "@db/schema";
 import {
-  deleteProject,
   downloadProjectAttachment,
   getProjectById,
   getProjectDeadline,
-  listActiveProjectIds,
   listCatalogSummary,
   listProjects,
-  reorderProjects,
   saveProject,
 } from "@server/projects";
 import { assert, beforeEach, test, vi } from "vite-plus/test";
@@ -390,10 +387,10 @@ test("saveProject soft-deletes omitted attachments, writes chunks separately, an
         uploads: [bigFile, emptyFile],
       },
       "admin-1",
-      "proj-empty",
+      { id: "proj-empty", revision: 0 },
     );
 
-    assert.ok(saved);
+    assert.ok(saved && saved !== "conflict");
     assert.strictEqual(saved.index, 5);
     assert.strictEqual((capturedStatements[1] as UpdateStatement).kind, "update");
     assert.strictEqual((capturedStatements[1] as UpdateStatement).table, projectAttachments);
@@ -526,6 +523,7 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
       title: "Project A",
       dueDate: "2026-12-31 23:59",
       points: 100,
+      revision: 1,
       content: longMarkdown,
     }),
     "proj-a",
@@ -555,10 +553,11 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
       .prepare(pSql.sql)
       .all(...toSqliteParams(pSql.params))
       .map((row) => {
-        const [id, index, title, dueDate, points] = Object.values(row);
+        const [id, index, revision, title, dueDate, points] = Object.values(row);
         return {
           id: String(id),
           index: Number(index),
+          revision: Number(revision),
           title: String(title),
           dueDate: String(dueDate),
           points: Number(points),
@@ -614,6 +613,8 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
 
   try {
     const summary = await listCatalogSummary("student-1");
+    assert.strictEqual(summary.projects[0].revision, 1);
+    assert.strictEqual(summary.projects[1].revision, 0);
     assert.include(capturedSummarySql[0]?.sql, "json_extract");
     assert.notInclude(capturedSummarySql[0]?.sql, "$.content");
     assert.deepEqual(
@@ -678,7 +679,7 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
   }
 });
 
-test("listActiveProjectIds, getProjectDeadline, and streaming downloadProjectAttachment minimize D1 reads and chunk memory", async () => {
+test("getProjectDeadline and streaming downloadProjectAttachment minimize D1 reads and chunk memory", async () => {
   const sqlite = createSeededDb();
   const capturedSelects: SqlQuery[] = [];
   const capturedPlans: PlanRow[][] = [];
@@ -723,29 +724,6 @@ test("listActiveProjectIds, getProjectDeadline, and streaming downloadProjectAtt
   );
 
   try {
-    const activeIds = await listActiveProjectIds();
-    assert.deepEqual(activeIds, ["proj-a", "proj-b", "proj-empty"]);
-    assert.notInclude(capturedSelects[0]?.sql, "data");
-    assert.ok(
-      capturedPlans[0]?.some((row) =>
-        row.detail.includes("USING COVERING INDEX course_project_deleted_index_idx"),
-      ),
-      `Expected covering index scan for listActiveProjectIds, got: ${JSON.stringify(capturedPlans[0])}`,
-    );
-
-    capturedSelects.length = 0;
-    assert.strictEqual(await deleteProject("proj-deleted"), false);
-    assert.strictEqual(capturedSelects.length, 1);
-    assert.notInclude(capturedSelects[0]?.sql, "project_attachment");
-    assert.strictEqual(await deleteProject("proj-empty"), true);
-
-    capturedSelects.length = 0;
-    const conflictReorder = await reorderProjects({ orderedIds: ["proj-a", "proj-b"] });
-    assert.strictEqual(conflictReorder, "conflict");
-    assert.strictEqual(capturedSelects.length, 1);
-    assert.notInclude(capturedSelects[0]?.sql, "project_attachment");
-
-    capturedSelects.length = 0;
     const deadline = await getProjectDeadline("proj-a");
     assert.deepEqual(deadline, { dueDate: "2026-12-31 23:59" });
     assert.include(capturedSelects[0]?.sql, "json_extract");

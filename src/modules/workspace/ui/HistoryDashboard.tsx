@@ -1,11 +1,10 @@
 import type { DesignTab } from "@modules/c4-editor";
 import { useI18n } from "@modules/i18n";
 import { formatTaipeiDateTime } from "@modules/projects";
+import type { DesignSession, SessionDocument, DesignVersion } from "@modules/workspace-model";
 import { Button, Card, Chip, EmptyState, IconBadge, LoadingPanel, Panel } from "@shared/ui";
 import { ArrowRight, CalendarClock, FileText, Network } from "lucide-react";
 
-import type { DesignSession, SessionDocument } from "../model/designSession";
-import type { DesignVersion } from "../model/personalWorkspace";
 import { analyzeC4, analyzeCadence, analyzeReadme } from "../model/progressMetrics";
 import { ContributionGraph } from "./ContributionGraph";
 

@@ -5,7 +5,7 @@ import type {
   PersonalWorkspace,
   StudentWorkspaceSummary,
   WorkspaceSnapshot,
-} from "@modules/workspace";
+} from "@modules/workspace-model";
 import { isUniqueViolation } from "@server/errors";
 import { availableProject, projectExists } from "@server/projects";
 import { db, eq, sql, and } from "void/db";

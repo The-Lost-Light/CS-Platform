@@ -6,7 +6,7 @@ import {
   type DesignEdit,
   type DesignSession,
   type DesignVersion,
-} from "@modules/workspace";
+} from "@modules/workspace-model";
 import { availableProject } from "@server/projects";
 import { and, db, eq, sql } from "void/db";
 

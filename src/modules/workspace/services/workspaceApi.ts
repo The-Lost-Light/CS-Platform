@@ -1,16 +1,13 @@
-import { isRecord } from "@shared/isRecord";
-
 import {
   appendDesignSession,
   type DesignSession,
   type SessionDocument,
-} from "../model/designSession";
-import type {
-  DesignVersion,
-  SaveBatch,
-  StudentWorkspaceSummary,
-  WorkspaceSnapshot,
-} from "../model/personalWorkspace";
+  type DesignVersion,
+  type SaveBatch,
+  type StudentWorkspaceSummary,
+  type WorkspaceSnapshot,
+} from "@modules/workspace-model";
+import { isRecord } from "@shared/isRecord";
 
 function workspaceUrl(projectId: string) {
   return `/api/projects/${encodeURIComponent(projectId)}/workspace`;

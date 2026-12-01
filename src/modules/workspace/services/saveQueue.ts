@@ -3,7 +3,8 @@ import {
   type PersonalWorkspace,
   type PendingEdit,
   type SaveBatch,
-} from "../model/personalWorkspace";
+} from "@modules/workspace-model";
+
 import type { SaveError, SaveResult } from "./workspaceApi";
 
 export type SaveStatus =

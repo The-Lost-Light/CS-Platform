@@ -1,6 +1,5 @@
 import { isProjectOverdue, isWorkspaceLate } from "@modules/projects";
-
-import type { StudentWorkspaceSummary } from "./personalWorkspace";
+import type { StudentWorkspaceSummary } from "@modules/workspace-model";
 
 export type StudentStatusFilter = "all" | "submitted" | "empty" | "late";
 

@@ -13,7 +13,9 @@ import {
 
 import { userTable } from "../.void/better-auth-schema";
 
-export type StoredProjectData = Omit<Project, "index" | "attachments">;
+export type StoredProjectData = Omit<Project, "index" | "attachments" | "revision"> & {
+  revision?: number;
+};
 
 export const projects = sqliteTable(
   "course_project",

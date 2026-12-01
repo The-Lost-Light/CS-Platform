@@ -17,11 +17,18 @@ function futureTaipeiDueDate(daysAhead = 30) {
   return taipei.toISOString().slice(0, 16);
 }
 
-async function request(path, body, cookie = "", method = body ? "POST" : "GET", origin = base) {
+async function request(
+  path,
+  body,
+  cookie = "",
+  method = body ? "POST" : "GET",
+  origin = base,
+  headers = {},
+) {
   return fetch(base + path, {
     method,
     redirect: "manual",
-    headers: { "Content-Type": "application/json", Origin: origin, Cookie: cookie },
+    headers: { "Content-Type": "application/json", Origin: origin, Cookie: cookie, ...headers },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
 }
@@ -188,17 +195,18 @@ try {
     (await request("/api/projects", { orderedIds: initialOrderIds }, studentCookie, "PUT")).status,
     403,
   );
-  assert.equal(
-    (
-      await request(
-        "/api/projects",
-        { orderedIds: initialOrderIds },
-        adminCookie,
-        "PUT",
-        "https://untrusted.example",
-      )
-    ).status,
-    403,
+  const crossOriginReorder = await request(
+    "/api/projects",
+    { orderedIds: [...initialOrderIds].reverse() },
+    adminCookie,
+    "PUT",
+    "https://untrusted.example",
+  );
+  assert.ok([401, 403].includes(crossOriginReorder.status));
+  const unchanged = (await (await request("/api/projects", null, adminCookie)).json()).projects;
+  assert.deepEqual(
+    unchanged.map((item) => item.id),
+    initialOrderIds,
   );
   for (const invalidReorder of [
     {},
@@ -283,22 +291,30 @@ try {
   upload.set("content", "# New instructions");
   upload.append("attachments", project.attachments[0].id);
   upload.append("attachments", new Blob(["new handout"]), "handout.txt");
-  const patchFiles = () =>
+  const patchFiles = (revision) =>
     fetch(base + projectPath, {
       method: "PATCH",
-      headers: { Origin: base, Cookie: adminCookie },
+      headers: { Origin: base, Cookie: adminCookie, "X-Project-Revision": String(revision) },
       body: upload,
     });
-  const added = await patchFiles();
-  assert.equal(added.status, 200);
-  const withHandout = (await added.json()).project;
+  assert.equal((await request(projectPath, projectInput, adminCookie, "PATCH")).status, 428);
+  assert.equal((await patchFiles("invalid")).status, 400);
+  const writes = await Promise.all([patchFiles(project.revision), patchFiles(project.revision)]);
+  assert.deepEqual(new Set(writes.map((response) => response.status)), new Set([200, 409]));
+  const withHandout = (await writes.find((response) => response.ok).json()).project;
   assert.equal(withHandout.attachments.length, 2);
   assert.deepEqual((await (await request(workspacePath, null, studentCookie)).json()).draft, draft);
   upload.delete("attachments");
   upload.append("attachments", project.attachments[0].id);
-  const removed = await patchFiles();
+  assert.equal((await patchFiles(project.revision)).status, 409);
+  assert.deepEqual(
+    (await (await request(projectPath, null, adminCookie)).json()).project,
+    withHandout,
+  );
+  const removed = await patchFiles(withHandout.revision);
   assert.equal(removed.status, 200);
-  assert.deepEqual((await removed.json()).project.attachments, project.attachments);
+  const afterRemoval = (await removed.json()).project;
+  assert.deepEqual(afterRemoval.attachments, project.attachments);
   const removedFile = withHandout.attachments.find((file) => file.name === "handout.txt");
   assert.equal(
     (await request(projectPath + "/attachments/" + removedFile.id, null, studentCookie)).status,
@@ -502,6 +518,8 @@ try {
     editedProject,
     adminCookie,
     "PATCH",
+    base,
+    { "X-Project-Revision": String(afterRemoval.revision) },
   );
   assert.equal(projectUpdate.status, 200, await projectUpdate.clone().text());
   const updated = (await projectUpdate.json()).project;

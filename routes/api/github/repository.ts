@@ -1,3 +1,4 @@
+import { isInactiveUser } from "@server/access";
 import {
   acquireGitHubUserQuota,
   fetchGitHubBranchesPage,
@@ -21,6 +22,7 @@ function parsePositivePage(raw: string | undefined): number | null {
 export const GET = defineHandler(async (c) => {
   c.header("Cache-Control", "private, no-store");
   const user = requireAuth(c);
+  if (isInactiveUser(user)) return c.json({ error: "unauthorized" }, 401);
   const repo = c.req.query("repo") ?? "";
   const branch = c.req.query("branch");
   const scope = c.req.query("scope");

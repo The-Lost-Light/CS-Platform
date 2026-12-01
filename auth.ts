@@ -7,6 +7,9 @@ import { parseCreateAccountInput } from "./src/shared/accountPolicy";
 import { isRecord } from "./src/shared/isRecord";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./src/shared/passwordPolicy";
 
+const AUTH_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+const lastCleanupByAdapter = new WeakMap<object, number>();
+
 const userIndexesPlugin = {
   id: "user-indexes",
   init(authContext) {
@@ -23,6 +26,24 @@ const userIndexesPlugin = {
                 if (user?.deleted) {
                   throw new APIError("UNAUTHORIZED", { message: "Invalid email or password" });
                 }
+              },
+              async after(_session, ctx) {
+                const adapter = ctx?.context.adapter ?? authContext.adapter;
+                const now = Date.now();
+                const lastRun = lastCleanupByAdapter.get(adapter) ?? 0;
+                if (now - lastRun < AUTH_CLEANUP_INTERVAL_MS) return;
+                lastCleanupByAdapter.set(adapter, now);
+                const expiredBefore = new Date(now);
+                await Promise.all([
+                  adapter.deleteMany({
+                    model: "session",
+                    where: [{ field: "expiresAt", operator: "lt", value: expiredBefore }],
+                  }),
+                  adapter.deleteMany({
+                    model: "verification",
+                    where: [{ field: "expiresAt", operator: "lt", value: expiredBefore }],
+                  }),
+                ]).catch(() => undefined);
               },
             },
           },
@@ -44,6 +65,14 @@ const userIndexesPlugin = {
         { name: "user_deleted_createdAt_idx", fields: ["deleted", "createdAt"] },
         { name: "user_role_banned_deleted_idx", fields: ["deleted", "role", "banned"] },
       ],
+    },
+    session: {
+      fields: {},
+      indexes: [{ name: "session_expiresAt_idx", fields: ["expiresAt"] }],
+    },
+    verification: {
+      fields: {},
+      indexes: [{ name: "verification_expiresAt_idx", fields: ["expiresAt"] }],
     },
   },
 } satisfies BetterAuthPlugin;

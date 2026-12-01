@@ -14,13 +14,14 @@ import {
 } from "@shared/ui";
 import { useAsyncLoad } from "@shared/useAsyncLoad";
 import { GitCompareArrows, Link2, Move } from "lucide-react";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
 import { compareC4, type ModelChanges } from "../model/c4Diff";
 import type { SessionDocument } from "../model/designSession";
 import type { DesignVersion } from "../model/personalWorkspace";
 import { compareReadmes, type TextRange } from "../model/readmeDiff";
 import {
+  getCachedDesignVersion,
   loadDesignSessions,
   loadDesignVersion,
   type DesignHistorySessions,
@@ -87,6 +88,8 @@ function useVersion(projectId: string, accountId: string, version: number) {
   return useAsyncLoad((signal) => loadDesignVersion(projectId, accountId, version, signal), {
     key: JSON.stringify([projectId, accountId, version]),
     enabled: version > 0,
+    initialData: () =>
+      version > 0 ? getCachedDesignVersion(projectId, accountId, version) : undefined,
   });
 }
 
@@ -506,6 +509,10 @@ function CompareVersions({
     readme: { from: 1, to: versions.readme.length },
     diagram: { from: 1, to: versions.diagram.length },
   }));
+  const [committedRanges, setCommittedRanges] = useState(() => ({
+    readme: { from: 1, to: versions.readme.length },
+    diagram: { from: 1, to: versions.diagram.length },
+  }));
   const [highlight, setHighlight] = useState(true);
   const [includeLayout, setIncludeLayout] = useState(false);
   const [syncScope, setSyncScope] = useState(true);
@@ -519,14 +526,22 @@ function CompareVersions({
     total === 1 && (entries[0].firstVersion ?? entries[0].version) < entries[0].version;
   const canCompare = total > 1 || singleSessionCompare;
   const { from, to } = ranges[tab];
+  const committedRange = committedRanges[tab];
   const fromVersion = singleSessionCompare
     ? entries[0].firstVersion
-    : (entries[from - 1]?.version ?? 0);
+    : (entries[committedRange.from - 1]?.version ?? 0);
   const toVersion = singleSessionCompare
     ? entries[0].version
     : total > 1
-      ? entries[to - 1].version
+      ? entries[committedRange.to - 1].version
       : 0;
+  useEffect(() => {
+    if (committedRange.from === from && committedRange.to === to) return;
+    const timer = setTimeout(() => {
+      setCommittedRanges((previous) => ({ ...previous, [tab]: { from, to } }));
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [committedRange.from, committedRange.to, from, tab, to]);
   const start = useVersion(props.projectId, props.accountId, fromVersion);
   const end = useVersion(props.projectId, props.accountId, canCompare ? toVersion : 0);
   const left = start.data;
@@ -542,6 +557,24 @@ function CompareVersions({
 
   function selectRange(nextFrom: number, nextTo: number) {
     setRanges((previous) => ({ ...previous, [tab]: { from: nextFrom, to: nextTo } }));
+    const nextFromVersion = singleSessionCompare
+      ? entries[0].firstVersion
+      : (entries[nextFrom - 1]?.version ?? 0);
+    const nextToVersion = singleSessionCompare
+      ? entries[0].version
+      : total > 1
+        ? (entries[nextTo - 1]?.version ?? 0)
+        : 0;
+    const fromReady =
+      !nextFromVersion ||
+      Boolean(getCachedDesignVersion(props.projectId, props.accountId, nextFromVersion));
+    const toReady =
+      !canCompare ||
+      !nextToVersion ||
+      Boolean(getCachedDesignVersion(props.projectId, props.accountId, nextToVersion));
+    if (fromReady && toReady) {
+      setCommittedRanges((previous) => ({ ...previous, [tab]: { from: nextFrom, to: nextTo } }));
+    }
   }
 
   function navigateScope(side: "left" | "right", nextScopeId: string) {

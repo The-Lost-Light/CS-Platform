@@ -1,7 +1,8 @@
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn } from "./cn";
+import { getRovingFocusIndex } from "./Menu";
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -33,6 +34,23 @@ export function SegmentedControl<T extends string>({
   itemClassName,
 }: SegmentedControlProps<T>) {
   const isTablist = role === "tablist";
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const activeIndex = options.findIndex((option) => option.value === value);
+
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (!isTablist) return;
+    const nextIndex = getRovingFocusIndex(event.key, index, options.length, {
+      horizontal: true,
+      fallbackIndex: 0,
+    });
+    if (nextIndex === null) return;
+    event.preventDefault();
+    tabRefs.current[nextIndex]?.focus();
+    const nextOption = options[nextIndex];
+    if (nextOption && nextOption.value !== value) {
+      onChange(nextOption.value);
+    }
+  }
 
   return (
     <div
@@ -40,19 +58,30 @@ export function SegmentedControl<T extends string>({
       aria-label={ariaLabel}
       className={cn("ui-pill-group", size === "sm" && "text-[11px]", className)}
     >
-      {options.map((option) => {
+      {options.map((option, index) => {
         const active = value === option.value;
         const Icon = option.icon;
         return (
           <button
             key={option.value}
+            ref={
+              isTablist
+                ? (node) => {
+                    tabRefs.current[index] = node;
+                  }
+                : undefined
+            }
             type="button"
             id={option.id}
             role={isTablist ? "tab" : undefined}
+            tabIndex={
+              isTablist ? (active || (activeIndex === -1 && index === 0) ? 0 : -1) : undefined
+            }
             aria-controls={option.ariaControls}
             aria-selected={isTablist ? active : undefined}
             aria-pressed={isTablist ? undefined : active}
             onClick={() => onChange(option.value)}
+            onKeyDown={isTablist ? (event) => handleKeyDown(event, index) : undefined}
             className={cn(
               "ui-pill-item",
               size === "sm" ? "px-3 py-1" : "px-3 sm:px-4",

@@ -1,10 +1,11 @@
 import type { SQLInputValue } from "node:sqlite";
 
 import type { StoredProjectData } from "@db/schema";
-import { listAccounts } from "@server/accounts";
+import { cleanupExpiredAuthRecords, listAccounts } from "@server/accounts";
 import { listProjects } from "@server/projects";
 import { assert, beforeEach, test, vi } from "vite-plus/test";
 
+import { sessionTable, verificationTable } from "../.void/better-auth-schema";
 import { createMigratedDb } from "./fixtures/migratedDb";
 
 type SqlQuery = { sql: string; params: SQLInputValue[] };
@@ -49,6 +50,9 @@ vi.mock("void/db", async (importOriginal) => {
     db: {
       select: (fields?: Record<string, unknown>) =>
         wrapSelectable(fields ? qb.select(fields as never) : qb.select()),
+      delete: (table: unknown) => ({
+        where: (condition: unknown) => ({ kind: "delete" as const, table, condition }),
+      }),
       batch: (statements: unknown[]) => dbState.batch(statements),
     },
   };
@@ -136,6 +140,21 @@ test("migrations create expected FK and sort/filter indexes cleanly", () => {
       unique: false,
       partial: false,
       columns: ["deleted", "role", "banned"],
+    });
+    assert.deepEqual(getIndexColumns(sqlite, "design_version", "design_version_user_id_idx"), {
+      unique: false,
+      partial: false,
+      columns: ["user_id"],
+    });
+    assert.deepEqual(getIndexColumns(sqlite, "session", "session_expiresAt_idx"), {
+      unique: false,
+      partial: false,
+      columns: ["expiresAt"],
+    });
+    assert.deepEqual(getIndexColumns(sqlite, "verification", "verification_expiresAt_idx"), {
+      unique: false,
+      partial: false,
+      columns: ["expiresAt"],
     });
   } finally {
     sqlite.close();
@@ -528,6 +547,94 @@ test("listProjects and listAccounts use sort/deleted indexes without TEMP B-TREE
       accounts.map((account) => account.id),
       ["u-2", "u-3", "u-1"],
     );
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("cleanupExpiredAuthRecords and cascade delete use expiresAt and user_id indexes", async () => {
+  const sqlite = createMigratedDb();
+  const capturedBatches: unknown[][] = [];
+  dbState.batch.mockImplementationOnce(async (statements) => {
+    capturedBatches.push(statements);
+    return [{}, {}];
+  });
+
+  try {
+    const cutoffMs = 5_000;
+    await cleanupExpiredAuthRecords(cutoffMs);
+    assert.strictEqual(capturedBatches.length, 1);
+    assert.deepEqual(
+      capturedBatches[0].map((stmt) => (stmt as { kind: string; table: unknown }).table),
+      [sessionTable, verificationTable],
+    );
+
+    const sessionPlan = sqlite
+      .prepare("EXPLAIN QUERY PLAN DELETE FROM session WHERE expiresAt < ?")
+      .all(cutoffMs) as PlanRow[];
+    assert.ok(
+      sessionPlan.some(
+        (row) =>
+          row.detail.includes("SEARCH session") && row.detail.includes("session_expiresAt_idx"),
+      ),
+      `Expected session_expiresAt_idx in delete plan, got: ${JSON.stringify(sessionPlan)}`,
+    );
+
+    const verificationPlan = sqlite
+      .prepare("EXPLAIN QUERY PLAN DELETE FROM verification WHERE expiresAt < ?")
+      .all(cutoffMs) as PlanRow[];
+    assert.ok(
+      verificationPlan.some(
+        (row) =>
+          row.detail.includes("SEARCH verification") &&
+          row.detail.includes("verification_expiresAt_idx"),
+      ),
+      `Expected verification_expiresAt_idx in delete plan, got: ${JSON.stringify(verificationPlan)}`,
+    );
+
+    const versionPlan = sqlite
+      .prepare("EXPLAIN QUERY PLAN DELETE FROM design_version WHERE user_id = ?")
+      .all("u-1") as PlanRow[];
+    assert.ok(
+      versionPlan.some(
+        (row) =>
+          row.detail.includes("SEARCH design_version") &&
+          row.detail.includes("design_version_user_id_idx"),
+      ),
+      `Expected design_version_user_id_idx in cascade plan, got: ${JSON.stringify(versionPlan)}`,
+    );
+
+    sqlite
+      .prepare(
+        "INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt, role, deleted) VALUES (?, ?, ?, 0, ?, ?, ?, 0)",
+      )
+      .run("u-1", "Student", "student@example.com", 1000, 1000, "user");
+    sqlite
+      .prepare(
+        "INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, userId) VALUES (?, ?, ?, 1000, 1000, ?)",
+      )
+      .run("s-expired", 2000, "tok-exp", "u-1");
+    sqlite
+      .prepare(
+        "INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, userId) VALUES (?, ?, ?, 1000, 1000, ?)",
+      )
+      .run("s-active", 9000, "tok-act", "u-1");
+    sqlite
+      .prepare(
+        "INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, 1000, 1000)",
+      )
+      .run("v-expired", "id1", "val1", 3000);
+    sqlite
+      .prepare(
+        "INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, 1000, 1000)",
+      )
+      .run("v-active", "id2", "val2", 8000);
+
+    sqlite.prepare("DELETE FROM session WHERE expiresAt < ?").run(cutoffMs);
+    sqlite.prepare("DELETE FROM verification WHERE expiresAt < ?").run(cutoffMs);
+
+    assert.deepEqual(sqlite.prepare("SELECT id FROM session").all(), [{ id: "s-active" }]);
+    assert.deepEqual(sqlite.prepare("SELECT id FROM verification").all(), [{ id: "v-active" }]);
   } finally {
     sqlite.close();
   }

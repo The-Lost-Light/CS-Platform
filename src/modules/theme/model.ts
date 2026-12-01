@@ -62,3 +62,5 @@ export function resolveTheme(mode: ThemeMode, systemPrefersDark: boolean): Resol
   if (mode === "light") return "light";
   return systemPrefersDark ? "dark" : "light";
 }
+
+export const THEME_BOOTSTRAP_SCRIPT = `(()=>{try{const r=document.documentElement,s=typeof localStorage<"u"?localStorage:null,m=s?.getItem("cap.themeMode"),d=m==="dark"||(m!=="light"&&typeof matchMedia==="function"&&matchMedia("(prefers-color-scheme: dark)").matches);r.classList.toggle("dark",d);r.style.colorScheme=d?"dark":"light";const p=s?.getItem("cap.themePalette");r.dataset.themePalette=/^(${SUPPORTED_THEME_PALETTES.join("|")})$/.test(p||"")?p:${JSON.stringify(DEFAULT_THEME_PALETTE)};const l=s?.getItem("cap.languagePreference");let k=l==="en"||l==="zh-TW"?l:"";if(!k&&typeof navigator<"u"){const a=navigator.languages?.length?navigator.languages:[navigator.language||""];for(let i=0;i<a.length;i++){const g=a[i]||"";if(/^en(?:-|$)/i.test(g)){k="en";break}if(/^zh(?:-|$)/i.test(g)){k="zh-TW";break}}}r.lang=k==="zh-TW"?"zh-Hant":"en"}catch{}})();`;

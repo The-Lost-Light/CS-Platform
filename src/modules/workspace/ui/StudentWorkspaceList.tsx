@@ -4,6 +4,7 @@ import {
   isProjectOverdue,
   isWorkspaceLate,
   toTaipeiIsoString,
+  useLiveNow,
   type Project,
 } from "@modules/projects";
 import {
@@ -15,12 +16,14 @@ import {
   Chip,
   FeedbackBanner,
   IconLink,
+  isPlainLeftClick,
   LoadingPanel,
   PageContainer,
   PageHeaderCard,
   SegmentedControl,
   TextInput,
 } from "@shared/ui";
+import { Link } from "@void/react";
 import {
   AlertCircle,
   CalendarClock,
@@ -67,8 +70,7 @@ export function StudentWorkspaceList({
   now?: number;
 }) {
   const { t } = useI18n();
-  const [defaultNow] = useState(() => Date.now());
-  const currentNow = now ?? defaultNow;
+  const currentNow = useLiveNow([project.dueDate], now);
   const [localSearch, setLocalSearch] = useState("");
   const [localFilter, setLocalFilter] = useState<StudentStatusFilter>("all");
   const activeSearch = search ?? localSearch;
@@ -182,10 +184,15 @@ export function StudentWorkspaceList({
                   student.hasWorkspace && isWorkspaceLate(project.dueDate, student.updatedAt);
                 const missingOverdue = !student.hasWorkspace && overdue;
                 return (
-                  <button
+                  <Link
                     key={student.id}
-                    type="button"
-                    onClick={() => onSelectStudent(student.id)}
+                    href={`/projects/${encodeURIComponent(project.id)}?student=${encodeURIComponent(student.id)}`}
+                    onClick={(event) => {
+                      if (isPlainLeftClick(event)) {
+                        event.preventDefault();
+                        onSelectStudent(student.id);
+                      }
+                    }}
                     className="ui-list-row group w-full text-left bg-transparent gap-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-primary"
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -232,7 +239,7 @@ export function StudentWorkspaceList({
                       )}
                       <ChevronIndicator />
                     </div>
-                  </button>
+                  </Link>
                 );
               })}
             </CardList>

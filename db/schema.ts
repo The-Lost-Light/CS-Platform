@@ -120,7 +120,10 @@ export const designVersions = sqliteTable(
     changedFields: integer("changed_fields"),
     editingSession: text("editing_session"),
   },
-  (table) => [unique().on(table.projectId, table.userId, table.version)],
+  (table) => [
+    unique().on(table.projectId, table.userId, table.version),
+    index("design_version_user_id_idx").on(table.userId),
+  ],
 );
 
 export const designVersionParts = sqliteTable(

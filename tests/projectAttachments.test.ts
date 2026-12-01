@@ -3,10 +3,14 @@ import type { SQLInputValue } from "node:sqlite";
 
 import { projectAttachmentParts, projectAttachments, type StoredProjectData } from "@db/schema";
 import {
+  deleteProject,
   downloadProjectAttachment,
   getProjectById,
+  getProjectDeadline,
+  listActiveProjectIds,
   listCatalogSummary,
   listProjects,
+  reorderProjects,
   saveProject,
 } from "@server/projects";
 import { assert, beforeEach, test, vi } from "vite-plus/test";
@@ -669,6 +673,98 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
     assert.strictEqual(projectB?.index, 2);
     assert.isNull(await getProjectById("proj-deleted"));
     assert.isNull(await getProjectById("does-not-exist"));
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("listActiveProjectIds, getProjectDeadline, and streaming downloadProjectAttachment minimize D1 reads and chunk memory", async () => {
+  const sqlite = createSeededDb();
+  const capturedSelects: SqlQuery[] = [];
+  const capturedPlans: PlanRow[][] = [];
+
+  dbState.select.mockImplementation(async (statement) => {
+    const query = statement.toSQL();
+    const params = toSqliteParams(query.params);
+    capturedSelects.push({ ...query, params });
+    capturedPlans.push(
+      sqlite.prepare(`EXPLAIN QUERY PLAN ${query.sql}`).all(...params) as PlanRow[],
+    );
+    return sqlite
+      .prepare(query.sql)
+      .all(...params)
+      .map((row) =>
+        query.sql.includes("json_extract")
+          ? { dueDate: Object.values(row)[0] ?? "" }
+          : Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value])),
+      );
+  });
+  dbState.batch.mockImplementation(async (statements) =>
+    statements.map((stmt) =>
+      isSelectStatement(stmt)
+        ? (() => {
+            const q = stmt.toSQL();
+            const rows = sqlite.prepare(q.sql).all(...toSqliteParams(q.params));
+            return q.sql.includes("project_attachment")
+              ? rows.map((row) => ({
+                  projectId: String(row.project_id),
+                  id: String(row.attachment_id),
+                  name: String(row.name),
+                  size: Number(row.size),
+                }))
+              : rows.map((row) => ({
+                  id: String(row.id),
+                  index: Number(row.project_index),
+                  data: JSON.parse(String(row.data)) as StoredProjectData,
+                }));
+          })()
+        : [{ id: "proj-a" }],
+    ),
+  );
+
+  try {
+    const activeIds = await listActiveProjectIds();
+    assert.deepEqual(activeIds, ["proj-a", "proj-b", "proj-empty"]);
+    assert.notInclude(capturedSelects[0]?.sql, "data");
+    assert.ok(
+      capturedPlans[0]?.some((row) =>
+        row.detail.includes("USING COVERING INDEX course_project_deleted_index_idx"),
+      ),
+      `Expected covering index scan for listActiveProjectIds, got: ${JSON.stringify(capturedPlans[0])}`,
+    );
+
+    capturedSelects.length = 0;
+    assert.strictEqual(await deleteProject("proj-deleted"), false);
+    assert.strictEqual(capturedSelects.length, 1);
+    assert.notInclude(capturedSelects[0]?.sql, "project_attachment");
+    assert.strictEqual(await deleteProject("proj-empty"), true);
+
+    capturedSelects.length = 0;
+    const conflictReorder = await reorderProjects({ orderedIds: ["proj-a", "proj-b"] });
+    assert.strictEqual(conflictReorder, "conflict");
+    assert.strictEqual(capturedSelects.length, 1);
+    assert.notInclude(capturedSelects[0]?.sql, "project_attachment");
+
+    capturedSelects.length = 0;
+    const deadline = await getProjectDeadline("proj-a");
+    assert.deepEqual(deadline, { dueDate: "2026-12-31 23:59" });
+    assert.include(capturedSelects[0]?.sql, "json_extract");
+    assert.isNull(await getProjectDeadline("proj-deleted"));
+    assert.isNull(await getProjectDeadline(""));
+
+    const streamedResponse = await downloadProjectAttachment("proj-a", "att-b");
+    assert.ok(streamedResponse?.body);
+    const reader = streamedResponse.body.getReader();
+    const chunks: string[] = [];
+    const decoder = new TextDecoder();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      assert.instanceOf(value, Uint8Array);
+      chunks.push(decoder.decode(value, { stream: true }));
+    }
+    assert.strictEqual(chunks.length, 3);
+    assert.strictEqual(chunks.join("") + decoder.decode(), "PART0_SPEC__PART1_SPEC__PART2_SPEC");
   } finally {
     sqlite.close();
   }

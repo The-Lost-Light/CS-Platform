@@ -1,4 +1,4 @@
-import { defineAdminMutationHandler, isDeletedUser } from "@server/access";
+import { defineAdminMutationHandler, isInactiveUser } from "@server/access";
 import {
   listCatalog,
   listCatalogSummary,
@@ -14,7 +14,7 @@ const MAX_REORDER_BODY_BYTES = 64 * 1024;
 
 export const GET = defineHandler(async (c) => {
   const user = requireAuth(c);
-  if (isDeletedUser(user)) return c.json({ error: "unauthorized" }, 401);
+  if (isInactiveUser(user)) return c.json({ error: "unauthorized" }, 401);
   c.header("Cache-Control", "private, no-store");
   if (c.req.query("summary") === "1") return await listCatalogSummary(user.id);
   return await listCatalog(user.id);

@@ -1,8 +1,8 @@
 import type { DesignTab } from "@modules/c4-editor";
 import { useI18n } from "@modules/i18n";
-import { isProjectOverdue, parseProjectDueDate, type Project } from "@modules/projects";
+import { isProjectOverdue, useLiveNow, type Project } from "@modules/projects";
 import { Button, Card, FeedbackBanner, LoadingPanel, PageContainer } from "@shared/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import type { WorkspaceTab } from "../hooks/useProjectWorkspace";
 import { useStudentWorkspaces, useWorkspaceSnapshot } from "../hooks/useWorkspaceData";
@@ -58,23 +58,12 @@ export function PersonalProject({
   const [studentStatusFilter, setStudentStatusFilter] = useState<StudentStatusFilter>("all");
   const [showHistory, setShowHistory] = useState(false);
   const [historyTab, setHistoryTab] = useState<HistoryTab>("dashboard");
-  const [now, setNow] = useState(() => Date.now());
+  const now = useLiveNow([project.dueDate]);
   const [serverDeadlineLocked, setServerDeadlineLocked] = useState(false);
 
   const viewingStudent = activeView.mode === "student" && Boolean(activeView.studentId);
   const showingList = isAdmin && activeView.mode === "list";
   const targetAccountId = viewingStudent ? activeView.studentId : accountId;
-  const dueTimestamp = parseProjectDueDate(project.dueDate);
-
-  useEffect(() => {
-    if (isAdmin || viewingStudent || dueTimestamp === null || now > dueTimestamp) return;
-    const remaining = dueTimestamp - Date.now();
-    const timer = setTimeout(
-      () => setNow(Date.now()),
-      remaining <= 0 ? 0 : Math.min(remaining + 50, 2_147_483_647),
-    );
-    return () => clearTimeout(timer);
-  }, [isAdmin, viewingStudent, dueTimestamp, now]);
 
   const { snapshot, error, retry } = useWorkspaceSnapshot(
     project.id,

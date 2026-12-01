@@ -1,4 +1,4 @@
-import { isAdmin } from "@server/access";
+import { isAdmin, isInactiveUser } from "@server/access";
 import {
   latestDesignVersion,
   listDesignChanges,
@@ -12,6 +12,7 @@ import { requireAuth } from "void/auth";
 export const GET = defineHandler(async (c) => {
   const user = requireAuth(c);
   c.header("Cache-Control", "private, no-store");
+  if (isInactiveUser(user)) return c.json({ error: "unauthorized" }, 401);
   if (!isAdmin(user)) return c.json({ error: "forbidden" }, 403);
   const projectId = c.req.param("id") ?? "";
   const accountId = c.req.query("userId");

@@ -31,6 +31,7 @@ import {
   TransientNotice,
   cn,
   getRovingFocusIndex,
+  isPlainLeftClick,
 } from "@shared/ui";
 import { AlertTriangle, Check, FolderGit2, Plus, Search, X } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -170,6 +171,8 @@ test("SegmentedControl, Tooltip, DataTable, Menu, FeedbackBanner, and LoadingPan
   assert.ok(tabsHtml.includes('role="tab"'));
   assert.ok(tabsHtml.includes('aria-selected="true"'));
   assert.ok(tabsHtml.includes('aria-selected="false"'));
+  assert.match(tabsHtml, /id="tab-a"[^>]*tabindex="0"/);
+  assert.match(tabsHtml, /id="tab-b"[^>]*tabindex="-1"/);
 
   const pressedHtml = renderToStaticMarkup(
     <SegmentedControl
@@ -184,13 +187,19 @@ test("SegmentedControl, Tooltip, DataTable, Menu, FeedbackBanner, and LoadingPan
   );
   assert.ok(pressedHtml.includes('aria-pressed="true"'));
   assert.ok(pressedHtml.includes('aria-pressed="false"'));
+  assert.ok(!pressedHtml.includes("tabindex="));
 
   const tooltipWithRole = renderToStaticMarkup(
     <Tooltip label="Hint">
       <button type="button">?</button>
     </Tooltip>,
   );
-  assert.match(tooltipWithRole, /role="tooltip"[^>]*>Hint<\/span>/);
+  const tooltipIdMatch = tooltipWithRole.match(
+    /<span id="([^"]+)" role="tooltip"[^>]*>Hint<\/span>/,
+  );
+  assert.ok(tooltipIdMatch);
+  assert.ok(tooltipWithRole.includes(`aria-describedby="${tooltipIdMatch[1]}"`));
+  assert.ok(!tooltipIdMatch[0].includes('aria-hidden="true"'));
 
   const tooltipWithoutRole = renderToStaticMarkup(
     <Tooltip as="div" role={null} tone="danger" align="responsive-start" label="Error hint">
@@ -198,6 +207,8 @@ test("SegmentedControl, Tooltip, DataTable, Menu, FeedbackBanner, and LoadingPan
     </Tooltip>,
   );
   assert.ok(!tooltipWithoutRole.includes("role="));
+  assert.ok(!tooltipWithoutRole.includes("aria-describedby="));
+  assert.ok(tooltipWithoutRole.includes('aria-hidden="true"'));
   assert.ok(tooltipWithoutRole.includes("border-danger-outline"));
 
   const emptyTable = renderToStaticMarkup(
@@ -413,4 +424,35 @@ test("ButtonLink, IconLink, CardList, ChevronIndicator, MarkdownContent, Feedbac
   assert.strictEqual(getRovingFocusIndex("End", 0, 3), 2);
   assert.strictEqual(getRovingFocusIndex("ArrowDown", -1, 3, { fallbackIndex: 1 }), 2);
   assert.strictEqual(getRovingFocusIndex("Enter", 0, 3), null);
+
+  assert.isTrue(
+    isPlainLeftClick({
+      defaultPrevented: false,
+      button: 0,
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+    }),
+  );
+  assert.isFalse(
+    isPlainLeftClick({
+      defaultPrevented: false,
+      button: 0,
+      metaKey: true,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+    }),
+  );
+  assert.isFalse(
+    isPlainLeftClick({
+      defaultPrevented: false,
+      button: 1,
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+    }),
+  );
 });

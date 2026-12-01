@@ -5,6 +5,7 @@ import {
   getDeadlineState,
   isWorkspaceLate,
   toDueDateIsoString,
+  useLiveNow,
   type Project,
   type ProjectWorkspaceStatus,
 } from "@modules/projects";
@@ -17,9 +18,11 @@ import {
   CardList,
   ChevronIndicator,
   Chip,
+  isPlainLeftClick,
   PageContainer,
   PageHeaderCard,
 } from "@shared/ui";
+import { Link } from "@void/react";
 import {
   AlertCircle,
   CalendarClock,
@@ -31,7 +34,6 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { useState } from "react";
 
 export function HomeDashboard({
   projects,
@@ -51,8 +53,10 @@ export function HomeDashboard({
   now?: number;
 }) {
   const { t } = useI18n();
-  const [defaultNow] = useState(() => Date.now());
-  const currentNow = now ?? defaultNow;
+  const currentNow = useLiveNow(
+    projects.map((project) => project.dueDate),
+    now,
+  );
   const isAdmin = currentUser.role === "admin";
 
   return (
@@ -117,9 +121,14 @@ export function HomeDashboard({
 
             return (
               <div key={proj.id} className="ui-list-row group">
-                <button
-                  type="button"
-                  onClick={() => onOpenProject(proj)}
+                <Link
+                  href={`/projects/${encodeURIComponent(proj.id)}`}
+                  onClick={(event) => {
+                    if (isPlainLeftClick(event)) {
+                      event.preventDefault();
+                      onOpenProject(proj);
+                    }
+                  }}
                   className="flex-1 min-w-0 py-1 text-left bg-transparent flex items-center gap-3.5 cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <div className="min-w-0 flex-1 flex flex-col gap-1">
@@ -189,7 +198,7 @@ export function HomeDashboard({
                       )}
                     </div>
                   </div>
-                </button>
+                </Link>
 
                 <div className="flex items-center gap-2.5 shrink-0">
                   {isAdmin && (
@@ -200,7 +209,7 @@ export function HomeDashboard({
                       iconClassName="w-3.5 h-3.5"
                       className="px-3.5 py-2 shrink-0"
                       onClick={(event) => {
-                        if (onOpenStudentProjects) {
+                        if (onOpenStudentProjects && isPlainLeftClick(event)) {
                           event.preventDefault();
                           onOpenStudentProjects(proj);
                         }
@@ -209,7 +218,7 @@ export function HomeDashboard({
                       <span>{t("home.viewStudentProjects")}</span>
                     </ButtonLink>
                   )}
-                  <ChevronIndicator label={proj.title} onClick={() => onOpenProject(proj)} />
+                  <ChevronIndicator />
                 </div>
               </div>
             );

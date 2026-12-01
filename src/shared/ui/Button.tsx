@@ -4,6 +4,24 @@ import type { ButtonHTMLAttributes, ComponentProps, ReactNode } from "react";
 
 import { cn } from "./cn";
 
+export function isPlainLeftClick(event: {
+  defaultPrevented: boolean;
+  button: number;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}): boolean {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+  );
+}
+
 export type ButtonVariant = "primary" | "tonal" | "outlined" | "ghost" | "danger" | "danger-tonal";
 
 export type ButtonSize = "sm" | "md" | "lg";

@@ -1,5 +1,5 @@
 import { isProjectOverdue } from "@modules/projects";
-import { isAdmin, isSameOrigin } from "@server/access";
+import { isAdmin, isInactiveUser, isSameOrigin } from "@server/access";
 import {
   commitWorkspace,
   listStudentWorkspaces,
@@ -12,8 +12,9 @@ import { requireAuth } from "void/auth";
 
 export const GET = defineHandler(async (c) => {
   const user = requireAuth(c);
-  const projectId = c.req.param("id") ?? "";
   c.header("Cache-Control", "private, no-store");
+  if (isInactiveUser(user)) return c.json({ error: "unauthorized" }, 401);
+  const projectId = c.req.param("id") ?? "";
   if (c.req.query("list") === "students") {
     if (!isAdmin(user)) return c.json({ error: "forbidden" }, 403);
     const students = await listStudentWorkspaces(projectId);
@@ -29,6 +30,7 @@ export const GET = defineHandler(async (c) => {
 
 export const PUT = defineHandler(async (c) => {
   const user = requireAuth(c);
+  if (isInactiveUser(user)) return c.json({ error: "unauthorized" }, 401);
   const { id: userId } = user;
   const projectId = c.req.param("id") ?? "";
   if (!isSameOrigin(c.req.raw) || c.req.header("X-Workspace-Account") !== userId)

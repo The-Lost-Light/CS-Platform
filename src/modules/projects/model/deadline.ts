@@ -1,5 +1,6 @@
 export const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
 export const DUE_SOON_WINDOW_MS = 48 * 60 * 60 * 1000;
+export const MAX_TIMEOUT_DELAY_MS = 2_147_483_647;
 
 export type DeadlineState = "none" | "open" | "dueSoon" | "overdue";
 
@@ -28,6 +29,24 @@ export function getDeadlineState(dueDate: string, now = Date.now()): DeadlineSta
   if (now > due) return "overdue";
   if (due - now <= DUE_SOON_WINDOW_MS) return "dueSoon";
   return "open";
+}
+
+/** Return milliseconds until the earliest upcoming dueSoon or overdue transition (capped to 32-bit timer max). */
+export function nextDeadlineTransitionDelay(
+  dueDates: readonly string[],
+  now = Date.now(),
+): number | null {
+  let earliest = Infinity;
+  for (const raw of dueDates) {
+    const due = parseProjectDueDate(raw);
+    if (due === null) continue;
+    const dueSoonAt = due - DUE_SOON_WINDOW_MS;
+    if (dueSoonAt > now && dueSoonAt < earliest) earliest = dueSoonAt;
+    const overdueAt = due + 1;
+    if (overdueAt > now && overdueAt < earliest) earliest = overdueAt;
+  }
+  if (!Number.isFinite(earliest)) return null;
+  return Math.min(Math.max(0, earliest - now + 50), MAX_TIMEOUT_DELAY_MS);
 }
 
 export function isWorkspaceLate(dueDate: string, updatedAt: number | null | undefined): boolean {

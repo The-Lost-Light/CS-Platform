@@ -7,9 +7,14 @@ import {
 } from "@shared/accountPolicy";
 import { isRecord } from "@shared/isRecord";
 import { isValidPasswordLength } from "@shared/passwordPolicy";
-import { db, desc, eq, and, exists, sql } from "void/db";
+import { and, db, desc, eq, exists, lt, sql } from "void/db";
 
-import { userTable, sessionTable, accountTable } from "../../.void/better-auth-schema";
+import {
+  accountTable,
+  sessionTable,
+  userTable,
+  verificationTable,
+} from "../../.void/better-auth-schema";
 
 // The predicate runs in the mutation statement, so concurrent administrators
 // cannot remove each other's access based on an outdated role/count check.
@@ -199,4 +204,12 @@ export async function deleteAccount(actorId: string, id: string) {
   ]);
   if (!updated.length) return "protected";
   return "deleted";
+}
+
+export async function cleanupExpiredAuthRecords(now = Date.now()): Promise<void> {
+  const cutoff = new Date(now);
+  await db.batch([
+    db.delete(sessionTable).where(lt(sessionTable.expiresAt, cutoff)),
+    db.delete(verificationTable).where(lt(verificationTable.expiresAt, cutoff)),
+  ]);
 }

@@ -12,7 +12,12 @@ import {
   buildContributionGraph,
 } from "@/modules/workspace/model/progressMetrics";
 import { compareReadmes } from "@/modules/workspace/model/readmeDiff";
-import { loadDesignSessions } from "@/modules/workspace/services/workspaceApi";
+import {
+  clearDesignVersionCache,
+  getCachedDesignVersion,
+  loadDesignSessions,
+  loadDesignVersion,
+} from "@/modules/workspace/services/workspaceApi";
 import {
   DesignHistory,
   MissingScopeView,
@@ -717,4 +722,46 @@ test("ModelSummary renders inline description diff and avoids raw JSON output", 
   assert.include(html, '<ins data-change="added"');
   assert.include(html, "與權限檢查");
   assert.notInclude(html, "<pre");
+});
+
+test("loadDesignVersion caches immutable snapshots in a bounded LRU cache", async () => {
+  clearDesignVersionCache();
+  using transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const raw =
+      input instanceof Request ? input.url : input instanceof URL ? input.toString() : input;
+    const url = new URL(raw, "https://course.example");
+    const ver = Number(url.searchParams.get("version") ?? "1");
+    return Response.json({
+      version: ver,
+      editedAt: ver * 1000,
+      designDoc: `doc-${ver}`,
+      model: emptyModel(),
+    } satisfies DesignVersion);
+  });
+
+  try {
+    const controller = new AbortController();
+    const v1 = await loadDesignVersion("p1", "u1", 1, controller.signal);
+    const v1Again = await loadDesignVersion("p1", "u1", 1, controller.signal);
+    assert.strictEqual(transport.mock.calls.length, 1);
+    assert.deepEqual(v1, v1Again);
+
+    for (let version = 2; version <= 200; version++) {
+      await loadDesignVersion("p1", "u1", version, controller.signal);
+    }
+    assert.strictEqual(transport.mock.calls.length, 200);
+
+    // Access version 1 to refresh recency so version 2 is the oldest entry evicted next.
+    assert.isDefined(getCachedDesignVersion("p1", "u1", 1));
+    await loadDesignVersion("p1", "u1", 201, controller.signal);
+
+    assert.isDefined(getCachedDesignVersion("p1", "u1", 1));
+    assert.isUndefined(getCachedDesignVersion("p1", "u1", 2));
+    assert.isDefined(getCachedDesignVersion("p1", "u1", 201));
+
+    clearDesignVersionCache();
+    assert.isUndefined(getCachedDesignVersion("p1", "u1", 1));
+  } finally {
+    clearDesignVersionCache();
+  }
 });

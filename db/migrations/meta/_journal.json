@@ -36,6 +36,13 @@
       "when": 1795844329283,
       "tag": "20261128053849_goofy_the_stranger",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796083200000,
+      "tag": "20261201080000_medium_optimizations",
+      "breakpoints": true
     }
   ]
 }

@@ -124,6 +124,8 @@ export default {
   "admin.projects.name": "Project name",
   "admin.projects.index": "Index",
   "admin.projects.dragHint": "Drag to reorder projects",
+  "admin.projects.moveUp": "Move “{name}” up",
+  "admin.projects.moveDown": "Move “{name}” down",
   "admin.projects.dueDate": "Due date (optional)",
   "admin.projects.timezone": "Taipei time (UTC+8); leave blank for no deadline.",
   "admin.projects.points": "Points",

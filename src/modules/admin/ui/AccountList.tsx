@@ -17,9 +17,11 @@ const accountErrors = new Map<string, MessageKey>([
 export function AccountList({
   ref,
   initialNotice = null,
+  enabled = true,
 }: {
   ref: Ref<ManagementListHandle>;
   initialNotice?: AccountListNotice | null;
+  enabled?: boolean;
 }) {
   const { t } = useI18n();
   const {
@@ -46,7 +48,7 @@ export function AccountList({
     confirmDelete,
     resetDialogs,
     reload,
-  } = useAccountList(initialNotice);
+  } = useAccountList(initialNotice, enabled);
 
   const errorMessage = error ? t(accountErrors.get(error) ?? "admin.operationFailed") : null;
 

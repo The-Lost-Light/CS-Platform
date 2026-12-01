@@ -129,8 +129,16 @@ export function ProjectWorkspace({
       readOnly && showHistory,
     );
   const { history, dispatchModel, designDoc, setDesignDoc } = draft;
+  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<WorkspaceTab>>(
+    () => new Set([activeTab]),
+  );
+  if (!visitedTabs.has(activeTab)) {
+    setVisitedTabs((previous) => new Set([...previous, activeTab]));
+  }
+  const hasVisited = (tab: WorkspaceTab) => activeTab === tab || visitedTabs.has(tab);
 
   function handleActiveTabChange(tab: WorkspaceTab) {
+    setVisitedTabs((previous) => (previous.has(tab) ? previous : new Set([...previous, tab])));
     setActiveTab(tab);
     onActiveTabChange?.(tab);
   }
@@ -414,7 +422,7 @@ export function ProjectWorkspace({
         className="mt-6"
         hidden={activeTab !== "assignment"}
       >
-        <AssignmentPanel project={project} now={now} />
+        {hasVisited("assignment") && <AssignmentPanel project={project} now={now} />}
       </div>
       <div
         role="tabpanel"
@@ -425,6 +433,7 @@ export function ProjectWorkspace({
       >
         <C4Architect
           key={project.id}
+          active={hasVisited("design")}
           history={history}
           dispatchModel={dispatchModel}
           designDoc={designDoc}
@@ -446,11 +455,13 @@ export function ProjectWorkspace({
         className="mt-6"
         hidden={activeTab !== "github"}
       >
-        <GitHubRepoDashboard
-          repoBundle={repository.repoBundle}
-          onBranchChange={repository.handleBranchChange}
-          isLoading={repository.isLoadingRepo}
-        />
+        {hasVisited("github") && (
+          <GitHubRepoDashboard
+            repoBundle={repository.repoBundle}
+            onBranchChange={repository.handleBranchChange}
+            isLoading={repository.isLoadingRepo}
+          />
+        )}
       </div>
     </PageContainer>
   );

@@ -1,7 +1,7 @@
 import { useI18n } from "@modules/i18n";
-import { Chip, cn } from "@shared/ui";
+import { Chip, cn, IconButton } from "@shared/ui";
 import { Link } from "@void/react";
-import { FolderGit2, GripVertical } from "lucide-react";
+import { ArrowDown, ArrowUp, FolderGit2, GripVertical } from "lucide-react";
 import { useState, type DragEvent, type Ref } from "react";
 
 import { useProjectList, type ProjectListNotice } from "../hooks/useProjectList";
@@ -46,6 +46,23 @@ export function ProjectList({
 
   const draggingIndex = draggingId ? visible.findIndex((item) => item.id === draggingId) : -1;
 
+  function moveProject(fromIndex: number, toIndex: number) {
+    if (
+      !canReorder ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= visible.length ||
+      toIndex >= visible.length ||
+      fromIndex === toIndex
+    ) {
+      return;
+    }
+    const nextIds = visible.map((item) => item.id);
+    const [moved] = nextIds.splice(fromIndex, 1);
+    nextIds.splice(toIndex, 0, moved);
+    void reorder(nextIds);
+  }
+
   function handleDrop(targetId: string, event: DragEvent<HTMLTableRowElement>) {
     event.preventDefault();
     const sourceId = draggingId || event.dataTransfer?.getData("text/plain");
@@ -55,10 +72,7 @@ export function ProjectList({
     const fromIndex = visible.findIndex((item) => item.id === sourceId);
     const toIndex = visible.findIndex((item) => item.id === targetId);
     if (fromIndex === -1 || toIndex === -1) return;
-    const nextIds = visible.map((item) => item.id);
-    nextIds.splice(fromIndex, 1);
-    nextIds.splice(toIndex, 0, sourceId);
-    void reorder(nextIds);
+    moveProject(fromIndex, toIndex);
   }
 
   return (
@@ -153,12 +167,30 @@ export function ProjectList({
             )}
           >
             <td>
-              <div className="inline-flex items-center gap-2">
+              <div className="inline-flex items-center gap-1.5">
                 <GripVertical
                   aria-hidden="true"
                   className={cn("w-4 h-4 text-on-subtle shrink-0", !canReorder && "opacity-35")}
                 />
                 <Chip variant="code">{project.index}</Chip>
+                <IconButton
+                  icon={ArrowUp}
+                  size="sm"
+                  variant="surface"
+                  disabled={!canReorder || index === 0}
+                  label={t("admin.projects.moveUp", { name: project.title })}
+                  withTitle
+                  onClick={() => moveProject(index, index - 1)}
+                />
+                <IconButton
+                  icon={ArrowDown}
+                  size="sm"
+                  variant="surface"
+                  disabled={!canReorder || index === visible.length - 1}
+                  label={t("admin.projects.moveDown", { name: project.title })}
+                  withTitle
+                  onClick={() => moveProject(index, index + 1)}
+                />
               </div>
             </td>
             <td>

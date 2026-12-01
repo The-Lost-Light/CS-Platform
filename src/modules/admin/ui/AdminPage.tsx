@@ -10,10 +10,12 @@ import { ProjectList } from "./ProjectList";
 export default function AdminPage() {
   const { t } = useI18n();
   const [tab, setTab] = useState<"projects" | "accounts">("projects");
+  const [accountsVisited, setAccountsVisited] = useState(false);
   const projects = useRef<ManagementListHandle>(null);
   const accounts = useRef<ManagementListHandle>(null);
 
   function showList(section: typeof tab) {
+    if (section === "accounts") setAccountsVisited(true);
     const list = section === "projects" ? projects : accounts;
     list.current?.showList();
     setTab(section);
@@ -46,7 +48,7 @@ export default function AdminPage() {
         <ProjectList ref={projects} />
       </div>
       <div hidden={tab !== "accounts"}>
-        <AccountList ref={accounts} />
+        <AccountList ref={accounts} enabled={tab === "accounts" || accountsVisited} />
       </div>
     </PageContainer>
   );

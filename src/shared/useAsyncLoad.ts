@@ -13,22 +13,38 @@ export function useAsyncLoad<T>(
     key?: string;
     enabled?: boolean;
     preserveDataOnReload?: boolean;
+    initialData?: () => T | undefined;
   },
 ) {
   const key = options?.key ?? "default";
   const enabled = options?.enabled ?? true;
   const preserveDataOnReload = options?.preserveDataOnReload ?? false;
-  const read = useEffectEvent(load);
-  const [state, setState] = useState<LoadState<T>>({
-    key,
-    data: null,
-    loading: enabled,
-    error: false,
-  });
+  const loadScope = enabled ? key : "";
+  const [trackedScope, setTrackedScope] = useState(loadScope);
   const [attempt, setAttempt] = useState(0);
+  if (trackedScope !== loadScope) {
+    setTrackedScope(loadScope);
+    if (attempt !== 0) setAttempt(0);
+  }
+  const activeAttempt = trackedScope === loadScope ? attempt : 0;
+  const read = useEffectEvent(load);
+  const readInitialData = useEffectEvent(() => options?.initialData?.());
+  const cached = enabled ? options?.initialData?.() : undefined;
+  const [state, setState] = useState<LoadState<T>>(() =>
+    cached !== undefined
+      ? { key, data: cached, loading: false, error: false }
+      : { key, data: null, loading: enabled, error: false },
+  );
 
   useEffect(() => {
     if (!enabled) return;
+    if (attempt === 0) {
+      const hit = readInitialData();
+      if (hit !== undefined) {
+        setState({ key, data: hit, loading: false, error: false });
+        return;
+      }
+    }
     const controller = new AbortController();
     async function refresh() {
       try {
@@ -52,6 +68,7 @@ export function useAsyncLoad<T>(
   }, [key, enabled, attempt, preserveDataOnReload]);
 
   const matches = enabled && state.key === key;
+  const hasInitialFallback = enabled && !matches && activeAttempt === 0 && cached !== undefined;
 
   const reload = useCallback(() => {
     setState((prev) => ({
@@ -78,9 +95,9 @@ export function useAsyncLoad<T>(
   );
 
   return {
-    data: matches ? state.data : null,
+    data: matches ? state.data : hasInitialFallback ? cached : null,
     setData,
-    loading: enabled && (!matches || state.loading),
+    loading: enabled && (matches ? state.loading : cached === undefined || activeAttempt > 0),
     error: matches && state.error,
     reload,
   };

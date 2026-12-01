@@ -13,7 +13,7 @@ interface Account {
   banned: boolean | null;
 }
 
-export function useAccountList(initialNotice: AccountListNotice | null = null) {
+export function useAccountList(initialNotice: AccountListNotice | null = null, enabled = true) {
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const dialogs = useManagementDialogs<Account, AccountListNotice>({
@@ -35,7 +35,7 @@ export function useAccountList(initialNotice: AccountListNotice | null = null) {
       if (!response.ok) throw new Error("Load failed");
       return (await response.json()) as { users: Account[]; currentUserId: string };
     },
-    { preserveDataOnReload: true },
+    { enabled, preserveDataOnReload: true },
   );
 
   const users = data?.users ?? [];

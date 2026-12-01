@@ -200,13 +200,23 @@ export async function getProjectById(id: string): Promise<Project | null> {
   };
 }
 
+export async function listActiveProjectIds(): Promise<string[]> {
+  const rows = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(eq(projects.deleted, false))
+    .orderBy(projects.index);
+  return rows.map((row) => row.id);
+}
+
 export async function getProjectDeadline(id: string): Promise<{ dueDate: string } | null> {
+  if (!id) return null;
   const [row] = await db
-    .select({ data: projects.data })
+    .select({ dueDate: sql<string>`json_extract(${projects.data}, '$.dueDate')` })
     .from(projects)
     .where(and(eq(projects.id, id), eq(projects.deleted, false)))
     .limit(1);
-  return row ? { dueDate: row.data.dueDate } : null;
+  return row ? { dueDate: row.dueDate ?? "" } : null;
 }
 
 export function availableProject(id: string) {
@@ -272,9 +282,8 @@ export async function saveProject(input: ProjectInput, userId: string, existingI
 }
 
 export async function deleteProject(id: string) {
-  const current = await listProjects();
-  if (!current.some((project) => project.id === id)) return false;
-  const allActiveIds = current.map((project) => project.id);
+  const allActiveIds = await listActiveProjectIds();
+  if (!allActiveIds.includes(id)) return false;
   const remainingIds = allActiveIds.filter((activeId) => activeId !== id);
   const result = await db.batch([
     db
@@ -326,8 +335,7 @@ function parseReorderIds(body: unknown): string[] | null {
 export async function reorderProjects(body: unknown): Promise<Project[] | "invalid" | "conflict"> {
   const orderedIds = parseReorderIds(body);
   if (!orderedIds) return "invalid";
-  const current = await listProjects();
-  const activeIds = new Set(current.map((project) => project.id));
+  const activeIds = new Set(await listActiveProjectIds());
   if (orderedIds.length !== activeIds.size || orderedIds.some((id) => !activeIds.has(id))) {
     return "conflict";
   }

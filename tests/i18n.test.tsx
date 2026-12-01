@@ -1,3 +1,5 @@
+import vm from "node:vm";
+
 import { AuthProvider, AuthGate, LoginView, type User } from "@modules/auth";
 import { HomeDashboard } from "@modules/catalog";
 import {
@@ -14,6 +16,7 @@ import { SettingsButton, SettingsDialog, SettingsProvider } from "@modules/setti
 import {
   DEFAULT_THEME_PALETTE,
   SUPPORTED_THEME_PALETTES,
+  THEME_BOOTSTRAP_SCRIPT,
   ThemeProvider,
   isThemeMode,
   isThemePalette,
@@ -23,6 +26,7 @@ import { ProjectWorkspace } from "@modules/workspace";
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, expect, test } from "vite-plus/test";
 
+import voidConfig from "../void.config";
 import { sampleProjects } from "./fixtures/projects";
 import { createRepoFixture } from "./fixtures/repository";
 
@@ -302,7 +306,8 @@ test("HomeDashboard displays deadlines beneath titles and student status without
     </I18nProvider>,
   );
   const renderedDueSoonTitle = renderToStaticMarkup(<>{dueSoonProject.title}</>);
-  assert.match(studentHtml, /<button[^>]*flex items-center gap-3\.5/);
+  assert.match(studentHtml, /<a[^>]*href="\/projects\/[^"]+"[^>]*flex items-center gap-3\.5/);
+  assert.ok(!studentHtml.includes(`<button type="button" aria-label="${dueSoonProject.title}"`));
   assert.ok(studentHtml.includes(renderedDueSoonTitle));
   assert.ok(!studentHtml.includes("ui-code-badge"));
   assert.ok(
@@ -340,4 +345,73 @@ test("HomeDashboard displays deadlines beneath titles and student status without
   assert.ok(!adminHtml.includes("Points"));
   assert.ok(!adminHtml.includes(">Saved<"));
   assert.ok(!adminHtml.includes(">Not started<"));
+});
+
+test("void.config injects inline FOUC bootstrap script setting theme, palette, and lang", () => {
+  const scripts = voidConfig.head?.script ?? [];
+  assert.ok(scripts.some((entry) => entry.innerHTML === THEME_BOOTSTRAP_SCRIPT));
+
+  const runBootstrap = (
+    storage: Record<string, string>,
+    prefersDark: boolean,
+    languages: string[],
+  ) => {
+    const classes = new Set<string>();
+    const documentElement = {
+      classList: {
+        toggle: (name: string, force?: boolean) => {
+          if (force) classes.add(name);
+          else classes.delete(name);
+        },
+      },
+      style: { colorScheme: "" },
+      dataset: {} as Record<string, string>,
+      lang: "en",
+    };
+    vm.runInNewContext(THEME_BOOTSTRAP_SCRIPT, {
+      document: { documentElement },
+      localStorage: { getItem: (key: string) => storage[key] ?? null },
+      matchMedia: () => ({ matches: prefersDark }),
+      navigator: { languages, language: languages[0] ?? "en-US" },
+    });
+    return {
+      isDark: classes.has("dark"),
+      colorScheme: documentElement.style.colorScheme,
+      palette: documentElement.dataset.themePalette,
+      lang: documentElement.lang,
+    };
+  };
+
+  assert.deepEqual(
+    runBootstrap(
+      {
+        "cap.themeMode": "dark",
+        "cap.themePalette": "lavender",
+        "cap.languagePreference": "zh-TW",
+      },
+      false,
+      ["en-US"],
+    ),
+    { isDark: true, colorScheme: "dark", palette: "lavender", lang: "zh-Hant" },
+  );
+
+  assert.deepEqual(
+    runBootstrap(
+      {
+        "cap.themeMode": "system",
+        "cap.themePalette": "invalid",
+        "cap.languagePreference": "auto",
+      },
+      true,
+      ["zh-Hant-TW"],
+    ),
+    { isDark: true, colorScheme: "dark", palette: "blue", lang: "zh-Hant" },
+  );
+
+  assert.deepEqual(runBootstrap({}, false, ["fr-FR"]), {
+    isDark: false,
+    colorScheme: "light",
+    palette: "blue",
+    lang: "en",
+  });
 });

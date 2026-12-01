@@ -1,9 +1,11 @@
 import {
   DUE_SOON_WINDOW_MS,
+  MAX_TIMEOUT_DELAY_MS,
   formatTaipeiDateTime,
   getDeadlineState,
   isProjectOverdue,
   isWorkspaceLate,
+  nextDeadlineTransitionDelay,
   parseProjectDueDate,
   toDueDateInputValue,
   toDueDateIsoString,
@@ -47,4 +49,21 @@ test("isWorkspaceLate and Taipei formatters handle null and valid timestamps", (
   assert.strictEqual(toTaipeiIsoString(sample), "2026-11-25T00:05:00+08:00");
   assert.strictEqual(toDueDateInputValue(dueDate), "2026-11-25T23:59");
   assert.strictEqual(toDueDateIsoString(dueDate), "2026-11-25T23:59:00+08:00");
+});
+
+test("nextDeadlineTransitionDelay finds earliest open-to-dueSoon or overdue boundary and caps delay", () => {
+  const nearDue = "2026-11-25 23:59";
+  const farDue = "2027-02-01 23:59";
+  const nearMs = Date.parse("2026-11-25T23:59:00+08:00");
+
+  assert.strictEqual(nextDeadlineTransitionDelay([], nearMs), null);
+  assert.strictEqual(nextDeadlineTransitionDelay(["", "invalid"], nearMs), null);
+  assert.strictEqual(nextDeadlineTransitionDelay([nearDue], nearMs + 1), null);
+
+  assert.strictEqual(
+    nextDeadlineTransitionDelay([nearDue, farDue], nearMs - DUE_SOON_WINDOW_MS - 10_000),
+    10_050,
+  );
+  assert.strictEqual(nextDeadlineTransitionDelay([nearDue, farDue], nearMs - 5_000), 5_051);
+  assert.strictEqual(nextDeadlineTransitionDelay([farDue], nearMs), MAX_TIMEOUT_DELAY_MS);
 });

@@ -121,6 +121,8 @@ export default {
   "admin.projects.name": "專案名稱",
   "admin.projects.index": "編號",
   "admin.projects.dragHint": "拖曳以調整專案順序",
+  "admin.projects.moveUp": "將「{name}」上移",
+  "admin.projects.moveDown": "將「{name}」下移",
   "admin.projects.dueDate": "截止時間（選填）",
   "admin.projects.timezone": "時間以台北時間（UTC+8）為準；留白表示不設定截止時間。",
   "admin.projects.points": "配分",

@@ -180,6 +180,8 @@ test("StudentWorkspaceList prioritizes submitted accounts and links back home", 
   assert.ok(enHtml.includes("2026-11-24 15:45"));
   assert.ok(enHtml.includes('href="/"'));
   assert.ok(enHtml.includes('aria-label="Back to home"'));
+  assert.ok(enHtml.includes(`href="/projects/${enProject.id}?student=s1"`));
+  assert.ok(enHtml.includes(`href="/projects/${enProject.id}?student=s2"`));
   assert.ok(enHtml.indexOf("Alice") < enHtml.indexOf("Bob"));
 
   const zhHtml = renderToStaticMarkup(
@@ -552,4 +554,42 @@ test("shouldAutoSyncRepo defers initial GitHub sync until the github tab is acti
   assert.isFalse(shouldAutoSyncRepo("github", false, "   ", false));
   assert.isTrue(shouldAutoSyncRepo("github", false, "https://github.com/o/r", false));
   assert.isFalse(shouldAutoSyncRepo("github", false, "https://github.com/o/r", true));
+});
+
+test("ProjectWorkspace defers unvisited tabs while preserving README markup on initial render", () => {
+  const diagramInitialHtml = renderToStaticMarkup(
+    <ThemeProvider>
+      <I18nProvider initialLanguage="en">
+        <ProjectWorkspace
+          project={enProject}
+          snapshot={emptySnapshot}
+          initialActiveTab="design"
+          initialDesignTab="diagram"
+        />
+      </I18nProvider>
+    </ThemeProvider>,
+  );
+  const assignmentPanel = diagramInitialHtml
+    .split('id="workspace-panel-assignment"')[1]
+    .split('id="workspace-panel-design"')[0];
+  const githubPanel = diagramInitialHtml.split('id="workspace-panel-github"')[1];
+  assert.ok(!assignmentPanel.includes("Attachments"));
+  assert.ok(!githubPanel.includes("Sync GitHub project data"));
+
+  const assignmentInitialHtml = renderToStaticMarkup(
+    <ThemeProvider>
+      <I18nProvider initialLanguage="en">
+        <ProjectWorkspace
+          project={enProject}
+          snapshot={emptySnapshot}
+          initialActiveTab="assignment"
+          initialDesignTab="diagram"
+        />
+      </I18nProvider>
+    </ThemeProvider>,
+  );
+  const deferredDiagramPanel = assignmentInitialHtml
+    .split('id="workspace-panel-design"')[1]
+    .split('id="workspace-panel-github"')[0];
+  assert.ok(deferredDiagramPanel.includes("Loading…"));
 });

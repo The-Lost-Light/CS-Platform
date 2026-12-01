@@ -2,14 +2,18 @@ import { AuthProvider, useAuth, AuthGate, type User } from "@modules/auth";
 import { HomeDashboard } from "@modules/catalog";
 import { I18nProvider, createTranslator } from "@modules/i18n";
 import { ThemeProvider } from "@modules/theme";
+import { isAdmin, isBannedUser, isInactiveUser, toSessionUser } from "@server/access";
+import { accountEditHandler } from "@server/accounts";
 import { MAX_ACCOUNT_EMAIL_LENGTH, MAX_ACCOUNT_NAME_LENGTH } from "@shared/accountPolicy";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@shared/passwordPolicy";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "vite-plus/test";
+import type { CloudContext } from "void";
 
 import authConfig from "../auth";
+import { GET as getWorkspaceRoute } from "../routes/api/projects/[id]/workspace";
 
 const stubAuthService = {
   login: () => ({ ok: false as const, error: "invalidCredentials" as const }),
@@ -314,4 +318,139 @@ test("createUser API normalizes name/email, stores credentials, and rejects inva
       `Expected 400 APIError for ${testCase.name}`,
     );
   }
+});
+
+test("isBannedUser, isInactiveUser, route guards, account 4 KiB limit, and expired auth cleanup", async () => {
+  const now = Date.parse("2026-12-01T12:00:00Z");
+  const baseUser = {
+    id: "admin-1",
+    email: "admin@example.com",
+    name: "Admin",
+    role: "admin",
+    deleted: false,
+    banned: false,
+    banExpires: null as Date | number | string | null,
+  };
+
+  assert.isFalse(isBannedUser(baseUser, now));
+  assert.isFalse(isInactiveUser(baseUser, now));
+  assert.deepEqual(toSessionUser(baseUser), {
+    id: "admin-1",
+    studentId: "admin@example.com",
+    name: "Admin",
+    role: "admin",
+  });
+  assert.isTrue(isAdmin(baseUser));
+
+  const deletedUser = { ...baseUser, deleted: true };
+  assert.isTrue(isInactiveUser(deletedUser, now));
+  assert.isNull(toSessionUser(deletedUser));
+  assert.isFalse(isAdmin(deletedUser));
+
+  const permanentlyBanned = { ...baseUser, banned: true };
+  assert.isTrue(isBannedUser(permanentlyBanned, now));
+  assert.isTrue(isInactiveUser(permanentlyBanned, now));
+  assert.isNull(toSessionUser(permanentlyBanned));
+  assert.isFalse(isAdmin(permanentlyBanned));
+
+  const activeBan = { ...baseUser, banned: true, banExpires: new Date(now + 60_000) };
+  const expiredBan = { ...baseUser, banned: true, banExpires: new Date(now - 1_000) };
+  assert.isTrue(isBannedUser(activeBan, now));
+  assert.isFalse(isBannedUser(expiredBan, now));
+
+  const buildContext = (user: unknown, request: Request, params: Record<string, string> = {}) => {
+    const headers = new Headers();
+    return {
+      get: (key: string) => (key === "user" ? user : null),
+      header: (key: string, value: string) => headers.set(key, value),
+      req: {
+        raw: request,
+        param: (key: string) => params[key],
+        query: () => undefined,
+      },
+      json: (data: unknown, status = 200) => Response.json(data, { status, headers }),
+    } as unknown as CloudContext;
+  };
+
+  const selfEdit = accountEditHandler("self", "profile");
+  const bannedEditRes = await selfEdit(
+    buildContext(
+      permanentlyBanned,
+      new Request("https://course.example/api/account", {
+        method: "PATCH",
+        headers: { Origin: "https://course.example", "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Test", email: "admin@example.com" }),
+      }),
+    ),
+  );
+  assert.strictEqual((bannedEditRes as Response).status, 401);
+
+  const oversizedEditRes = await selfEdit(
+    buildContext(
+      baseUser,
+      new Request("https://course.example/api/account", {
+        method: "PATCH",
+        headers: { Origin: "https://course.example", "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "a".repeat(5 * 1024), email: "admin@example.com" }),
+      }),
+    ),
+  );
+  assert.strictEqual((oversizedEditRes as Response).status, 413);
+
+  const bannedWorkspaceRes = await getWorkspaceRoute(
+    buildContext(
+      permanentlyBanned,
+      new Request("https://course.example/api/projects/p1/workspace"),
+      {
+        id: "p1",
+      },
+    ),
+  );
+  assert.strictEqual((bannedWorkspaceRes as Response).status, 401);
+
+  const { instance } = createAuthInstance();
+  const ctx = await instance.$context;
+  const user = await instance.api.createUser({
+    body: {
+      name: "Cleanup User",
+      email: "cleanup@example.com",
+      password: "password123",
+      role: "user",
+    },
+  });
+  const expiredAt = new Date(Date.now() - 60_000);
+  await ctx.adapter.create({
+    model: "session",
+    data: {
+      expiresAt: expiredAt,
+      token: "expired-token-1",
+      createdAt: expiredAt,
+      updatedAt: expiredAt,
+      userId: user.user.id,
+    },
+  });
+  await ctx.adapter.create({
+    model: "verification",
+    data: {
+      identifier: "verify-1",
+      value: "code-1",
+      expiresAt: expiredAt,
+      createdAt: expiredAt,
+      updatedAt: expiredAt,
+    },
+  });
+
+  await instance.api.signInEmail({
+    body: { email: "cleanup@example.com", password: "password123" },
+  });
+  const remainingSessions = await ctx.adapter.findMany({
+    model: "session",
+    where: [{ field: "token", value: "expired-token-1" }],
+  });
+  const remainingVerifications = await ctx.adapter.findMany({
+    model: "verification",
+    where: [{ field: "identifier", value: "verify-1" }],
+  });
+  assert.strictEqual(remainingSessions.length, 0);
+  assert.strictEqual(remainingVerifications.length, 0);
 });

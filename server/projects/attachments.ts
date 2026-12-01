@@ -63,12 +63,35 @@ export async function downloadProjectAttachment(projectId: string, attachmentId:
     )
     .orderBy(parts.part);
   if (!rows.length) return null;
-  return new Response(Buffer.from(rows.map((row) => row.content ?? "").join(""), "base64"), {
+  const fileName = rows[0].name;
+  let index = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      while (index < rows.length) {
+        const row = rows[index++];
+        const encoded = row.content;
+        (row as { content: string | null }).content = null;
+        if (!encoded) continue;
+        const decoded = Buffer.from(encoded, "base64");
+        if (decoded.byteLength > 0) {
+          controller.enqueue(
+            new Uint8Array(decoded.buffer, decoded.byteOffset, decoded.byteLength),
+          );
+          return;
+        }
+      }
+      controller.close();
+    },
+    cancel() {
+      rows.length = 0;
+    },
+  });
+  return new Response(stream, {
     headers: {
       "Content-Type": "application/octet-stream",
       "Content-Disposition":
         "attachment; filename*=UTF-8''" +
-        encodeURIComponent(rows[0].name).replace(
+        encodeURIComponent(fileName).replace(
           /['()*]/g,
           (ch) => "%" + ch.charCodeAt(0).toString(16),
         ),

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { cloneElement, isValidElement, useId, type ReactNode } from "react";
 
 import { cn } from "./cn";
 
@@ -21,12 +21,24 @@ export function Tooltip({
   as: Tag = "span",
   className,
 }: TooltipProps) {
+  const tooltipId = useId();
+  const hasTooltipRole = role === "tooltip";
+  const trigger =
+    hasTooltipRole && isValidElement<{ "aria-describedby"?: string }>(children)
+      ? cloneElement(children, {
+          "aria-describedby": children.props["aria-describedby"]
+            ? `${children.props["aria-describedby"]} ${tooltipId}`
+            : tooltipId,
+        })
+      : children;
+
   return (
     <Tag className={cn("relative inline-flex items-center shrink-0 group", className)}>
-      {children}
+      {trigger}
       <span
+        id={hasTooltipRole ? tooltipId : undefined}
         role={role ?? undefined}
-        aria-hidden="true"
+        aria-hidden={hasTooltipRole ? undefined : true}
         className={cn(
           "ui-tooltip",
           align === "center"

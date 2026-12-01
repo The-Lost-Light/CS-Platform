@@ -139,6 +139,12 @@ test("ProjectList renders the Index header, drag handles, and sequential index b
     assert.ok(html.includes("lucide-grip-vertical"));
     assert.ok(html.includes('draggable="true"'));
     assert.ok(html.includes('title="Drag to reorder projects"'));
+    assert.ok(html.includes('aria-label="Move “Zeta Project” up"'));
+    assert.ok(html.includes('aria-label="Move “Zeta Project” down"'));
+    assert.match(html, /aria-label="Move “Zeta Project” up"[^>]*disabled=""/);
+    assert.notMatch(html, /aria-label="Move “Zeta Project” down"[^>]*disabled=""/);
+    assert.notMatch(html, /aria-label="Move “Alpha Project” up"[^>]*disabled=""/);
+    assert.match(html, /aria-label="Move “Alpha Project” down"[^>]*disabled=""/);
     assert.ok(html.indexOf("Zeta Project") < html.indexOf("Alpha Project"));
 
     catalogMock.projects = [{ ...sampleProjects[0], index: 1, title: "Single Project" }];
@@ -149,9 +155,27 @@ test("ProjectList renders the Index header, drag handles, and sequential index b
     );
     assert.ok(singleHtml.includes('draggable="false"'));
     assert.ok(!singleHtml.includes('draggable="true"'));
+    assert.match(singleHtml, /aria-label="Move “Single Project” up"[^>]*disabled=""/);
+    assert.match(singleHtml, /aria-label="Move “Single Project” down"[^>]*disabled=""/);
   } finally {
     catalogMock.projects = [];
   }
+});
+
+test("AdminPage defers account list loading until the accounts tab is enabled", () => {
+  const adminHtml = renderToStaticMarkup(
+    <I18nProvider initialLanguage="en">
+      <AdminPage />
+    </I18nProvider>,
+  );
+  assert.ok(!adminHtml.includes("Loading…"));
+
+  const activeAccountHtml = renderToStaticMarkup(
+    <I18nProvider initialLanguage="en">
+      <AccountList ref={null} enabled />
+    </I18nProvider>,
+  );
+  assert.ok(activeAccountHtml.includes("Loading…"));
 });
 
 test("ProjectList renders create and save notices as a status chip before the Add button", () => {

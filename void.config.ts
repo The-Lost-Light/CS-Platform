@@ -1,5 +1,7 @@
 import { defineConfig } from "void/config";
 
+import { THEME_BOOTSTRAP_SCRIPT } from "./src/modules/theme/model";
+
 export default defineConfig({
   target: "cloudflare",
   head: {
@@ -12,6 +14,7 @@ export default defineConfig({
       },
     ],
     link: [{ rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
+    script: [{ innerHTML: THEME_BOOTSTRAP_SCRIPT }],
     htmlAttrs: { lang: "en" },
     bodyAttrs: {
       class:

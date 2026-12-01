@@ -1,5 +1,5 @@
 import { LoadingPanel } from "@shared/ui";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 
 import { useC4Editor } from "../hooks/useC4Editor";
 import type { C4Graph } from "../model/modelHistory";
@@ -14,15 +14,26 @@ const C4Diagram = lazy(() =>
 
 export function C4Architect(
   props: C4ArchitectProps & {
+    active?: boolean;
     embeddedCanvasId?: string;
     hideMiniMap?: boolean;
     hideHelp?: boolean;
     renderLevelSummary?: (level: C4Graph) => ReactNode;
   },
 ) {
-  const { designDoc = "", onChangeDesignDoc, readOnly, emptyReadOnlyMessage } = props;
+  const {
+    active = true,
+    designDoc = "",
+    onChangeDesignDoc,
+    readOnly,
+    emptyReadOnlyMessage,
+  } = props;
   const editor = useC4Editor(props);
   const { t, designTab, readmeMode, setReadmeMode } = editor;
+  const [diagramVisited, setDiagramVisited] = useState(() => active && designTab === "diagram");
+  if (active && designTab === "diagram" && !diagramVisited) {
+    setDiagramVisited(true);
+  }
   return designTab === "readme" ? (
     <DesignDocument
       designDoc={designDoc}
@@ -32,7 +43,7 @@ export function C4Architect(
       readOnly={readOnly}
       emptyReadOnlyMessage={emptyReadOnlyMessage}
     />
-  ) : (
+  ) : active || diagramVisited ? (
     <Suspense fallback={<LoadingPanel label={t("common.loading")} />}>
       <C4Diagram
         editor={editor}
@@ -45,5 +56,7 @@ export function C4Architect(
         relationships: editor.visibleRelationships,
       })}
     </Suspense>
+  ) : (
+    <LoadingPanel label={t("common.loading")} />
   );
 }

@@ -73,13 +73,64 @@ async function historyJson<T>(
   return response.json();
 }
 
-export function loadDesignVersion(
+const MAX_DESIGN_VERSION_CACHE_ENTRIES = 200;
+const designVersionCache = new Map<string, DesignVersion>();
+
+function designVersionCacheKey(projectId: string, accountId: string, version: number): string {
+  return JSON.stringify([projectId, accountId, version]);
+}
+
+export function getCachedDesignVersion(
+  projectId: string,
+  accountId: string,
+  version: number,
+): DesignVersion | undefined {
+  if (version <= 0) return undefined;
+  const key = designVersionCacheKey(projectId, accountId, version);
+  const cached = designVersionCache.get(key);
+  if (!cached) return undefined;
+  designVersionCache.delete(key);
+  designVersionCache.set(key, cached);
+  return cached;
+}
+
+function setCachedDesignVersion(
+  projectId: string,
+  accountId: string,
+  version: number,
+  snapshot: DesignVersion,
+): void {
+  if (version <= 0) return;
+  const key = designVersionCacheKey(projectId, accountId, version);
+  if (designVersionCache.has(key)) {
+    designVersionCache.delete(key);
+  } else if (designVersionCache.size >= MAX_DESIGN_VERSION_CACHE_ENTRIES) {
+    const oldestKey = designVersionCache.keys().next().value;
+    if (oldestKey !== undefined) designVersionCache.delete(oldestKey);
+  }
+  designVersionCache.set(key, snapshot);
+}
+
+export function clearDesignVersionCache(): void {
+  designVersionCache.clear();
+}
+
+export async function loadDesignVersion(
   projectId: string,
   accountId: string,
   version: number,
   signal: AbortSignal,
-) {
-  return historyJson<DesignVersion>(projectId, accountId, { version: String(version) }, signal);
+): Promise<DesignVersion> {
+  const cached = getCachedDesignVersion(projectId, accountId, version);
+  if (cached) return cached;
+  const loaded = await historyJson<DesignVersion>(
+    projectId,
+    accountId,
+    { version: String(version) },
+    signal,
+  );
+  setCachedDesignVersion(projectId, accountId, version, loaded);
+  return loaded;
 }
 
 export interface DesignHistorySessions {
@@ -111,6 +162,30 @@ export async function loadDesignSessions(
   return { sessions, readme: versionsFor("readme"), diagram: versionsFor("diagram") };
 }
 
+export function utf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      i + 1 < value.length &&
+      value.charCodeAt(i + 1) >= 0xdc00 &&
+      value.charCodeAt(i + 1) <= 0xdfff
+    ) {
+      bytes += 4;
+      i++;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
 export type SaveResult =
   | { ok: true; revision: string; updatedAt: number }
   | { ok: false; error: SaveError; retry: boolean; invalidContent?: boolean };
@@ -123,7 +198,7 @@ export async function saveDraft(
   options?: { keepalive?: boolean },
 ): Promise<SaveResult> {
   const { draft, editedAt } = batch.edits[batch.edits.length - 1];
-  const earlier = [];
+  const earlierJson: string[] = [];
   let earlierBytes = 0;
   for (let i = batch.edits.length - 2; i >= 0; i--) {
     const edit = batch.edits[i];
@@ -133,19 +208,20 @@ export async function saveDraft(
       designDoc: edit.draft.designDoc === next.designDoc ? undefined : edit.draft.designDoc,
       model: edit.draft.model === next.model ? undefined : edit.draft.model,
     };
-    earlierBytes += new Blob([JSON.stringify(item)]).size;
+    const serialized = JSON.stringify(item);
+    earlierBytes += utf8ByteLength(serialized);
     if (earlierBytes > 1024 * 1024) return { ok: false, error: "draft.tooLarge", retry: false };
-    earlier.push(item);
+    earlierJson.push(serialized);
   }
-  const body = JSON.stringify({
+  const envelope = JSON.stringify({
     revision,
     draft,
     editedAt,
-    earlier,
     writeId: batch.writeId,
     editingSession: batch.editingSession,
   });
-  const bytes = new Blob([body]).size;
+  const body = `${envelope.slice(0, -1)},"earlier":[${earlierJson.join(",")}]}`;
+  const bytes = utf8ByteLength(body);
   if (bytes > 6 * 1024 * 1024) return { ok: false, error: "draft.tooLarge", retry: false };
   const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
   const response = await fetch(workspaceUrl(projectId), {

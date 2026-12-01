@@ -1,11 +1,11 @@
-import { defineAdminMutationHandler, isDeletedUser } from "@server/access";
+import { defineAdminMutationHandler, isInactiveUser } from "@server/access";
 import { deleteProject, getProjectById, readProjectInput, saveProject } from "@server/projects";
 import { defineHandler } from "void";
 import { requireAuth } from "void/auth";
 
 export const GET = defineHandler(async (c) => {
   const user = requireAuth(c);
-  if (isDeletedUser(user)) return c.json({ error: "unauthorized" }, 401);
+  if (isInactiveUser(user)) return c.json({ error: "unauthorized" }, 401);
   c.header("Cache-Control", "private, no-store");
   const project = await getProjectById(c.req.param("id") ?? "");
   return project ? c.json({ project }) : c.notFound();

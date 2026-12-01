@@ -15,6 +15,7 @@ export {
   ButtonLink,
   IconButton,
   IconLink,
+  isPlainLeftClick,
   type ButtonLinkProps,
   type ButtonProps,
   type ButtonSize,

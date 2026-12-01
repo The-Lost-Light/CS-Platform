@@ -4,7 +4,7 @@ import { assert, test, vi } from "vite-plus/test";
 
 import type { SaveBatch } from "@/modules/workspace/model/personalWorkspace";
 import { createSaveQueue } from "@/modules/workspace/services/saveQueue";
-import { saveDraft } from "@/modules/workspace/services/workspaceApi";
+import { saveDraft, utf8ByteLength } from "@/modules/workspace/services/workspaceApi";
 import type { SaveResult } from "@/modules/workspace/services/workspaceApi";
 
 import { sampleC4Nodes } from "../../fixtures/c4Model";
@@ -324,4 +324,55 @@ test("unmount and keepalive flushes notify onPersisted after unmount and bound k
   };
   await saveDraft("proj-1", "user-1", "rev-k", largeBatch, { keepalive: true });
   assert.strictEqual(transport.mock.calls[1]?.[1]?.keepalive, false);
+});
+
+test("utf8ByteLength matches Blob sizes and saveDraft serializes earlier edits in a single pass", async () => {
+  for (const sample of ["hello", "課程設計", "📖🚀", "a\uD800b"]) {
+    assert.strictEqual(utf8ByteLength(sample), new Blob([sample]).size);
+  }
+
+  let capturedBody = "";
+  using transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    assert.strictEqual(typeof init?.body, "string");
+    capturedBody = init?.body as string;
+    return Response.json({ revision: "rev-sp", updatedAt: 5000 });
+  });
+
+  const edits = [
+    { draft: { ...template, designDoc: "first" }, editedAt: 10 },
+    { draft: { ...template, designDoc: "second" }, editedAt: 20 },
+    { draft: { ...template, designDoc: "second" }, editedAt: 30 },
+  ];
+  const okResult = await saveDraft("proj-sp", "user-sp", "rev-prev", {
+    writeId: "w-sp",
+    editingSession: "s-sp",
+    edits,
+  });
+  assert.strictEqual(okResult.ok, true);
+  assert.strictEqual(transport.mock.calls.length, 1);
+
+  const decoded = JSON.parse(capturedBody) as {
+    revision: string;
+    draft: PersonalWorkspace;
+    editedAt: number;
+    earlier: Array<{ editedAt: number; designDoc?: string; model?: unknown }>;
+    writeId: string;
+    editingSession: string;
+  };
+  assert.strictEqual(decoded.revision, "rev-prev");
+  assert.strictEqual(decoded.editedAt, 30);
+  assert.strictEqual(decoded.draft.designDoc, "second");
+  assert.deepEqual(decoded.earlier, [{ editedAt: 20 }, { editedAt: 10, designDoc: "first" }]);
+
+  const oversizeResult = await saveDraft("proj-sp", "user-sp", "rev-sp", {
+    writeId: "w-over",
+    editingSession: "s-sp",
+    edits: [
+      { draft: { ...template, designDoc: "a".repeat(600 * 1024) }, editedAt: 1 },
+      { draft: { ...template, designDoc: "b".repeat(600 * 1024) }, editedAt: 2 },
+      { draft: { ...template, designDoc: "final" }, editedAt: 3 },
+    ],
+  });
+  assert.deepEqual(oversizeResult, { ok: false, error: "draft.tooLarge", retry: false });
+  assert.strictEqual(transport.mock.calls.length, 1);
 });

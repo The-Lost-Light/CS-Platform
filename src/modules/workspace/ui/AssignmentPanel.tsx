@@ -1,5 +1,5 @@
 import { useI18n } from "@modules/i18n";
-import { getDeadlineState, toDueDateIsoString, type Project } from "@modules/projects";
+import { getDeadlineState, toDueDateIsoString, useLiveNow, type Project } from "@modules/projects";
 import { Card, CardHeader, Chip, MarkdownContent } from "@shared/ui";
 import {
   AlertCircle,
@@ -10,12 +10,11 @@ import {
   FileText,
   Paperclip,
 } from "lucide-react";
-import { useState } from "react";
 
 export function AssignmentPanel({ project, now }: { project: Project; now?: number }) {
   const { t } = useI18n();
-  const [defaultNow] = useState(() => Date.now());
-  const deadlineState = getDeadlineState(project.dueDate, now ?? defaultNow);
+  const currentNow = useLiveNow([project.dueDate], now);
+  const deadlineState = getDeadlineState(project.dueDate, currentNow);
   return (
     <Card overflowHidden>
       <CardHeader

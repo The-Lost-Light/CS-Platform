@@ -65,8 +65,8 @@ function pageParam(page: number) {
   return String(page);
 }
 
-async function requestRepositoryJson<T>(params: URLSearchParams): Promise<T> {
-  const response = await fetch(`/api/github/repository?${params}`);
+async function requestRepositoryJson<T>(params: URLSearchParams, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`/api/github/repository?${params}`, signal ? { signal } : undefined);
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     if (isRecord(body) && typeof body.error === "string" && isMessageKey(body.error))
@@ -79,43 +79,48 @@ async function requestRepositoryJson<T>(params: URLSearchParams): Promise<T> {
 export async function fetchGitHubProjectBundle(
   rawUrl: string,
   branch?: string,
+  signal?: AbortSignal,
 ): Promise<RepoBundle> {
   const params = repositoryParams(rawUrl);
   if (branch !== undefined) params.set("branch", branch);
-  return requestRepositoryJson<RepoBundle>(params);
+  return requestRepositoryJson<RepoBundle>(params, signal);
 }
 
 export async function fetchGitHubBranchSnapshot(
   rawUrl: string,
   branch: string,
+  signal?: AbortSignal,
 ): Promise<RepoBranchSnapshot> {
   const trimmedBranch = branch.trim();
   if (!trimmedBranch) throw new Error("github.errors.invalidUrl");
   const params = repositoryParams(rawUrl, { branch: trimmedBranch, scope: "branch" });
-  return requestRepositoryJson<RepoBranchSnapshot>(params);
+  return requestRepositoryJson<RepoBranchSnapshot>(params, signal);
 }
 
 export async function fetchGitHubBranchesPage(
   rawUrl: string,
   page: number,
+  signal?: AbortSignal,
 ): Promise<RepoBranchesPage> {
   const params = repositoryParams(rawUrl, { scope: "branches", page: pageParam(page) });
-  return requestRepositoryJson<RepoBranchesPage>(params);
+  return requestRepositoryJson<RepoBranchesPage>(params, signal);
 }
 
 export async function fetchGitHubCommitsPage(
   rawUrl: string,
   branch: string,
   page: number,
+  signal?: AbortSignal,
 ): Promise<RepoCommitsPage> {
   const params = repositoryParams(rawUrl, { branch, page: pageParam(page) });
-  return requestRepositoryJson<RepoCommitsPage>(params);
+  return requestRepositoryJson<RepoCommitsPage>(params, signal);
 }
 
 export async function fetchGitHubCommitDetails(
   rawUrl: string,
   sha: string,
   page = 1,
+  signal?: AbortSignal,
 ): Promise<RepoCommitDetails> {
   const parsed = parseGitHubRepoUrl(rawUrl);
   const trimmedSha = sha.trim();
@@ -135,7 +140,7 @@ export async function fetchGitHubCommitDetails(
     commit: trimmedSha,
     ...(page > 1 ? { page: validatedPage } : {}),
   });
-  const details = await requestRepositoryJson<RepoCommitDetails>(params);
+  const details = await requestRepositoryJson<RepoCommitDetails>(params, signal);
   if (!details.diffError && Array.isArray(details.files)) {
     setCommitDetailsCache(cacheKey, details);
   }

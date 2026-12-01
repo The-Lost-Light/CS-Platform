@@ -120,6 +120,7 @@ export async function saveDraft(
   accountId: string,
   revision: string | null,
   batch: SaveBatch,
+  options?: { keepalive?: boolean },
 ): Promise<SaveResult> {
   const { draft, editedAt } = batch.edits[batch.edits.length - 1];
   const earlier = [];
@@ -146,11 +147,12 @@ export async function saveDraft(
   });
   const bytes = new Blob([body]).size;
   if (bytes > 6 * 1024 * 1024) return { ok: false, error: "draft.tooLarge", retry: false };
+  const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
   const response = await fetch(workspaceUrl(projectId), {
     method: "PUT",
     headers: { "Content-Type": "application/json", "X-Workspace-Account": accountId },
     body,
-    keepalive: bytes <= 60 * 1024 && document.visibilityState === "hidden",
+    keepalive: bytes <= 60 * 1024 && Boolean(options?.keepalive || hidden),
   });
   if (response.ok) {
     const data: { revision: string; updatedAt: number } = await response.json();

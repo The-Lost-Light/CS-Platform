@@ -1,8 +1,53 @@
+import type { Project, ProjectWorkspaceStatus } from "@modules/projects";
 import { defineHandler, type CloudContext } from "void";
-import { requireAuth } from "void/auth";
+import { getUser, requireAuth } from "void/auth";
+
+export interface SessionUser {
+  id: string;
+  studentId: string;
+  name: string;
+  role: string;
+}
+
+export interface InitialCatalogData {
+  userId: string;
+  hasContent: boolean;
+  projects: Project[];
+  workspaceStatuses: Record<string, ProjectWorkspaceStatus>;
+}
+
+export interface AppSharedData {
+  sessionUser: SessionUser | null;
+  initialCatalog?: InitialCatalogData | null;
+}
+
+declare module "void" {
+  interface CloudContextVariables {
+    shared: AppSharedData;
+  }
+}
 
 export function isDeletedUser(user: object): boolean {
   return "deleted" in user && Boolean(user.deleted);
+}
+
+export function toSessionUser(
+  user:
+    | { id: string; email: string; name: string; role?: unknown; deleted?: unknown }
+    | null
+    | undefined,
+): SessionUser | null {
+  if (!user || isDeletedUser(user)) return null;
+  return {
+    id: user.id,
+    studentId: user.email,
+    name: user.name,
+    role: typeof user.role === "string" && user.role ? user.role : "user",
+  };
+}
+
+export function getSessionUser(): SessionUser | null {
+  return toSessionUser(getUser());
 }
 
 export function isAdmin(user: object): boolean {

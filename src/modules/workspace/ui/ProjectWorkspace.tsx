@@ -19,6 +19,7 @@ import {
   FeedbackBanner,
   IconButton,
   IconLink,
+  LoadingPanel,
   PageContainer,
   PageHeaderCard,
   SegmentedControl,
@@ -39,14 +40,18 @@ import {
   Lock,
   X,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { lazy, Suspense, useId, useState, type ReactNode } from "react";
 
 import { useProjectWorkspace, type WorkspaceTab } from "../hooks/useProjectWorkspace";
 import { useWorkspaceAutosave } from "../hooks/useWorkspaceAutosave";
 import type { WorkspaceSnapshot } from "../model/personalWorkspace";
 import { AssignmentPanel } from "./AssignmentPanel";
-import { DesignHistory, type HistoryTab } from "./DesignHistory";
+import type { HistoryTab } from "./DesignHistory";
 import { SaveWorkspace } from "./SaveWorkspace";
+
+const LazyDesignHistory = lazy(() =>
+  import("./DesignHistory").then((m) => ({ default: m.DesignHistory })),
+);
 
 const toolbarRowClass = "mt-4 -mx-5 sm:-mx-6 border-t border-outline-subtle px-5 sm:px-6 pt-4";
 
@@ -110,14 +115,19 @@ export function ProjectWorkspace({
     project.id,
     snapshot,
     !effectiveReadOnly,
-    (_, time) => {
-      setLastSavedAt(time);
-      onWorkspaceSaved?.(project.id, time);
-    },
+    (_, time) => setLastSavedAt(time),
     onDeadlineLocked,
+    (_, time) => onWorkspaceSaved?.(project.id, time),
   );
   const { repository, draft, activeTab, setActiveTab, designTab, setDesignTab } =
-    useProjectWorkspace(snapshot, undefined, initialActiveTab, initialDesignTab, autosave.update);
+    useProjectWorkspace(
+      snapshot,
+      undefined,
+      initialActiveTab,
+      initialDesignTab,
+      autosave.update,
+      readOnly && showHistory,
+    );
   const { history, dispatchModel, designDoc, setDesignDoc } = draft;
 
   function handleActiveTabChange(tab: WorkspaceTab) {
@@ -246,54 +256,69 @@ export function ProjectWorkspace({
   );
 
   if (readOnly && showHistory) {
+    const renderHistoryHeader = (slots?: { toolbarActions?: ReactNode; rangeBar?: ReactNode }) => (
+      <PageHeaderCard
+        compact
+        icon={History}
+        title={project.title}
+        titleAttr={project.title}
+        className="relative z-10 mb-5"
+        actionsClassName="max-w-full self-start lg:self-auto"
+        actions={
+          <>
+            {readOnlyChips}
+            {exitHistoryButton}
+          </>
+        }
+      >
+        <div className={cn(toolbarRowClass, "flex flex-wrap items-center justify-between gap-3")}>
+          <DesignTabs
+            designTab={historyTab}
+            onChangeDesignTab={handleHistoryTabChange}
+            panelId="design-history-panel"
+            leadingOptions={[
+              {
+                value: "dashboard",
+                label: t("history.tab.dashboard"),
+                icon: LayoutDashboard,
+                id: "design-tab-dashboard",
+                ariaControls: "design-history-panel",
+              },
+            ]}
+          />
+          {slots?.toolbarActions && (
+            <div className="flex flex-wrap items-center gap-2">{slots.toolbarActions}</div>
+          )}
+        </div>
+        {slots?.rangeBar && <div className={toolbarRowClass}>{slots.rangeBar}</div>}
+      </PageHeaderCard>
+    );
+
     return (
       <PageContainer variant="workspace" className="w-full px-3 sm:px-6 xl:w-[90%]">
-        <DesignHistory
-          projectId={project.id}
-          accountId={snapshot.accountId}
-          tab={historyTab}
-          dueDate={project.dueDate}
-          onSelectTab={handleHistoryTabChange}
-          renderHeader={({ toolbarActions, rangeBar }) => (
-            <PageHeaderCard
-              compact
-              icon={History}
-              title={project.title}
-              titleAttr={project.title}
-              className="relative z-10 mb-5"
-              actionsClassName="max-w-full self-start lg:self-auto"
-              actions={
-                <>
-                  {readOnlyChips}
-                  {exitHistoryButton}
-                </>
-              }
-            >
+        <Suspense
+          fallback={
+            <>
+              {renderHistoryHeader()}
               <div
-                className={cn(toolbarRowClass, "flex flex-wrap items-center justify-between gap-3")}
+                role="tabpanel"
+                id="design-history-panel"
+                aria-labelledby={`design-tab-${historyTab}`}
               >
-                <DesignTabs
-                  designTab={historyTab}
-                  onChangeDesignTab={handleHistoryTabChange}
-                  panelId="design-history-panel"
-                  leadingOptions={[
-                    {
-                      value: "dashboard",
-                      label: t("history.tab.dashboard"),
-                      icon: LayoutDashboard,
-                      id: "design-tab-dashboard",
-                      ariaControls: "design-history-panel",
-                    },
-                  ]}
-                />
-                {toolbarActions && (
-                  <div className="flex flex-wrap items-center gap-2">{toolbarActions}</div>
-                )}
+                <LoadingPanel label={t("common.loading")} />
               </div>
-              {rangeBar && <div className={toolbarRowClass}>{rangeBar}</div>}
-            </PageHeaderCard>
-          )}
-        />
+            </>
+          }
+        >
+          <LazyDesignHistory
+            projectId={project.id}
+            accountId={snapshot.accountId}
+            tab={historyTab}
+            dueDate={project.dueDate}
+            onSelectTab={handleHistoryTabChange}
+            renderHeader={renderHistoryHeader}
+          />
+        </Suspense>
       </PageContainer>
     );
   }

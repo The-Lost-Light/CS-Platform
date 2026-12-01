@@ -118,3 +118,31 @@ test("files and features have no dependency cycles, including type imports", () 
   }
   assertAcyclic(features);
 });
+
+test("lazy-loaded C4 diagram and design history boundaries stay free of static imports", () => {
+  for (const file of [
+    "src/modules/c4-editor/index.ts",
+    "src/modules/c4-editor/ui/C4Architect.tsx",
+    "src/modules/c4-editor/hooks/useC4Editor.ts",
+    "src/modules/c4-editor/model/flowElements.ts",
+    "pages/layout.tsx",
+  ]) {
+    const content = readFileSync(file, "utf8");
+    assert.notMatch(
+      content,
+      /(?:^|\n)\s*(?:import|export)\s+(?!type\b)[^;]*?from\s+["'](?:\.\/C4Diagram|\.\.\/ui\/C4Diagram|@xyflow\/react)["']/,
+      `${file} must not statically import C4Diagram or runtime @xyflow/react`,
+    );
+    assert.notMatch(
+      content,
+      /(?:^|\n)\s*import\s+["']@xyflow\/react\/dist\/style\.css["']/,
+      `${file} must not eagerly import @xyflow/react CSS`,
+    );
+  }
+  const workspaceUi = readFileSync("src/modules/workspace/ui/ProjectWorkspace.tsx", "utf8");
+  assert.notMatch(
+    workspaceUi,
+    /(?:^|\n)\s*import\s+(?!type\b)[^;]*?from\s+["']\.\/DesignHistory["']/,
+    "ProjectWorkspace.tsx must load DesignHistory lazily via React.lazy",
+  );
+});

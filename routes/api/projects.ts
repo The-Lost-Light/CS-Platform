@@ -1,5 +1,11 @@
 import { defineAdminMutationHandler, isDeletedUser } from "@server/access";
-import { listCatalog, readProjectInput, reorderProjects, saveProject } from "@server/projects";
+import {
+  listCatalog,
+  listCatalogSummary,
+  readProjectInput,
+  reorderProjects,
+  saveProject,
+} from "@server/projects";
 import { readLimitedJson } from "@shared/http/readLimitedText";
 import { defineHandler } from "void";
 import { requireAuth } from "void/auth";
@@ -10,6 +16,7 @@ export const GET = defineHandler(async (c) => {
   const user = requireAuth(c);
   if (isDeletedUser(user)) return c.json({ error: "unauthorized" }, 401);
   c.header("Cache-Control", "private, no-store");
+  if (c.req.query("summary") === "1") return await listCatalogSummary(user.id);
   return await listCatalog(user.id);
 });
 

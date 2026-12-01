@@ -3,19 +3,36 @@ import { Card, FeedbackBanner, LoadingPanel, PageContainer } from "@shared/ui";
 import type { ReactNode } from "react";
 
 import { CatalogContext } from "../hooks/ProjectCatalog";
-import { useCatalogState } from "../hooks/useCatalogState";
+import { useCatalogState, type InitialCatalogSnapshot } from "../hooks/useCatalogState";
 
-export function ProjectCatalogProvider({ children }: { children: ReactNode }) {
+export function ProjectCatalogProvider({
+  children,
+  userId,
+  initialCatalog,
+  deferFetch = false,
+  requireContent = false,
+}: {
+  children: ReactNode;
+  userId?: string;
+  initialCatalog?: InitialCatalogSnapshot | null;
+  deferFetch?: boolean;
+  requireContent?: boolean;
+}) {
   const { t } = useI18n();
-  const { status, retry, catalog } = useCatalogState();
-  if (status === "loading") {
+  const { status, retry, catalog } = useCatalogState({
+    userId,
+    initialCatalog,
+    deferFetch,
+    requireContent,
+  });
+  if (!deferFetch && status === "loading") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-canvas p-4">
         <LoadingPanel label={t("common.loading")} />
       </div>
     );
   }
-  if (status === "error") {
+  if (!deferFetch && status === "error") {
     return (
       <PageContainer>
         <Card as="div" padded>

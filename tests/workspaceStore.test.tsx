@@ -1,8 +1,14 @@
 import { Buffer } from "node:buffer";
 
-import { workspaceParts, workspaces } from "@db/schema";
-import type { PersonalWorkspace } from "@modules/workspace";
-import { WORKSPACE_PART_MAX_BYTES, saveWorkspace, splitWorkspaceContent } from "@server/workspaces";
+import { designVersions, workspaceParts, workspaces } from "@db/schema";
+import type { DesignEdit, PersonalWorkspace } from "@modules/workspace";
+import {
+  WORKSPACE_PART_MAX_BYTES,
+  commitWorkspace,
+  loadWorkspaceWriteContext,
+  saveWorkspace,
+  splitWorkspaceContent,
+} from "@server/workspaces";
 import { assert, beforeEach, test, vi } from "vite-plus/test";
 
 type DeleteStatement = { kind: "delete"; table: unknown; condition: unknown };
@@ -13,7 +19,16 @@ type BatchStatement = DeleteStatement | InsertSelectStatement | InsertValuesStat
 const dbState = vi.hoisted(() => ({
   batch: vi.fn<(statements: BatchStatement[]) => Promise<unknown[]>>(),
   get: vi.fn<(query: unknown) => Promise<unknown>>(),
+  select: vi.fn<() => unknown[]>(),
 }));
+
+const selectResult = () => Promise.resolve(dbState.select());
+const selectChain = {
+  from: () => selectChain,
+  innerJoin: () => selectChain,
+  where: () => selectChain,
+  orderBy: () => selectResult(),
+};
 
 vi.mock("void/db", () => ({
   and: (...args: unknown[]) => ({ kind: "and", args }),
@@ -26,6 +41,7 @@ vi.mock("void/db", () => ({
     values,
   }),
   db: {
+    select: () => selectChain,
     delete: (table: unknown) => ({
       where: (condition: unknown): DeleteStatement => ({ kind: "delete", table, condition }),
     }),
@@ -49,8 +65,10 @@ vi.mock("void/db", () => ({
 beforeEach(() => {
   dbState.batch.mockReset();
   dbState.get.mockReset();
+  dbState.select.mockReset();
   dbState.batch.mockResolvedValue([]);
   dbState.get.mockResolvedValue({ 1: 1 });
+  dbState.select.mockResolvedValue([]);
 });
 
 test("splitWorkspaceContent handles empty, small, and invalid maxBytes values", () => {
@@ -186,4 +204,120 @@ test("saveWorkspace maps unique violations to conflict and missing project error
   assert.deepEqual(await saveWorkspace("user-1", "proj-1", null, draft, null, []), {
     status: "missing",
   });
+});
+
+test("loadWorkspaceWriteContext and commitWorkspace skip redundant part reads when historyVersion is current and recover legacy or damaged state", async () => {
+  const validModel: PersonalWorkspace["model"] = {
+    format: "cap-c4",
+    version: 1,
+    nodes: [],
+    relationships: [],
+  };
+  const draftV2: PersonalWorkspace = { designDoc: "# v2", repoUrl: "", model: validModel };
+  const draftV3: PersonalWorkspace = { designDoc: "# v3", repoUrl: "", model: validModel };
+  const edits: DesignEdit[] = [{ designDoc: "# v3", model: validModel, editedAt: 3000 }];
+
+  dbState.get.mockResolvedValueOnce({
+    dueDate: "2026-12-31 23:59",
+    userActive: 1,
+    revision: "rev-2",
+    updatedAt: 2000,
+    historyVersion: 2,
+    latestVersion: 2,
+  });
+  const ctx = await loadWorkspaceWriteContext("user-1", "proj-1");
+  assert.deepEqual(ctx, {
+    dueDate: "2026-12-31 23:59",
+    revision: "rev-2",
+    updatedAt: 2000,
+    historyVersion: 2,
+    latestVersion: 2,
+  });
+
+  dbState.get.mockResolvedValueOnce({
+    dueDate: "2026-12-31 23:59",
+    userActive: 0,
+    revision: null,
+    updatedAt: null,
+    historyVersion: null,
+    latestVersion: 0,
+  });
+  assert.isNull(await loadWorkspaceWriteContext("deleted-user", "proj-1"));
+
+  // Intact history head at matching historyVersion skips reading personal_workspace_part.
+  dbState.select.mockReturnValueOnce([
+    {
+      version: 2,
+      editedAt: 2000,
+      checkpoint: true,
+      part: 0,
+      content: JSON.stringify({ designDoc: "# v2", model: validModel }),
+    },
+  ]);
+  const fastResult = await commitWorkspace("user-1", "proj-1", ctx!, draftV3, edits, "rev-3", "s1");
+  assert.strictEqual(fastResult.status, "saved");
+  assert.strictEqual(dbState.select.mock.calls.length, 1);
+  assert.strictEqual(dbState.get.mock.calls.length, 2);
+
+  // Legacy workspace (historyVersion: null) falls back to reading personal_workspace_part.
+  dbState.select.mockReset();
+  dbState.batch.mockClear();
+  dbState.select.mockReturnValueOnce([{ content: JSON.stringify(draftV2) }]);
+  const legacyResult = await commitWorkspace(
+    "user-1",
+    "proj-1",
+    {
+      dueDate: "2026-12-31 23:59",
+      revision: "rev-legacy",
+      updatedAt: 2000,
+      historyVersion: null,
+      latestVersion: 0,
+    },
+    draftV3,
+    edits,
+    "rev-4",
+    "s1",
+  );
+  assert.strictEqual(legacyResult.status, "saved");
+  assert.strictEqual(dbState.select.mock.calls.length, 1);
+  const legacyBatch = dbState.batch.mock.calls[0]?.[0] ?? [];
+  const legacyVersions = legacyBatch.filter(
+    (stmt): stmt is InsertValuesStatement =>
+      stmt.kind === "insert-values" && stmt.table === designVersions,
+  );
+  assert.strictEqual(legacyVersions.length, 2);
+  assert.strictEqual((legacyVersions[0].value as { checkpoint: boolean }).checkpoint, true);
+
+  // Damaged history head model falls back to personal_workspace_part and emits a repair checkpoint.
+  dbState.select.mockReset();
+  dbState.batch.mockClear();
+  dbState.select
+    .mockReturnValueOnce([
+      {
+        version: 2,
+        editedAt: 2000,
+        checkpoint: true,
+        part: 0,
+        content: JSON.stringify({ designDoc: "# broken", model: { broken: true } }),
+      },
+    ])
+    .mockReturnValueOnce([{ content: JSON.stringify(draftV2) }]);
+  const repairedResult = await commitWorkspace(
+    "user-1",
+    "proj-1",
+    ctx!,
+    draftV3,
+    edits,
+    "rev-5",
+    "s1",
+  );
+  assert.strictEqual(repairedResult.status, "saved");
+  assert.strictEqual(dbState.select.mock.calls.length, 2);
+  const repairBatch = dbState.batch.mock.calls[0]?.[0] ?? [];
+  const repairVersions = repairBatch.filter(
+    (stmt): stmt is InsertValuesStatement =>
+      stmt.kind === "insert-values" && stmt.table === designVersions,
+  );
+  assert.isAbove(repairVersions.length, 0);
+  assert.isTrue((repairVersions[0].value as { checkpoint: boolean }).checkpoint);
 });

@@ -8,7 +8,7 @@ import {
   type C4Relationship,
 } from "@modules/c4-model";
 import { useI18n } from "@modules/i18n";
-import { type Connection, type NodeChangeset, type ReactFlowInstance } from "@xyflow/react";
+import type { Connection, NodeChangeset, ReactFlowInstance } from "@xyflow/react";
 import { useRef, useState } from "react";
 
 import { applyCanvasLayout, toModelPosition } from "../model/canvasLayout";

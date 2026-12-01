@@ -6,7 +6,7 @@ export {
   type RepoCommitDetails,
   type RepoCommitsPage,
 } from "./model/repository";
-export { useRepository } from "./hooks/useRepository";
+export { createLatestRequestRunner, useRepository } from "./hooks/useRepository";
 export { parseGitHubRepoUrl } from "@shared/githubRepoUrl";
 export {
   clearCommitDetailsCache,

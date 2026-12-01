@@ -1,11 +1,11 @@
 import { isProjectOverdue } from "@modules/projects";
 import { isAdmin, isSameOrigin } from "@server/access";
-import { getProjectDeadline } from "@server/projects";
 import {
+  commitWorkspace,
   listStudentWorkspaces,
   loadWorkspace,
+  loadWorkspaceWriteContext,
   readWorkspaceInput,
-  saveWorkspace,
 } from "@server/workspaces";
 import { defineHandler } from "void";
 import { requireAuth } from "void/auth";
@@ -33,14 +33,12 @@ export const PUT = defineHandler(async (c) => {
   const projectId = c.req.param("id") ?? "";
   if (!isSameOrigin(c.req.raw) || c.req.header("X-Workspace-Account") !== userId)
     return c.json({ error: "session" }, 403);
-  const deadline = await getProjectDeadline(projectId);
-  if (!deadline) return c.notFound();
-  if (!isAdmin(user) && isProjectOverdue(deadline.dueDate))
+  const context = await loadWorkspaceWriteContext(userId, projectId);
+  if (!context) return c.notFound();
+  if (!isAdmin(user) && isProjectOverdue(context.dueDate))
     return c.json({ error: "deadlinePassed" }, 403);
   const input = await readWorkspaceInput(c.req.raw);
   if (!input.ok) return c.json({ error: input.error }, input.error === "tooLarge" ? 413 : 400);
-  const stored = await loadWorkspace(userId, projectId);
-  if (!stored) return c.notFound();
   // Bind retries to their original parent so an old request cannot become a new head.
   let revision: string = crypto.randomUUID();
   if (input.writeId) {
@@ -58,17 +56,16 @@ export const PUT = defineHandler(async (c) => {
       hex.slice(16, 20),
       hex.slice(20),
     ].join("-");
-    if (stored.revision === revision) return c.json({ revision, updatedAt: stored.updatedAt });
+    if (context.revision === revision && context.updatedAt !== null) {
+      return c.json({ revision, updatedAt: context.updatedAt });
+    }
   }
-  if (input.previous !== stored.revision) return c.json({ error: "conflict" }, 409);
-  const result = await saveWorkspace(
+  if (input.previous !== context.revision) return c.json({ error: "conflict" }, 409);
+  const result = await commitWorkspace(
     userId,
     projectId,
-    input.previous,
+    context,
     input.draft,
-    stored.draft && stored.updatedAt !== null
-      ? { ...stored.draft, editedAt: stored.updatedAt }
-      : null,
     input.edits,
     revision,
     input.editingSession,

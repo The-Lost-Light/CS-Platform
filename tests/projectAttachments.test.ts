@@ -2,7 +2,13 @@ import { Buffer } from "node:buffer";
 import type { SQLInputValue } from "node:sqlite";
 
 import { projectAttachmentParts, projectAttachments, type StoredProjectData } from "@db/schema";
-import { downloadProjectAttachment, listProjects, saveProject } from "@server/projects";
+import {
+  downloadProjectAttachment,
+  getProjectById,
+  listCatalogSummary,
+  listProjects,
+  saveProject,
+} from "@server/projects";
 import { assert, beforeEach, test, vi } from "vite-plus/test";
 
 import { createMigratedDb } from "./fixtures/migratedDb";
@@ -502,6 +508,167 @@ test("downloadProjectAttachment uses PK left join and hides soft-deleted attachm
         `Expected PK LEFT-JOIN search on project_attachment_part, got: ${JSON.stringify(plan)}`,
       );
     }
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("listCatalogSummary omits Markdown content via json_extract and getProjectById loads a single active project", async () => {
+  const sqlite = createSeededDb();
+  const longMarkdown = "# Full Specification\n\n" + "Detailed requirements line.\n".repeat(40);
+  sqlite.prepare("UPDATE course_project SET data = ? WHERE id = ?").run(
+    JSON.stringify({
+      id: "proj-a",
+      title: "Project A",
+      dueDate: "2026-12-31 23:59",
+      points: 100,
+      content: longMarkdown,
+    }),
+    "proj-a",
+  );
+  sqlite
+    .prepare(
+      "INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt, role, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .run("student-1", "Student One", "s1@example.com", 0, 1000, 1000, "user", 0);
+  sqlite
+    .prepare(
+      "INSERT INTO personal_workspace (revision, project_id, user_id, updated_at, history_version) VALUES (?, ?, ?, ?, ?)",
+    )
+    .run("rev-1", "proj-a", "student-1", 9999, 0);
+
+  const capturedSummarySql: SqlQuery[] = [];
+  dbState.batch.mockImplementationOnce(async (statements) => {
+    assert.strictEqual(statements.length, 3);
+    assert.ok(statements.every(isSelectStatement));
+    const [projectsStmt, attachmentsStmt, workspacesStmt] = statements;
+    const pSql = projectsStmt.toSQL();
+    const aSql = attachmentsStmt.toSQL();
+    const wSql = workspacesStmt.toSQL();
+    capturedSummarySql.push({ ...pSql, params: toSqliteParams(pSql.params) });
+
+    const projectRows = sqlite
+      .prepare(pSql.sql)
+      .all(...toSqliteParams(pSql.params))
+      .map((row) => {
+        const [id, index, title, dueDate, points] = Object.values(row);
+        return {
+          id: String(id),
+          index: Number(index),
+          title: String(title),
+          dueDate: String(dueDate),
+          points: Number(points),
+        };
+      });
+    const attachmentRows = sqlite
+      .prepare(aSql.sql)
+      .all(...toSqliteParams(aSql.params))
+      .map((row) => ({
+        projectId: String(row.project_id),
+        id: String(row.attachment_id),
+        name: String(row.name),
+        size: Number(row.size),
+      }));
+    const workspaceRows = sqlite
+      .prepare(wSql.sql)
+      .all(...toSqliteParams(wSql.params))
+      .map((row) => ({
+        projectId: String(row.project_id),
+        updatedAt: Number(row.updated_at),
+      }));
+    return [projectRows, attachmentRows, workspaceRows];
+  });
+
+  dbState.batch.mockImplementation(async (statements) => {
+    assert.strictEqual(statements.length, 2);
+    assert.ok(statements.every(isSelectStatement));
+    const [projectStmt, attachmentsStmt] = statements;
+    const pSql = projectStmt.toSQL();
+    const aSql = attachmentsStmt.toSQL();
+
+    const projectRows = sqlite
+      .prepare(pSql.sql)
+      .all(...toSqliteParams(pSql.params))
+      .map((row) => {
+        const [id, index, data] = Object.values(row);
+        return {
+          id: String(id),
+          index: Number(index),
+          data: JSON.parse(String(data)) as StoredProjectData,
+        };
+      });
+    const attachmentRows = sqlite
+      .prepare(aSql.sql)
+      .all(...toSqliteParams(aSql.params))
+      .map((row) => ({
+        id: String(row.attachment_id),
+        name: String(row.name),
+        size: Number(row.size),
+      }));
+    return [projectRows, attachmentRows];
+  });
+
+  try {
+    const summary = await listCatalogSummary("student-1");
+    assert.include(capturedSummarySql[0]?.sql, "json_extract");
+    assert.notInclude(capturedSummarySql[0]?.sql, "$.content");
+    assert.deepEqual(
+      summary.projects.map((p) => ({
+        id: p.id,
+        index: p.index,
+        title: p.title,
+        dueDate: p.dueDate,
+        points: p.points,
+        content: p.content,
+        attachmentCount: p.attachments.length,
+      })),
+      [
+        {
+          id: "proj-a",
+          index: 1,
+          title: "Project A",
+          dueDate: "2026-12-31 23:59",
+          points: 100,
+          content: "",
+          attachmentCount: 4,
+        },
+        {
+          id: "proj-b",
+          index: 2,
+          title: "Project B",
+          dueDate: "2026-12-31 23:59",
+          points: 100,
+          content: "",
+          attachmentCount: 1,
+        },
+        {
+          id: "proj-empty",
+          index: 3,
+          title: "Project Empty",
+          dueDate: "2026-12-31 23:59",
+          points: 100,
+          content: "",
+          attachmentCount: 0,
+        },
+      ],
+    );
+    assert.deepEqual(summary.workspaceStatuses, {
+      "proj-a": { hasWorkspace: true, updatedAt: 9999 },
+    });
+
+    const projectA = await getProjectById("proj-a");
+    assert.ok(projectA);
+    assert.strictEqual(projectA.index, 1);
+    assert.strictEqual(projectA.content, longMarkdown);
+    assert.deepEqual(
+      projectA.attachments.map((file) => file.name),
+      ["empty.txt", "guide.md", "guide.md", "spec.pdf"],
+    );
+
+    const projectB = await getProjectById("proj-b");
+    assert.strictEqual(projectB?.index, 2);
+    assert.isNull(await getProjectById("proj-deleted"));
+    assert.isNull(await getProjectById("does-not-exist"));
   } finally {
     sqlite.close();
   }

@@ -16,11 +16,13 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({
   children,
   service = serverAuthService,
+  initialUser,
 }: {
   children: ReactNode;
   service?: AuthService;
+  initialUser?: User | null;
 }) {
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(initialUser ?? null);
 
   const login = async (credentials: LoginCredentials): Promise<LoginResult> => {
     const result = await service.login(credentials);
@@ -28,10 +30,12 @@ export function AuthProvider({
     return result;
   };
 
-  const [loading, setLoading] = useState(service === serverAuthService);
+  const [loading, setLoading] = useState(
+    service === serverAuthService && initialUser === undefined,
+  );
   const [sessionError, setSessionError] = useState(false);
   useEffect(() => {
-    if (service !== serverAuthService) return;
+    if (service !== serverAuthService || initialUser !== undefined) return;
     let active = true;
     loadSession()
       .then((user) => {
@@ -46,7 +50,7 @@ export function AuthProvider({
     return () => {
       active = false;
     };
-  }, [service]);
+  }, [initialUser, service]);
   const logout = async () => {
     try {
       if (service === serverAuthService) await signOut();

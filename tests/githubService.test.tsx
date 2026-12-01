@@ -1,5 +1,6 @@
 import {
   clearCommitDetailsCache,
+  createLatestRequestRunner,
   fetchGitHubBranchesPage,
   fetchGitHubBranchSnapshot,
   fetchGitHubCommitDetails,
@@ -1212,4 +1213,104 @@ test("per-user rate limiter and concurrency limiter protect GET /api/github/repo
   }
   const afterRelease = await callRepositoryRoute(routeUrl, "student-3");
   assert.strictEqual(afterRelease.status, 200);
+});
+
+test("client loaders forward AbortSignal and createLatestRequestRunner aborts superseded or unmounted requests", async () => {
+  const fixture = createRepoFixture();
+  const c1 = new AbortController();
+  const c2 = new AbortController();
+
+  using _transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input, "https://course.example");
+    if (url.searchParams.get("scope") === "branch") {
+      assert.strictEqual(init?.signal, c2.signal);
+      return Response.json({
+        selectedBranch: fixture.selectedBranch,
+        commits: fixture.commits,
+        totalCommits: fixture.totalCommits,
+        fileTree: fixture.fileTree,
+        rateLimit: fixture.rateLimit,
+      });
+    }
+    if (url.searchParams.get("branch") === "main") {
+      assert.strictEqual(init?.signal, c1.signal);
+    } else {
+      assert.isUndefined(init);
+    }
+    return Response.json(fixture);
+  });
+
+  await fetchGitHubProjectBundle("https://github.com/owner/repo");
+  await fetchGitHubProjectBundle("https://github.com/owner/repo", "main", c1.signal);
+  await fetchGitHubBranchSnapshot("https://github.com/owner/repo", "main", c2.signal);
+
+  const runner = createLatestRequestRunner();
+  const signals: AbortSignal[] = [];
+  let resolveFirst!: (value: string) => void;
+  let rejectSecond!: (err: unknown) => void;
+  const successes: string[] = [];
+  const errors: unknown[] = [];
+  let finishes = 0;
+
+  const firstRun = runner.run(
+    (signal) => {
+      signals.push(signal);
+      return new Promise<string>((resolve) => {
+        resolveFirst = resolve;
+      });
+    },
+    {
+      onSuccess: (value) => successes.push(value),
+      onError: (err) => errors.push(err),
+      onFinish: () => {
+        finishes++;
+      },
+    },
+  );
+  const secondRun = runner.run(
+    (signal) => {
+      signals.push(signal);
+      return new Promise<string>((_, reject) => {
+        rejectSecond = reject;
+      });
+    },
+    {
+      onSuccess: (value) => successes.push(value),
+      onError: (err) => errors.push(err),
+      onFinish: () => {
+        finishes++;
+      },
+    },
+  );
+
+  assert.isTrue(signals[0]?.aborted);
+  assert.isFalse(signals[1]?.aborted);
+
+  resolveFirst("stale");
+  await firstRun;
+  assert.deepEqual(successes, []);
+  assert.strictEqual(finishes, 0);
+
+  runner.abort();
+  assert.isTrue(signals[1]?.aborted);
+  rejectSecond(new DOMException("Aborted", "AbortError"));
+  await secondRun;
+  assert.deepEqual(errors, []);
+  assert.strictEqual(finishes, 0);
+
+  await runner.run(
+    (signal) => {
+      assert.isFalse(signal.aborted);
+      return Promise.resolve("fresh");
+    },
+    {
+      onSuccess: (value) => successes.push(value),
+      onError: (err) => errors.push(err),
+      onFinish: () => {
+        finishes++;
+      },
+    },
+  );
+  assert.deepEqual(successes, ["fresh"]);
+  assert.strictEqual(finishes, 1);
 });

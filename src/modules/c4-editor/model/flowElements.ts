@@ -1,5 +1,4 @@
 import { BOUNDARY_ID, c4NodeBounds, type C4Node, type C4Relationship } from "@modules/c4-model";
-import { MarkerType } from "@xyflow/react";
 
 import type { CanvasNode } from "./flowTypes";
 import { C4_CHANGE_SYMBOLS, type C4Highlights } from "./types";
@@ -85,7 +84,7 @@ export function buildFlowElements({
       selectable: false,
       selected: edge.id === edgeId,
       markerEnd: {
-        type: MarkerType.ArrowClosed,
+        type: "arrowclosed" as const,
         width: 20,
         height: 20,
         color: stroke,

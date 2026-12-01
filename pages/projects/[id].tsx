@@ -1,10 +1,11 @@
 import { usePageNavigation } from "@app/usePageNavigation";
 import { useAuth } from "@modules/auth";
 import { useI18n } from "@modules/i18n";
+import type { Project } from "@modules/projects";
 import { PersonalProject } from "@modules/workspace";
 import { LoadingPanel } from "@shared/ui";
 
-export default function ProjectPage() {
+export default function ProjectPage({ project: loadedProject }: { project?: Project }) {
   const { t } = useI18n();
   const {
     selectedProject,
@@ -14,11 +15,12 @@ export default function ProjectPage() {
     markWorkspaceSaved,
   } = usePageNavigation();
   const { currentUser } = useAuth();
-  if (!selectedProject || !currentUser?.id) return <LoadingPanel label={t("common.loading")} />;
+  const activeProject = loadedProject ?? selectedProject;
+  if (!activeProject || !currentUser?.id) return <LoadingPanel label={t("common.loading")} />;
   return (
     <PersonalProject
-      key={currentUser.id + "/" + selectedProject.id}
-      project={selectedProject}
+      key={currentUser.id + "/" + activeProject.id}
+      project={activeProject}
       accountId={currentUser.id}
       isAdmin={currentUser.role === "admin"}
       initialShowStudentList={showingStudentList}

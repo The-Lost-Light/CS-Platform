@@ -1,7 +1,12 @@
 import { I18nProvider } from "@modules/i18n";
 import { RepositoryConnection } from "@modules/repository";
 import { ThemeProvider } from "@modules/theme";
-import { PersonalProject, ProjectWorkspace, StudentWorkspaceList } from "@modules/workspace";
+import {
+  PersonalProject,
+  ProjectWorkspace,
+  shouldAutoSyncRepo,
+  StudentWorkspaceList,
+} from "@modules/workspace";
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "vite-plus/test";
 
@@ -538,4 +543,13 @@ test("ProjectWorkspace retains student navigation and back link in history mode"
   assert.ok(html.includes("Dashboard"));
   assert.ok(html.includes('id="design-tab-readme"'));
   assert.ok(html.includes('id="design-tab-diagram"'));
+});
+
+test("shouldAutoSyncRepo defers initial GitHub sync until the github tab is active outside history mode", () => {
+  assert.isFalse(shouldAutoSyncRepo("assignment", false, "https://github.com/o/r", false));
+  assert.isFalse(shouldAutoSyncRepo("design", false, "https://github.com/o/r", false));
+  assert.isFalse(shouldAutoSyncRepo("github", true, "https://github.com/o/r", false));
+  assert.isFalse(shouldAutoSyncRepo("github", false, "   ", false));
+  assert.isTrue(shouldAutoSyncRepo("github", false, "https://github.com/o/r", false));
+  assert.isFalse(shouldAutoSyncRepo("github", false, "https://github.com/o/r", true));
 });

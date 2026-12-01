@@ -10,6 +10,7 @@ export function useWorkspaceAutosave(
   enabled: boolean,
   onSaved: (revision: string, updatedAt: number) => void,
   onDeadlineLocked?: () => void,
+  onPersisted?: (revision: string, updatedAt: number) => void,
 ) {
   const [status, setStatus] = useState<SaveStatus>(
     snapshot.revision ? "draft.saved" : "draft.empty",
@@ -22,22 +23,24 @@ export function useWorkspaceAutosave(
     createSaveQueue(
       snapshot.draft ?? { designDoc: "", model: emptyModel(), repoUrl: "" },
       snapshot.revision,
-      (revision, batch) => saveDraft(projectId, snapshot.accountId, revision, batch),
+      (revision, batch, options) =>
+        saveDraft(projectId, snapshot.accountId, revision, batch, options),
       onSaved,
       setStatus,
+      onPersisted,
     ),
   );
   useEffect(() => {
     if (!enabled) return;
     const unmount = queue.mount();
     function onVisibilityChange() {
-      if (document.visibilityState === "hidden") void queue.flush();
+      if (document.visibilityState === "hidden") void queue.flush({ keepalive: true });
     }
     function beforeUnload(event: BeforeUnloadEvent) {
       if (queue.hasPendingChanges()) {
         event.preventDefault();
         event.returnValue = true;
-        void queue.flush();
+        void queue.flush({ keepalive: true });
       }
     }
     document.addEventListener("visibilitychange", onVisibilityChange);

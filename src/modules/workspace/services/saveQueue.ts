@@ -32,9 +32,14 @@ function sameItems<T>(before: T[], after: T[]) {
 export function createSaveQueue(
   initial: PersonalWorkspace,
   revision: string | null,
-  write: (revision: string | null, batch: SaveBatch) => Promise<SaveResult>,
+  write: (
+    revision: string | null,
+    batch: SaveBatch,
+    options?: { keepalive?: boolean },
+  ) => Promise<SaveResult>,
   onSaved: (revision: string, updatedAt: number) => void,
   setStatus: (status: SaveStatus) => void,
+  onPersisted?: (revision: string, updatedAt: number) => void,
 ) {
   let editingSession: string | undefined;
   let latest = initial;
@@ -47,13 +52,15 @@ export function createSaveQueue(
   let blocked = false;
   let rejected = false;
   let mounted = false;
+  let keepaliveRequested = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   function schedule(delay: number) {
     if (!timer) timer = setTimeout(() => void flush(), delay);
   }
-  async function flush() {
+  async function flush(options?: { keepalive?: boolean }) {
     clearTimeout(timer);
     timer = undefined;
+    if (options?.keepalive && pending.length) keepaliveRequested = true;
     if (busy || blocked || rejected || !pending.length) return;
     busy = true;
     editingSession ??= crypto.randomUUID();
@@ -64,7 +71,10 @@ export function createSaveQueue(
     };
     if (mounted) setStatus("draft.saving");
     try {
-      const result = await write(version, batch);
+      const useKeepalive = keepaliveRequested || !mounted;
+      const result = await (useKeepalive
+        ? write(version, batch, { keepalive: true })
+        : write(version, batch));
       if (!result.ok) {
         const invalid = result.error === "draft.tooLarge" || result.invalidContent;
         if (invalid && batch.edits.length > 1) {
@@ -94,6 +104,8 @@ export function createSaveQueue(
       batchLimit = MAX_EDITS_PER_SAVE;
       unsentSince = pending.length ? pending[0].editedAt : undefined;
       version = result.revision;
+      if (!pending.length) keepaliveRequested = false;
+      onPersisted?.(version, result.updatedAt);
       if (mounted) {
         onSaved(version, result.updatedAt);
         setStatus(pending.length ? "draft.unsaved" : "draft.saved");
@@ -113,9 +125,11 @@ export function createSaveQueue(
     hasPendingChanges: () => pending.length > 0,
     mount() {
       mounted = true;
+      keepaliveRequested = false;
       return () => {
         mounted = false;
-        void flush();
+        if (pending.length) keepaliveRequested = true;
+        void flush({ keepalive: true });
       };
     },
     update(this: void, change: Partial<PersonalWorkspace>, group?: symbol) {

@@ -1,4 +1,11 @@
-export { listStudentWorkspaces, loadWorkspace, saveWorkspace } from "./store";
+export {
+  commitWorkspace,
+  listStudentWorkspaces,
+  loadWorkspace,
+  loadWorkspaceWriteContext,
+  saveWorkspace,
+  type WorkspaceWriteContext,
+} from "./store";
 export { WORKSPACE_PART_MAX_BYTES, splitWorkspaceContent } from "./parts";
 export {
   latestDesignVersion,

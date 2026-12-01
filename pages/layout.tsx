@@ -1,16 +1,30 @@
-import { AuthProvider, AuthGate, useAuth } from "@modules/auth";
+import { AuthProvider, AuthGate, useAuth, type User } from "@modules/auth";
 
 import "@app/styles/fonts.css";
 import "@app/styles/index.css";
-import { ProjectCatalogProvider } from "@modules/catalog";
+import { ProjectCatalogProvider, type InitialCatalogSnapshot } from "@modules/catalog";
 import { I18nProvider } from "@modules/i18n";
 import { SettingsDialog, SettingsProvider } from "@modules/settings";
-
-import "@xyflow/react/dist/style.css";
 import { ThemeProvider } from "@modules/theme";
-import type { ReactNode } from "react";
+import { SharedContext, useRouter } from "@void/react";
+import { useContext, type ReactNode } from "react";
 
-function SettingsShell({ children }: { children: ReactNode }) {
+interface PageSharedState {
+  sessionUser?: User | null;
+  initialCatalog?: InitialCatalogSnapshot | null;
+}
+
+function SettingsShell({
+  children,
+  initialCatalog,
+  deferCatalog,
+  requireContent,
+}: {
+  children: ReactNode;
+  initialCatalog?: InitialCatalogSnapshot | null;
+  deferCatalog: boolean;
+  requireContent: boolean;
+}) {
   const { currentUser } = useAuth();
   const accountScope = currentUser ? (currentUser.id ?? currentUser.studentId) : null;
 
@@ -18,7 +32,12 @@ function SettingsShell({ children }: { children: ReactNode }) {
     <SettingsProvider>
       <div className="min-h-screen flex flex-col bg-canvas text-on-surface transition-colors duration-200">
         <AuthGate>
-          <ProjectCatalogProvider>
+          <ProjectCatalogProvider
+            userId={currentUser?.id}
+            initialCatalog={initialCatalog}
+            deferFetch={deferCatalog}
+            requireContent={requireContent}
+          >
             <main className="flex-1">{children}</main>
           </ProjectCatalogProvider>
         </AuthGate>
@@ -41,11 +60,23 @@ function SettingsShell({ children }: { children: ReactNode }) {
 }
 
 export default function Layout({ children }: { children: ReactNode }) {
+  const shared = useContext(SharedContext) as PageSharedState | null;
+  const router = useRouter();
+  const path = typeof router?.path === "string" ? router.path : "";
+  const deferCatalog = path.startsWith("/projects/");
+  const requireContent = path === "/admin";
+
   return (
     <ThemeProvider>
       <I18nProvider>
-        <AuthProvider>
-          <SettingsShell>{children}</SettingsShell>
+        <AuthProvider initialUser={shared?.sessionUser}>
+          <SettingsShell
+            initialCatalog={shared?.initialCatalog}
+            deferCatalog={deferCatalog}
+            requireContent={requireContent}
+          >
+            {children}
+          </SettingsShell>
         </AuthProvider>
       </I18nProvider>
     </ThemeProvider>

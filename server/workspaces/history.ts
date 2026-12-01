@@ -60,9 +60,14 @@ export async function prepareDesignHistory(
   savedDraft: DesignEdit | null,
   edits: DesignEdit[],
   editingSession?: string,
+  preloaded?: { version: number; head: Awaited<ReturnType<typeof readStoredVersion>> },
 ) {
-  let version = await latestDesignVersion(userId, projectId);
-  const head = version ? await readStoredVersion(userId, projectId, version) : null;
+  let version = preloaded ? preloaded.version : await latestDesignVersion(userId, projectId);
+  const head = preloaded
+    ? preloaded.head
+    : version
+      ? await readStoredVersion(userId, projectId, version)
+      : null;
   if (version && !head) throw new Error("Missing design history head");
   let doc = head?.designDoc ?? "";
   let modelText = head?.modelText ?? JSON.stringify(emptyModel());
@@ -104,7 +109,7 @@ export async function prepareDesignHistory(
   return { statements, version };
 }
 
-async function readStoredVersion(userId: string, projectId: string, version: number) {
+export async function readStoredVersion(userId: string, projectId: string, version: number) {
   const scope = key(userId, projectId);
   const rows = await db
     .select({

@@ -49,16 +49,21 @@ function catalogQueries() {
   ] as const;
 }
 
-function assembleCatalog(
-  rows: Array<{ id: string; index: number; data: StoredProjectData }>,
-  files: Array<ProjectAttachment & { projectId: string }>,
-): Project[] {
+function groupAttachmentsByProject(files: Array<ProjectAttachment & { projectId: string }>) {
   const attachments = new Map<string, ProjectAttachment[]>();
   for (const { projectId, ...file } of files) {
     const group = attachments.get(projectId) ?? [];
     group.push(file);
     attachments.set(projectId, group);
   }
+  return attachments;
+}
+
+function assembleCatalog(
+  rows: Array<{ id: string; index: number; data: StoredProjectData }>,
+  files: Array<ProjectAttachment & { projectId: string }>,
+): Project[] {
+  const attachments = groupAttachmentsByProject(files);
   return rows.map(({ id, data }, idx) => ({
     id,
     index: idx + 1,
@@ -68,6 +73,22 @@ function assembleCatalog(
     content: data.content,
     attachments: attachments.get(id) ?? [],
   }));
+}
+
+function collectWorkspaceStatuses(
+  catalog: Project[],
+  userWorkspaces: Array<{ projectId: string; updatedAt: number }>,
+): Record<string, ProjectWorkspaceStatus> {
+  const visibleIds = new Set(catalog.map((project) => project.id));
+  const workspaceStatuses: Record<string, ProjectWorkspaceStatus> = {};
+  for (const row of userWorkspaces) {
+    if (!visibleIds.has(row.projectId)) continue;
+    workspaceStatuses[row.projectId] = {
+      hasWorkspace: true,
+      updatedAt: row.updatedAt,
+    };
+  }
+  return workspaceStatuses;
 }
 
 export async function listProjects() {
@@ -89,16 +110,94 @@ export async function listCatalog(
       .where(eq(workspaces.userId, userId)),
   ]);
   const catalog = assembleCatalog(rows, files);
-  const visibleIds = new Set(catalog.map((project) => project.id));
-  const workspaceStatuses: Record<string, ProjectWorkspaceStatus> = {};
-  for (const row of userWorkspaces) {
-    if (!visibleIds.has(row.projectId)) continue;
-    workspaceStatuses[row.projectId] = {
-      hasWorkspace: true,
-      updatedAt: row.updatedAt,
-    };
-  }
-  return { projects: catalog, workspaceStatuses };
+  return {
+    projects: catalog,
+    workspaceStatuses: collectWorkspaceStatuses(catalog, userWorkspaces),
+  };
+}
+
+function catalogSummaryQueries() {
+  return [
+    db
+      .select({
+        id: projects.id,
+        index: projects.index,
+        title: sql<string>`json_extract(${projects.data}, '$.title')`,
+        dueDate: sql<string>`json_extract(${projects.data}, '$.dueDate')`,
+        points: sql<number>`json_extract(${projects.data}, '$.points')`,
+      })
+      .from(projects)
+      .where(eq(projects.deleted, false))
+      .orderBy(projects.index),
+    db
+      .select({ projectId: projectAttachments.projectId, ...attachmentMetadata })
+      .from(projectAttachments)
+      .where(eq(projectAttachments.deleted, false))
+      .orderBy(
+        projectAttachments.projectId,
+        projectAttachments.name,
+        projectAttachments.attachmentId,
+      ),
+  ] as const;
+}
+
+export async function listCatalogSummary(
+  userId?: string,
+): Promise<{ projects: Project[]; workspaceStatuses: Record<string, ProjectWorkspaceStatus> }> {
+  const [rows, files, userWorkspaces] = userId
+    ? await db.batch([
+        ...catalogSummaryQueries(),
+        db
+          .select({ projectId: workspaces.projectId, updatedAt: workspaces.updatedAt })
+          .from(workspaces)
+          .where(eq(workspaces.userId, userId)),
+      ])
+    : [...(await db.batch([...catalogSummaryQueries()])), []];
+  const attachments = groupAttachmentsByProject(files);
+  const catalog = rows.map((row, idx) => ({
+    id: row.id,
+    index: idx + 1,
+    title: row.title ?? "",
+    dueDate: row.dueDate ?? "",
+    points: Number(row.points ?? 0),
+    content: "",
+    attachments: attachments.get(row.id) ?? [],
+  }));
+  return {
+    projects: catalog,
+    workspaceStatuses: userId ? collectWorkspaceStatuses(catalog, userWorkspaces) : {},
+  };
+}
+
+export async function getProjectById(id: string): Promise<Project | null> {
+  if (!id) return null;
+  const [rows, files] = await db.batch([
+    db
+      .select({
+        id: projects.id,
+        index: sql<number>`(SELECT COUNT(*) FROM "course_project" AS "active" WHERE "active"."deleted" = 0 AND "active"."project_index" <= "course_project"."project_index")`,
+        data: projects.data,
+      })
+      .from(projects)
+      .where(and(eq(projects.id, id), eq(projects.deleted, false)))
+      .limit(1),
+    db
+      .select(attachmentMetadata)
+      .from(projectAttachments)
+      .where(and(eq(projectAttachments.deleted, false), eq(projectAttachments.projectId, id)))
+      .orderBy(projectAttachments.name, projectAttachments.attachmentId),
+  ]);
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    index: row.index,
+    title: row.data.title,
+    dueDate: row.data.dueDate,
+    points: row.data.points,
+    content: row.data.content,
+    attachments: files,
+  };
 }
 
 export async function getProjectDeadline(id: string): Promise<{ dueDate: string } | null> {

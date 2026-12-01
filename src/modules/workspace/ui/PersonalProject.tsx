@@ -11,7 +11,7 @@ import {
   sortStudentWorkspaces,
   type StudentStatusFilter,
 } from "../model/studentList";
-import { type HistoryTab } from "./DesignHistory";
+import type { HistoryTab } from "./DesignHistory";
 import { ProjectWorkspace, type StudentNavigation } from "./ProjectWorkspace";
 import { StudentWorkspaceList } from "./StudentWorkspaceList";
 

@@ -23,34 +23,34 @@
     "@fontsource/inter": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/noto-sans-tc": "^5.3.1",
-    "@void/react": "1.11.0",
+    "@void/react": "1.12.2",
     "@xyflow/react": "^13.0.2",
-    "better-auth": "1.7.27",
+    "better-auth": "1.7.29",
     "diff": "^9.0.0",
-    "lucide-react": "^1.78.0",
+    "lucide-react": "^1.84.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@rolldown/plugin-babel": "^0.3.1",
+    "@rolldown/plugin-babel": "^0.3.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/hast": "^3.0.5",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "babel-plugin-react-compiler": "^1.0.0",
     "tailwindcss": "^4.3.5",
     "vite": "catalog:",
     "vite-plus": "catalog:",
-    "void": "1.11.0"
+    "void": "1.12.2"
   },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "^12.23.0",
+      "version": "^12.25.1",
       "onFail": "download"
     }
   },

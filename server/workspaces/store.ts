@@ -1,4 +1,4 @@
-import { workspaces, workspaceParts } from "@db/schema";
+import { designVersions, projects, workspaces, workspaceParts } from "@db/schema";
 import { validateC4File } from "@modules/c4-model";
 import type {
   DesignEdit,
@@ -11,8 +11,16 @@ import { availableProject, projectExists } from "@server/projects";
 import { db, eq, sql, and } from "void/db";
 
 import { userTable } from "../../.void/better-auth-schema";
-import { prepareDesignHistory } from "./history";
+import { prepareDesignHistory, readStoredVersion } from "./history";
 import { splitWorkspaceContent } from "./parts";
+
+export interface WorkspaceWriteContext {
+  dueDate: string;
+  revision: string | null;
+  updatedAt: number | null;
+  historyVersion: number | null;
+  latestVersion: number;
+}
 
 const workspaceKey = (userId: string, projectId: string) =>
   and(eq(workspaces.userId, userId), eq(workspaces.projectId, projectId));
@@ -86,6 +94,68 @@ export async function listStudentWorkspaces(
   }));
 }
 
+export async function loadWorkspaceWriteContext(
+  userId: string,
+  projectId: string,
+): Promise<WorkspaceWriteContext | null> {
+  const row = await db.get<{
+    dueDate: string;
+    userActive: number;
+    revision: string | null;
+    updatedAt: number | null;
+    historyVersion: number | null;
+    latestVersion: number;
+  }>(sql`
+    SELECT
+      COALESCE(json_extract(${projects.data}, '$.dueDate'), '') AS dueDate,
+      EXISTS (
+        SELECT 1 FROM ${userTable}
+        WHERE ${userTable.id} = ${userId} AND ${userTable.deleted} = 0
+      ) AS userActive,
+      ${workspaces.revision} AS revision,
+      ${workspaces.updatedAt} AS updatedAt,
+      ${workspaces.historyVersion} AS historyVersion,
+      COALESCE((
+        SELECT MAX(${designVersions.version})
+        FROM ${designVersions}
+        WHERE ${designVersions.userId} = ${userId} AND ${designVersions.projectId} = ${projects.id}
+      ), 0) AS latestVersion
+    FROM ${projects}
+    LEFT JOIN ${workspaces}
+      ON ${workspaces.projectId} = ${projects.id} AND ${workspaces.userId} = ${userId}
+    WHERE ${projects.id} = ${projectId} AND ${projects.deleted} = 0
+  `);
+  if (!row || !row.userActive) return null;
+  return {
+    dueDate: row.dueDate,
+    revision: row.revision ?? null,
+    updatedAt: row.updatedAt ?? null,
+    historyVersion: row.historyVersion ?? null,
+    latestVersion: row.latestVersion ?? 0,
+  };
+}
+
+async function loadWorkspaceDraftByRevision(revision: string): Promise<PersonalWorkspace | null> {
+  const rows = await db
+    .select({ content: workspaceParts.content })
+    .from(workspaceParts)
+    .where(eq(workspaceParts.revision, revision))
+    .orderBy(workspaceParts.part);
+  if (!rows.length) return null;
+  const draft: PersonalWorkspace = JSON.parse(rows.map((row) => row.content).join(""));
+  draft.model = validateC4File(draft.model);
+  return draft;
+}
+
+function isIntactModelText(modelText: string): boolean {
+  try {
+    validateC4File(JSON.parse(modelText));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function saveWorkspace(
   userId: string,
   projectId: string,
@@ -95,12 +165,20 @@ export async function saveWorkspace(
   edits: DesignEdit[],
   revision: string = crypto.randomUUID(),
   editingSession?: string,
+  preloaded?: { version: number; head: Awaited<ReturnType<typeof readStoredVersion>> },
 ) {
   const projectAvailable = sql`${availableProject(projectId)} AND EXISTS (
     SELECT 1 FROM ${userTable} WHERE ${userTable.id} = ${userId} AND ${userTable.deleted} = 0
   )`;
   const updatedAt = Date.now();
-  const history = await prepareDesignHistory(userId, projectId, savedDraft, edits, editingSession);
+  const history = await prepareDesignHistory(
+    userId,
+    projectId,
+    savedDraft,
+    edits,
+    editingSession,
+    preloaded,
+  );
   const content = JSON.stringify(draft);
   const partInserts = splitWorkspaceContent(content).map((chunk, part) =>
     db.insert(workspaceParts).values({ revision, part, content: chunk }),
@@ -134,4 +212,41 @@ export async function saveWorkspace(
     throw error;
   }
   return { status: "saved", revision, updatedAt } as const;
+}
+
+export async function commitWorkspace(
+  userId: string,
+  projectId: string,
+  context: WorkspaceWriteContext,
+  draft: PersonalWorkspace,
+  edits: DesignEdit[],
+  revision: string = crypto.randomUUID(),
+  editingSession?: string,
+) {
+  const head = context.latestVersion
+    ? await readStoredVersion(userId, projectId, context.latestVersion)
+    : null;
+  if (context.latestVersion && !head) throw new Error("Missing design history head");
+  const needsSavedDraft =
+    context.revision !== null &&
+    context.updatedAt !== null &&
+    (context.historyVersion === null ||
+      context.historyVersion !== context.latestVersion ||
+      (head !== null && !isIntactModelText(head.modelText)));
+  let savedDraft: DesignEdit | null = null;
+  if (needsSavedDraft && context.revision !== null && context.updatedAt !== null) {
+    const storedDraft = await loadWorkspaceDraftByRevision(context.revision);
+    if (storedDraft) savedDraft = { ...storedDraft, editedAt: context.updatedAt };
+  }
+  return saveWorkspace(
+    userId,
+    projectId,
+    context.revision,
+    draft,
+    savedDraft,
+    edits,
+    revision,
+    editingSession,
+    { version: context.latestVersion, head },
+  );
 }

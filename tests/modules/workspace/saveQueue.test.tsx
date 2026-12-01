@@ -260,3 +260,68 @@ test("grouped updates coalesce within 1.5s and flush within 5s while discrete ed
     vi.useRealTimers();
   }
 });
+
+test("unmount and keepalive flushes notify onPersisted after unmount and bound keepalive payloads", async () => {
+  vi.useFakeTimers();
+  try {
+    let finishFirst!: (result: SaveResult) => void;
+    const write = vi
+      .fn<
+        (
+          revision: string | null,
+          batch: SaveBatch,
+          options?: { keepalive?: boolean },
+        ) => Promise<SaveResult>
+      >()
+      .mockImplementationOnce(
+        () =>
+          new Promise<SaveResult>((resolve) => {
+            finishFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ ok: true, revision: "rev-2", updatedAt: 2000 });
+    const saved = vi.fn();
+    const persisted = vi.fn();
+    const queue = createSaveQueue(template, null, write, saved, vi.fn(), persisted);
+    const unmount = queue.mount();
+
+    queue.update({ designDoc: "first" });
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(write.mock.calls.length, 1);
+    assert.isUndefined(write.mock.calls[0][2]);
+
+    queue.update({ designDoc: "second" });
+    unmount();
+
+    finishFirst({ ok: true, revision: "rev-1", updatedAt: 1000 });
+    await vi.advanceTimersByTimeAsync(0);
+    assert.equal(write.mock.calls.length, 2);
+    assert.deepEqual(write.mock.calls[1][2], { keepalive: true });
+    assert.equal(saved.mock.calls.length, 0);
+    assert.deepEqual(persisted.mock.calls, [
+      ["rev-1", 1000],
+      ["rev-2", 2000],
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+
+  const batch: SaveBatch = {
+    writeId: "write-keepalive",
+    editingSession: "sess-keepalive",
+    edits: [{ draft: template, editedAt: 1000 }],
+  };
+  using transport = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => Response.json({ revision: "rev-k", updatedAt: 1000 }));
+  await saveDraft("proj-1", "user-1", null, batch, { keepalive: true });
+  assert.strictEqual(transport.mock.calls[0]?.[1]?.keepalive, true);
+
+  const largeBatch: SaveBatch = {
+    writeId: "write-large",
+    editingSession: "sess-large",
+    edits: [{ draft: { ...template, designDoc: "x".repeat(61 * 1024) }, editedAt: 2000 }],
+  };
+  await saveDraft("proj-1", "user-1", "rev-k", largeBatch, { keepalive: true });
+  assert.strictEqual(transport.mock.calls[1]?.[1]?.keepalive, false);
+});

@@ -1,5 +1,11 @@
 import { C4ChangeBadge, C4SubtreePills } from "@modules/c4-editor";
-import { canExploreC4Node, type C4File, type C4Node, type C4Relationship } from "@modules/c4-model";
+import {
+  canExploreC4Node,
+  toC4NodeMap,
+  type C4File,
+  type C4Node,
+  type C4Relationship,
+} from "@modules/c4-model";
 import { useI18n, type MessageKey } from "@modules/i18n";
 import type { ReactNode } from "react";
 
@@ -92,11 +98,13 @@ export function ModelSummary({
   const relationships = changes
     ? level.relationships.filter((edge) => changes.relationships.has(edge.id))
     : level.relationships;
-  const nestedNodes = changes
-    ? level.nodes.filter(
-        (node) => changes.subtrees.has(node.id) && canExploreC4Node(allNodes, node.id),
-      )
-    : [];
+  const allNodesById = changes ? toC4NodeMap(allNodes) : null;
+  const nestedNodes =
+    changes && allNodesById
+      ? level.nodes.filter(
+          (node) => changes.subtrees.has(node.id) && canExploreC4Node(allNodesById, node.id),
+        )
+      : [];
   const nestedSection = nestedNodes.length > 0 && (
     <div>
       <h4 className="font-semibold">

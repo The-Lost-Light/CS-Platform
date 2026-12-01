@@ -491,8 +491,9 @@
 }
 
 @theme {
-  --font-sans: "Inter", "Noto Sans TC", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo;
+  --font-sans: "Inter Variable", "Noto Sans TC Variable", system-ui, -apple-system, sans-serif;
+  --font-mono:
+    "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --shadow-m3-1: var(--elevation-1);
   --shadow-m3-2: var(--elevation-2);

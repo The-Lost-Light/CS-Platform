@@ -1,5 +1,6 @@
 export {
   type C4Node,
+  type C4NodeMap,
   type C4Relationship,
   C4_MAX_LEVELS,
   C4_MAX_NODES,
@@ -12,6 +13,7 @@ export {
   createC4NodeInScope,
   overlapsC4Boundary,
   removeC4Nodes,
+  toC4NodeMap,
   SCOPE_OFFSET,
   BOUNDARY_ID,
 } from "./c4";

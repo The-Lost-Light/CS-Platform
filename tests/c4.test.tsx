@@ -5,6 +5,7 @@ import {
   createC4NodeInScope,
   overlapsC4Boundary,
   removeC4Nodes,
+  toC4NodeMap,
   type C4Node,
 } from "@modules/c4-model";
 import { assert, test } from "vite-plus/test";
@@ -182,4 +183,53 @@ test("createC4NodeInScope stops at C4_MAX_NODES", () => {
   assert.ok(createC4NodeInScope(atLimitMinusOne, "", "last", "Last"));
   const atLimit = [...atLimitMinusOne, { ...nodes[0], id: "last", parentId: null, y: 0 }];
   assert.strictEqual(createC4NodeInScope(atLimit, "", "overflow", "Overflow"), undefined);
+});
+
+test("toC4NodeMap serves canExploreC4Node and c4Drilldown and removeC4Nodes cascades linearly via BFS", () => {
+  const base = nodes[0];
+  const tree: C4Node[] = [
+    { ...base, id: "sys-1", kind: "system", category: "system", parentId: null },
+    { ...base, id: "ctr-1", kind: "container", category: "container", parentId: "sys-1" },
+    { ...base, id: "cmp-1", kind: "component", category: "component", parentId: "ctr-1" },
+    { ...base, id: "code-1", kind: "code", category: "code", parentId: "cmp-1" },
+    { ...base, id: "sys-2", kind: "system", category: "system", parentId: null },
+    { ...base, id: "person-1", kind: "person", category: "person", parentId: null },
+  ];
+  const byId = toC4NodeMap(tree);
+  assert.strictEqual(toC4NodeMap(byId), byId);
+
+  assert.strictEqual(canExploreC4Node(byId, ""), false);
+  assert.strictEqual(canExploreC4Node(byId, "sys-1"), true);
+  assert.strictEqual(canExploreC4Node(byId, "ctr-1"), true);
+  assert.strictEqual(canExploreC4Node(byId, "cmp-1"), true);
+  assert.strictEqual(canExploreC4Node(byId, "code-1"), false);
+  assert.strictEqual(canExploreC4Node(byId, "missing"), false);
+
+  const level = c4Drilldown(tree, "cmp-1", byId);
+  assert.deepStrictEqual(
+    level.path.map((node) => node.id),
+    ["sys-1", "ctr-1", "cmp-1"],
+  );
+  assert.strictEqual(level.scope?.id, "cmp-1");
+  assert.deepStrictEqual(
+    level.visible.map((node) => node.id),
+    ["code-1"],
+  );
+
+  // Deleting an ancestor together with a selected descendant removes the full subtree without duplicating work.
+  assert.deepStrictEqual(
+    removeC4Nodes(tree, ["sys-1", "ctr-1", "sys-2"]).map((node) => node.id),
+    ["person-1"],
+  );
+
+  // Malformed cyclic parent pointers terminate cleanly during BFS cascading deletion.
+  const cyclic: C4Node[] = [
+    { ...base, id: "a", parentId: "b" },
+    { ...base, id: "b", parentId: "a" },
+    { ...base, id: "keep", parentId: null },
+  ];
+  assert.deepStrictEqual(
+    removeC4Nodes(cyclic, ["a"]).map((node) => node.id),
+    ["keep"],
+  );
 });

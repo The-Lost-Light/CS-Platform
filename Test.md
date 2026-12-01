@@ -1,17 +1,17 @@
 # 課程作業平台測試清冊
 
-**最近同步**　2026-12-01 完成七項中優先優化與測試擴充：確認 `tests/` 共 31 個測試與資料檔、25 個測試檔、201 個具名案例及 2 支整合腳本；實測 `.\node_modules\.bin\vp.CMD fmt`（235 檔）、`.\node_modules\.bin\vp.CMD check`（235 檔格式化與 212 檔 lint／型別零警告錯誤）、`.\node_modules\.bin\vp.CMD test run`（25/25 檔、201/201 案全數通過）與 `.\node_modules\.bin\vp.CMD build`（正式建置通過，含 `void.config.ts` `<head>` 啟動腳本與 `C4Diagram`／`DesignHistory` 懶載入分割；未重跑本機 HTTP 整合腳本）。
+**最近同步**　2026-12-01 完成低優先優化、整合清理強化與真實 DOM 測試擴充：核對 `tests/` 共 32 個測試與資料檔、26 個測試檔、207 個具名案例及 2 支整合腳本；實測 `.\node_modules\.bin\vp.cmd fmt`（236 檔）、`.\node_modules\.bin\vp.cmd check`（236 檔格式化與 213 檔 lint／型別零警告錯誤）、`.\node_modules\.bin\vp.cmd test run`（26/26 檔、207/207 案全數通過）、`.\node_modules\.bin\vp.cmd build`（正式建置通過；`.woff` 歸零、`.woff2` 117 檔、`layout-B1v3Rx9Y.css` 降至 223,619 B）與 `node --check tests/integration/test-auth.mjs`（語法檢查通過；本回合未重跑需連線之本機 HTTP 整合服務）。
 
-`tests/` 共 31 個檔案。Vite+ 收集其中 25 個測試檔，實際登錄 **201 個案例**。另有 2 支以 HTTP 連本機服務的整合腳本，以及 4 個提供資料／資料庫的 fixture。本文逐一列出可獨立執行的具名案例。兩支腳本從頭執行到尾，另依斷言順序列出情境。架構與功能對照見 [Architecture.md](Architecture.md)。
+`tests/` 共 32 個檔案。Vite+ 收集其中 26 個測試檔，實際登錄 **207 個案例**。另有 2 支以 HTTP 連本機服務的整合腳本，以及 4 個提供資料／資料庫的 fixture。本文逐一列出可獨立執行的具名案例。兩支腳本從頭執行到尾，另依斷言順序列出情境。架構與功能對照見 [Architecture.md](Architecture.md)。
 
-| 範圍                                  | 檔案 | 案例與本次驗證                                                         |
-| ------------------------------------- | ---: | ---------------------------------------------------------------------- |
-| `tests/*.test.ts`、`tests/*.test.tsx` |   15 | 114 案，通過。涵蓋模組邊界、驗證、資料庫、服務、領域模型與跨畫面行為。 |
-| `tests/modules/**/*.test.*`           |   10 | 87 案，通過。涵蓋帳號、管理、設定、C4 編輯器、倉庫與工作區。           |
-| `tests/integration/*.mjs`             |    2 | 已核對兩支本機 HTTP 整合腳本情境與行號一致，本回合未重跑本機實例。     |
-| `tests/fixtures/*.ts`                 |    4 | 支援測試的輸入與 SQLite 工廠，未登錄獨立案例。                         |
+| 範圍                                  | 檔案 | 案例與本次驗證                                                                                        |
+| ------------------------------------- | ---: | ----------------------------------------------------------------------------------------------------- |
+| `tests/*.test.ts`、`tests/*.test.tsx` |   16 | 120 案，通過。涵蓋模組邊界、驗證、資料庫、服務、領域模型、真實 DOM 與跨頁行為。                       |
+| `tests/modules/**/*.test.*`           |   10 | 87 案，通過。涵蓋帳號、管理、設定、C4 編輯器、倉庫與工作區。                                          |
+| `tests/integration/*.mjs`             |    2 | 已核對兩支本機 HTTP 整合腳本（含 `test-auth.mjs` 動態期限／`finally` 與行號），本回合未重跑本機實例。 |
+| `tests/fixtures/*.ts`                 |    4 | 支援測試的輸入與 SQLite 工廠，未登錄獨立案例。                                                        |
 
-**執行方式。** 在專案根目錄安裝鎖檔依賴並完成 `pnpm run Prepare` 後，可用以下指令。`vite.config.ts` 指定 Node 環境與 `tests/**/*.test.{ts,tsx}`。測試使用 `vite-plus/test`。最近一次記錄的 `vp test run` 結果為 **25/25 檔、201/201 案通過**。UI 案例主要檢查 React 靜態輸出，部分直接呼叫事件 handler。SQLite 查詢計畫使用記憶體資料庫，GitHub 服務使用可控的 HTTP 回應。
+**執行方式。** 在專案根目錄安裝鎖檔依賴並完成 `pnpm run Prepare` 後，可用以下指令。`vite.config.ts` 預設指定 Node 環境與 `tests/**/*.test.{ts,tsx}`，而 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx) 另透過檔案頂端 `@vitest-environment happy-dom` 執行真實瀏覽器 DOM 生命週期與互動斷言。測試使用 `vite-plus/test`。最近一次記錄的 `vp test run` 結果為 **26/26 檔、207/207 案通過**。其餘 UI 案例主要檢查 React 靜態輸出，部分直接呼叫事件 handler；SQLite 查詢計畫使用記憶體資料庫，GitHub 服務使用可控的 HTTP 回應。
 
 ```sh
 pnpm exec vp test run
@@ -25,12 +25,12 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 
 | 功能群組                          | 測試檔 | 具名案例 |
 | --------------------------------- | -----: | -------: |
-| [跨模組、登入與帳號](#group-1)    |      5 |       32 |
+| [跨模組、登入與帳號](#group-1)    |      5 |       33 |
 | [專案、期限與資料庫](#group-2)    |      5 |       23 |
 | [個人工作區與儲存](#group-3)      |      5 |       49 |
-| [C4 模型與畫布](#group-4)         |      5 |       37 |
+| [C4 模型與畫布](#group-4)         |      5 |       38 |
 | [GitHub 服務與瀏覽介面](#group-5) |      2 |       30 |
-| [語系、設定與共用元件](#group-6)  |      3 |       30 |
+| [語系、設定與共用元件](#group-6)  |      4 |       34 |
 
 另見[本機 HTTP 整合腳本](#local)與[共用測試資料](#fixtures)。
 
@@ -38,16 +38,17 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 
 ## 跨模組、登入與帳號
 
-### 模組邊界（4 案）
+### 模組邊界（5 案）
 
 從磁碟讀取 TypeScript 原始碼，以 tsconfig 別名、相對路徑與 index 檔解析匯入圖。範圍含 src、pages、routes、server、db、tests 與 auth.ts。 [tests/architecture.test.tsx](tests/architecture.test.tsx)
 
-|   # | 原始案例名稱                                                                                                             | 輸入、操作與預期結果                                                                                                                                                                                                                  |
-| --: | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|   1 | [cross-feature imports use the public index, including route handlers and type imports](tests/architecture.test.tsx#L54) | 逐一確認前後端功能目錄有公開 index.ts。比對每條跨功能依賴（含路由、型別與 mock）。同模組的 tests/modules 可直接引用被測實作。                                                                                                         |
-|   2 | [shared utilities, domain rules and client features respect their layers](tests/architecture.test.tsx#L71)               | 檢查 shared 的內部依賴只能指回 shared、前端不能引用 server／D1、功能模組不能依賴 app。model 不得引用 UI、hooks、services 或 React，並檢查 React Flow 例外及服務層方向。                                                               |
-|   3 | [files and features have no dependency cycles, including type imports](tests/architecture.test.tsx#L106)                 | 分別走訪檔案圖及壓縮後的功能模組圖，追蹤當前遞迴路徑，兩者皆須無循環，型別引用也計入。                                                                                                                                                |
-|   4 | [lazy-loaded C4 diagram and design history boundaries stay free of static imports](tests/architecture.test.tsx#L122)     | 檢查 `c4-editor/index.ts`、`C4Architect.tsx`、`useC4Editor.ts`、`flowElements.ts` 與 `pages/layout.tsx` 不含對 `C4Diagram` 或執行期／樣式 `@xyflow/react` 的靜態匯入，且 `ProjectWorkspace.tsx` 不含對 `DesignHistory` 的靜態值匯入。 |
+|   # | 原始案例名稱                                                                                                                      | 輸入、操作與預期結果                                                                                                                                                                                                                  |
+| --: | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|   1 | [cross-feature imports use the public index, including route handlers and type imports](tests/architecture.test.tsx#L54)          | 逐一確認前後端功能目錄有公開 index.ts。比對每條跨功能依賴（含路由、型別與 mock）。同模組的 tests/modules 可直接引用被測實作。                                                                                                         |
+|   2 | [shared utilities, domain rules and client features respect their layers](tests/architecture.test.tsx#L71)                        | 檢查 shared 的內部依賴只能指回 shared、前端不能引用 server／D1、功能模組不能依賴 app。model 不得引用 UI、hooks、services 或 React，並檢查 React Flow 例外及服務層方向。                                                               |
+|   3 | [files and features have no dependency cycles, including type imports](tests/architecture.test.tsx#L106)                          | 分別走訪檔案圖及壓縮後的功能模組圖，追蹤當前遞迴路徑，兩者皆須無循環，型別引用也計入。                                                                                                                                                |
+|   4 | [lazy-loaded C4 diagram and design history boundaries stay free of static imports](tests/architecture.test.tsx#L122)              | 檢查 `c4-editor/index.ts`、`C4Architect.tsx`、`useC4Editor.ts`、`flowElements.ts` 與 `pages/layout.tsx` 不含對 `C4Diagram` 或執行期／樣式 `@xyflow/react` 的靜態匯入，且 `ProjectWorkspace.tsx` 不含對 `DesignHistory` 的靜態值匯入。 |
+|   5 | [app font entrypoint imports only variable woff2 packages and avoids static fontsource weights](tests/architecture.test.tsx#L150) | 確認 `src/app/styles/fonts.css` 不含靜態 `@fontsource/` 匯入且僅匯入三個 `@fontsource-variable/*` 套件，並檢查 `tokens.css` 的 `--font-sans`／`--font-mono` 與 `base.css` 變數引用一致。                                              |
 
 ### 登入與建帳（7 案）
 
@@ -113,12 +114,12 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 
 直接呼叫共用的 parseProjectInput，再用 FormData 與 Request 驗證後端讀取流程。 [tests/projectInput.test.tsx](tests/projectInput.test.tsx)
 
-|   # | 原始案例名稱                                                                                                                                | 輸入、操作與預期結果                                                                                                                     |
-| --: | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-|   1 | [project creation normalizes fields and preserves Markdown without accepting student data or supplied IDs](tests/projectInput.test.tsx#L11) | 合法題目去除標題兩端空白，保留 Markdown 縮排與最後換行。回傳的可寫欄位排除外部供應的 ID、序號、建立者、舊欄位、初始學生 README 與 Repo。 |
-|   2 | [invalid project input cannot reach storage](tests/projectInput.test.tsx#L35)                                                               | 空白標題、不存在的日期、24:00、負分、非整數或字串配分、非文字或逾 40,000 的內容，以及非合法物件結構均回 null。                           |
-|   3 | [optional project fields can remain empty](tests/projectInput.test.tsx#L50)                                                                 | 截止日與題目說明可同時留空，仍產生合法專案輸入並保留空字串內容。                                                                         |
-|   4 | [project edits enforce the attachment limits across retained files and new uploads](tests/projectInput.test.tsx#L60)                        | 從已佔 5 MiB 減 1 byte 的保留檔出發，加 1 byte 及空檔至數量上限可接受。多 1 byte 或使總數超過 8 則拒絕。                                 |
+|   # | 原始案例名稱                                                                                                                                | 輸入、操作與預期結果                                                                                                                                             |
+| --: | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|   1 | [project creation normalizes fields and preserves Markdown without accepting student data or supplied IDs](tests/projectInput.test.tsx#L11) | 合法題目去除標題兩端空白，保留 Markdown 縮排與最後換行。回傳的可寫欄位排除外部供應的 ID、序號、建立者、舊欄位、初始學生 README 與 Repo。                         |
+|   2 | [invalid project input cannot reach storage](tests/projectInput.test.tsx#L35)                                                               | 空白標題、非閏年 `2026-02-29`、不存在的日期、空白分隔 `2026-12-20 23:59`、24:00、負分、非整數或字串配分、非文字或逾 40,000 的內容，以及非合法物件結構均回 null。 |
+|   3 | [optional project fields can remain empty](tests/projectInput.test.tsx#L52)                                                                 | 截止日與題目說明可同時留空且保留空字串內容；另驗證閏年 `2028-02-29T23:59` 正規化為 `"2028-02-29 23:59"`。                                                        |
+|   4 | [project edits enforce the attachment limits across retained files and new uploads](tests/projectInput.test.tsx#L68)                        | 從已佔 5 MiB 減 1 byte 的保留檔出發，加 1 byte 及空檔至數量上限可接受。多 1 byte 或使總數超過 8 則拒絕。                                                         |
 
 ### 台北截止時間（4 案）
 
@@ -259,22 +260,23 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 
 ## C4 模型與畫布
 
-### C4 階層與幾何規則（10 案）
+### C4 階層與幾何規則（11 案）
 
 使用 sampleC4Nodes 及額外構造的節點樹直接檢查領域函式。 [tests/c4.test.tsx](tests/c4.test.tsx)
 
-|   # | 原始案例名稱                                                                                                     | 輸入、操作與預期結果                                                                                                                      |
-| --: | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-|   1 | [new nodes are placed below the full height of resized siblings](tests/c4.test.tsx#L14)                          | 同層已有手動調高的節點，新節點預設 y 由既有節點下緣計算，範例落在 750。                                                                   |
-|   2 | [an empty node opens its own boundary and accepts its first child](tests/c4.test.tsx#L22)                        | 進入尚無孩子的資料庫節點，有自己的空邊界。新增第一個 component 後可在該範圍看到它。                                                       |
-|   3 | [new nodes belong to the current scope and infer their C4 level](tests/c4.test.tsx#L39)                          | 分別在根層、system、container 等範圍建立新節點，檢查 kind、parentId 與可見集合。不存在的範圍及 code 葉節點不可建立子項，person 可有子項。 |
-|   4 | [creation preserves the requested position and stops at four levels regardless of kind](tests/c4.test.tsx#L67)   | 保留指定的分數、負值座標。四層鏈即使替換其 kind 也不能建立第五層，麵包屑最多含三層父項。                                                  |
-|   5 | [drilldown hides enclosing peers by default and keeps them available for manual addition](tests/c4.test.tsx#L88) | 逐層展開只顯示直屬子節點，不重複帶入父層、同層鄰居或其他系統。核對可見節點及父層路徑。                                                    |
-|   6 | [missing or deleted scope returns to context without stale boundary or breadcrumbs](tests/c4.test.tsx#L123)      | 不存在或已刪除的 scope 回到根視圖，scope 為 undefined、路徑為空，僅列出無父節點的元素。                                                   |
-|   7 | [removing a system recursively removes descendants including code elements](tests/c4.test.tsx#L129)              | 刪除根系統會遞迴移除所有後代（含 code）。只刪除其中一支時，兄弟分支仍在。                                                                 |
-|   8 | [nodes moved outside the scope boundary stay in their level and remain explorable](tests/c4.test.tsx#L141)       | 節點拖出框線後仍是原 scope 的子節點，仍可展開它和後代，並可在其中新增子節點。                                                             |
-|   9 | [boundary movement includes partial overlaps but excludes separated nodes](tests/c4.test.tsx#L153)               | 以框內與四邊部分相交、完全分離及單純觸邊的位置檢查重疊判定。只有正面積重疊會隨框一起移動。                                                |
-|  10 | [createC4NodeInScope stops at C4_MAX_NODES](tests/c4.test.tsx#L175)                                              | 499 個節點時可新增最後一個。達 500 節點時建立函式回 undefined。                                                                           |
+|   # | 原始案例名稱                                                                                                              | 輸入、操作與預期結果                                                                                                                                                   |
+| --: | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|   1 | [new nodes are placed below the full height of resized siblings](tests/c4.test.tsx#L15)                                   | 同層已有手動調高的節點，新節點預設 y 由既有節點下緣計算，範例落在 750。                                                                                                |
+|   2 | [an empty node opens its own boundary and accepts its first child](tests/c4.test.tsx#L23)                                 | 進入尚無孩子的資料庫節點，有自己的空邊界。新增第一個 component 後可在該範圍看到它。                                                                                    |
+|   3 | [new nodes belong to the current scope and infer their C4 level](tests/c4.test.tsx#L40)                                   | 分別在根層、system、container 等範圍建立新節點，檢查 kind、parentId 與可見集合。不存在的範圍及 code 葉節點不可建立子項，person 可有子項。                              |
+|   4 | [creation preserves the requested position and stops at four levels regardless of kind](tests/c4.test.tsx#L68)            | 保留指定的分數、負值座標。四層鏈即使替換其 kind 也不能建立第五層，麵包屑最多含三層父項。                                                                               |
+|   5 | [drilldown hides enclosing peers by default and keeps them available for manual addition](tests/c4.test.tsx#L89)          | 逐層展開只顯示直屬子節點，不重複帶入父層、同層鄰居或其他系統。核對可見節點及父層路徑。                                                                                 |
+|   6 | [missing or deleted scope returns to context without stale boundary or breadcrumbs](tests/c4.test.tsx#L124)               | 不存在或已刪除的 scope 回到根視圖，scope 為 undefined、路徑為空，僅列出無父節點的元素。                                                                                |
+|   7 | [removing a system recursively removes descendants including code elements](tests/c4.test.tsx#L130)                       | 刪除根系統會遞迴移除所有後代（含 code）。只刪除其中一支時，兄弟分支仍在。                                                                                              |
+|   8 | [nodes moved outside the scope boundary stay in their level and remain explorable](tests/c4.test.tsx#L142)                | 節點拖出框線後仍是原 scope 的子節點，仍可展開它和後代，並可在其中新增子節點。                                                                                          |
+|   9 | [boundary movement includes partial overlaps but excludes separated nodes](tests/c4.test.tsx#L154)                        | 以框內與四邊部分相交、完全分離及單純觸邊的位置檢查重疊判定。只有正面積重疊會隨框一起移動。                                                                             |
+|  10 | [createC4NodeInScope stops at C4_MAX_NODES](tests/c4.test.tsx#L176)                                                       | 499 個節點時可新增最後一個。達 500 節點時建立函式回 undefined。                                                                                                        |
+|  11 | [toC4NodeMap serves canExploreC4Node and c4Drilldown and removeC4Nodes cascades linearly via BFS](tests/c4.test.tsx#L188) | 驗證 `toC4NodeMap` 冪等重用並供 `canExploreC4Node` 與 `c4Drilldown` 進行 `O(1)` 節點查找，且 `removeC4Nodes` 透過 BFS 線性移除重疊選取子樹並在異常循環參考下安全結束。 |
 
 ### C4 JSON 檔案契約（7 案）
 
@@ -434,40 +436,51 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 |   7 | [Dialog and FormDialog render shared shell, form fieldset, error banner, and confirm mode](tests/sharedUi.test.tsx#L294)                         | 一般／寬版 dialog 具有標題關聯、關閉鈕及指定寬度。表單儲存中鎖住 fieldset 並顯示錯誤／等待文字。確認刪除模式使用 alertdialog 與危險操作按鈕。                                                           |
 |   8 | [ButtonLink, IconLink, CardList, ChevronIndicator, MarkdownContent, FeedbackBanner retry, and getRovingFocusIndex](tests/sharedUi.test.tsx#L360) | 檢查按鈕式連結、首頁圖示連結、清單空態／分隔、可點與靜態箭頭、Markdown 標題、重試按鈕、鍵盤焦點函式及 `isPlainLeftClick`（排除修飾鍵、中右鍵與已攔截事件）。                                            |
 
+### 真實 DOM 互動與生命週期（4 案）
+
+以 `@vitest-environment happy-dom` 掛載真實元件樹並透過 `createRoot`／`act`、公開 `@modules/*` 邊界與攔截 `fetch` 驗證真實 DOM 事件與卸載副作用。 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx)
+
+|   # | 原始案例名稱                                                                                                                                 | 輸入、操作與預期結果                                                                                                                                                           |
+| --: | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+|   1 | [unmounting ProjectWorkspace flushes pending changes via keepalive and updates HomeDashboard status](tests/domInteractions.test.tsx#L65)     | 在共用 `ProjectCatalogProvider` 內切換進入 `ProjectWorkspace` 修改 README 後點擊關閉卸載，確認即刻送出 `keepalive: true` 的 `PUT` 儲存請求並只將該作業首頁列更新為「已儲存」。 |
+|   2 | [SegmentedControl supports roving keyboard navigation across tabs](tests/domInteractions.test.tsx#L172)                                      | 在實際 `tablist` 聚焦第一個分頁並派發 `ArrowRight`、`End`、`ArrowLeft` 與 `Home` 鍵盤事件，確認 `preventDefault()`、實體焦點、`tabIndex` 與 `aria-selected` 連動切換。         |
+|   3 | [AdminPage ProjectList performs optimistic reorder with 409 rollback and 200 confirmation](tests/domInteractions.test.tsx#L241)              | 掛載 `AdminPage` 點擊上移按鈕立即看到樂觀重排；當 `PUT /api/projects` 回 409 時還原舊順序並出現錯誤警示，重試回 200 後確認新順序並清除警示。                                   |
+|   4 | [Dialog coordinates showModal, close, Escape and backdrop dismiss while locking dismissal when pending](tests/domInteractions.test.tsx#L351) | 驗證開啟時呼叫 `showModal()`、內部點擊不關閉、背景點擊／`cancel`（Escape）／`close` 觸發 `onDismiss`，並在 `pending=true` 時停用關閉鈕與封鎖三種關閉途徑。                     |
+
 <a id="local"></a>
 
 ## 本機 HTTP 整合腳本
 
-兩支腳本使用 Node 原生 `assert`，任何一項失敗即中止後續流程。以下各列描述腳本的預期結果。它們有自己的前置資料及副作用，Vite+ 的 201 案通過數只計入上方六組。
+兩支腳本使用 Node 原生 `assert`，任何一項失敗即中止後續流程。以下各列描述腳本的預期結果。它們有自己的前置資料及副作用，Vite+ 的 207 案通過數只計入上方六組。
 
 ### 身分、管理、教材與個人帳號
 
 [tests/integration/test-auth.mjs](tests/integration/test-auth.mjs) 連到 `127.0.0.1:5177`，可以 `AUTH_TEST_PORT` 指定其他連接埠。執行前需有已套 migration 的本機 Void 服務，以及環境變數 `ADMIN_EMAIL`、`ADMIN_PASSWORD` 對應的一次性本機管理員帳號。腳本自行用隨機密碼建立衍生學生帳號。從根目錄執行 `node tests/integration/test-auth.mjs`。
 
-腳本建立的專案寫死截止日為 **2026-12-20 23:59（台北）**。實際時間超過此日後，預期學生 PUT 成功的步驟會受到平台期限鎖定。腳本透過管理 API 軟刪除測試帳號、專案，並將新專案 ID 寫入 `.void/crud-project-ids.json`。未設全流程的 finally 清理。測試會暫時更動全體專案的排序，適用於一次性的測試資料庫。
+腳本改以 `futureTaipeiDueDate()` 動態計算 **UTC+8 往後第 30 天**作為專案截止日，不再寫死固定日期；並以頂層 `try ... finally` 包裹全流程，無論成功或中途失敗都會移除暫存檔 `.void/crud-project-ids.json`、軟刪除本次建立的測試專案與學生帳號，以及在原目錄至少兩案時透過 `PUT /api/projects` 還原執行前之專案順序（`preTestOrderIds`）。
 
-| 原碼行                                          | 情境                     | 操作及預期斷言                                                                                                                                                                                          |
-| ----------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [17–30](tests/integration/test-auth.mjs#L17)    | 訪客與管理員登入         | 未登入訪問專案回 302，session 查詢 200 且無 user。公開註冊、錯誤密碼登入遭拒。正確管理員登入回 200 並含 HttpOnly Cookie，憑該 Cookie 可開啟 /admin。                                                    |
-| [31–76](tests/integration/test-auth.mjs#L31)    | 學生建帳與登入           | 以 8 與 16 字元密碼作為合法邊界，分別用 7、17 測建帳拒絕。缺密碼、空／過長姓名、過長 email、缺／錯／陣列角色及夾帶帳戶旗標等回 400。管理員建立正常學生回 200，學生可登入。                              |
-| [77–112](tests/integration/test-auth.mjs#L77)   | 頁面、角色與來源限制     | 學生開不存在的專案回 404，開 /admin 回 403。學生請求建立管理員或變更角色均失敗。管理員 Cookie 搭配跨來源的建帳請求也失敗。                                                                              |
-| [113–128](tests/integration/test-auth.mjs#L113) | 建立專案之前的驗證       | 匿名 GET 專案目錄回 401，學生 POST 回 403，跨來源管理員寫入失敗，提交負配分回 400。                                                                                                                     |
-| [129–162](tests/integration/test-auth.mjs#L129) | 兩種建案及附件下載       | multipart 建立含大型中文附件的第一個專案，JSON 建立第二個，兩者回 201。檢查標題、有效序號、學生深層連結與附件數。訪客下載回 401，學生可逐字讀回檔案。清單含新專案且序號有序。                           |
-| [163–197](tests/integration/test-auth.mjs#L163) | 排序授權與集合驗證       | 匿名、學生、跨來源管理員 PUT 分別回 401、403、403。缺欄位、非陣列、重複 ID、多餘欄位回 400。只送部分 ID 或加不存在的 ID 回 409。                                                                        |
-| [198–224](tests/integration/test-auth.mjs#L198) | 排序生效與語系一致       | 將新專案移至第一，繁中請求回正確 ID 順序及連續 1…N。學生以英文查詢讀到相同順序。再以管理員恢復先前順序，深層連結仍有效。                                                                                |
-| [225–262](tests/integration/test-auth.mjs#L225) | 學生儲存完整草稿         | 新工作區 draft 為 null，用正確帳號標頭及空前版寫入私人 README、Repo 與含節點的 C4，預期回 200。                                                                                                         |
-| [263–287](tests/integration/test-auth.mjs#L263) | 更新教材與保留作答       | 管理員改題目、保留原附件並加新檔，附件數變為 2。重讀學生草稿與原值一致。再次 PATCH 只保留原檔，新檔下載回 404。                                                                                         |
-| [291–293](tests/integration/test-auth.mjs#L291) | 登出撤銷                 | 登出回 200，持舊 Cookie 查 session 得 null，再訪已建立專案回 302。                                                                                                                                      |
-| [299–312](tests/integration/test-auth.mjs#L299) | 管理清單的資料範圍       | 管理員能取得學生 ID 與 currentUserId，清單各列均無 password／token。訪客讀取回 401，重新登入的學生讀取回 403。                                                                                          |
-| [313–365](tests/integration/test-auth.mjs#L313) | 個資與密碼路由分工       | 混送個資與新密碼到任一路徑回 400。學生不能經管理端改密碼。管理員重設學生時，長度 7／17 或附上任何舊密碼皆回 400。改自己密碼卻缺／空／錯舊密碼則回 invalidCurrentPassword。失敗後原學生 session 仍有效。 |
-| [366–409](tests/integration/test-auth.mjs#L366) | 管理操作的拒絕情形       | 內建設密碼端點遭拒，學生對管理端改／刪帳號皆回 403，管理員刪自己或把自己降權回 409，使用既有管理員信箱改學生資料也回 409。                                                                              |
-| [410–432](tests/integration/test-auth.mjs#L410) | 停用的管理端點           | 內建更新、冒用／結束冒用、解除停權、列出／查詢使用者、列出／撤銷 session 及權限查詢逐項得到 404。                                                                                                       |
-| [433–465](tests/integration/test-auth.mjs#L433) | 更新帳號、並行重設       | 管理員改學生姓名及信箱成功，原 session 失效。用新信箱、舊密碼可登入。同時送兩個重設，僅一次 200，另一次 409。清單資料正確，先前登入狀態撤銷，舊密碼失效。                                               |
-| [466–502](tests/integration/test-auth.mjs#L466) | 編輯與軟刪專案           | 已撤銷 Cookie 嘗試編輯回 401。管理員 JSON 編輯可改內容、標題並保留原附件。刪除兩專案後，深層連結、附件及再修改回 404。專案消失於目錄，其餘序號連續。                                                    |
-| [503–552](tests/integration/test-auth.mjs#L503) | 學生自助修改個資         | 新密碼可登入。匿名或跨來源修改被拒。夾帶 ID／角色回 400，重複 email 回 409。內建個人資料、改密碼、改信箱與刪除 API 各回 404。合法自改資料回 signedOut，原 cookie 查無 user。                            |
-| [553–580](tests/integration/test-auth.mjs#L553) | 學生自助修改密碼         | 以新信箱登入，核對 session 的 ID、姓名、studentId、user 角色。舊密碼錯誤回 400，正確可更新並獲 signedOut。舊 session 失效，改後密碼可重新登入。                                                         |
-| [580–610](tests/integration/test-auth.mjs#L580) | 提升為管理員後的密碼規則 | 將學生升為 admin 並登入。另一位管理員若缺、空或送錯目標舊密碼均收到 invalidCurrentPassword，既有 session 保持有效。提供正確舊密碼可更新並撤銷該 session。                                               |
-| [611–625](tests/integration/test-auth.mjs#L611) | 刪除目標帳號             | 先確認升權後的帳號可用新密碼登入。由原管理員刪除後，其 session 失效、無法重新登入，管理清單也查不到該 ID。                                                                                              |
+| 原碼行                                          | 情境                     | 操作及預期斷言                                                                                                                                                                                                                                 |
+| ----------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [29–44](tests/integration/test-auth.mjs#L29)    | 訪客與管理員登入         | 未登入訪問專案回 302，session 查詢 200 且無 user。公開註冊、錯誤密碼登入遭拒。正確管理員登入回 200 並含 HttpOnly Cookie，憑該 Cookie 可開啟 /admin，並記錄測試前既有的專案順序 `preTestOrderIds`。                                             |
+| [45–92](tests/integration/test-auth.mjs#L45)    | 學生建帳與登入           | 以 8 與 16 字元密碼作為合法邊界，分別用 7、17 測建帳拒絕。缺密碼、空／過長姓名、過長 email、缺／錯／陣列角色及夾帶帳戶旗標等回 400。管理員建立正常學生回 200（記錄 `createdStudentId`），學生可登入。                                          |
+| [93–127](tests/integration/test-auth.mjs#L93)   | 頁面、角色與來源限制     | 學生開不存在的專案回 404，開 /admin 回 403。學生請求建立管理員或變更角色均失敗。管理員 Cookie 搭配跨來源的建帳請求也失敗。                                                                                                                     |
+| [128–144](tests/integration/test-auth.mjs#L128) | 建立專案之前的驗證       | 匿名 GET 專案目錄回 401，學生 POST 回 403，跨來源管理員寫入失敗，提交負配分回 400。                                                                                                                                                            |
+| [145–181](tests/integration/test-auth.mjs#L145) | 兩種建案及附件下載       | multipart 建立含大型中文附件的第一個專案，JSON 建立第二個，兩者回 201（登錄 `createdProjectIds` 並暫寫 `.void/crud-project-ids.json`）。檢查標題、有效序號、學生深層連結與附件數。訪客下載回 401，學生可逐字讀回檔案。清單含新專案且序號有序。 |
+| [182–216](tests/integration/test-auth.mjs#L182) | 排序授權與集合驗證       | 匿名、學生、跨來源管理員 PUT 分別回 401、403、403。缺欄位、非陣列、重複 ID、多餘欄位回 400。只送部分 ID 或加不存在的 ID 回 409。                                                                                                               |
+| [217–243](tests/integration/test-auth.mjs#L217) | 排序生效與語系一致       | 將新專案移至第一，繁中請求回正確 ID 順序及連續 1…N。學生以英文查詢讀到相同順序。再以管理員恢復先前順序，深層連結仍有效。                                                                                                                       |
+| [244–281](tests/integration/test-auth.mjs#L244) | 學生儲存完整草稿         | 新工作區 draft 為 null，用正確帳號標頭及空前版寫入私人 README、Repo 與含節點的 C4，預期回 200。                                                                                                                                                |
+| [282–306](tests/integration/test-auth.mjs#L282) | 更新教材與保留作答       | 管理員改題目、保留原附件並加新檔，附件數變為 2。重讀學生草稿與原值一致。再次 PATCH 只保留原檔，新檔下載回 404。                                                                                                                                |
+| [310–312](tests/integration/test-auth.mjs#L310) | 登出撤銷                 | 登出回 200，持舊 Cookie 查 session 得 null，再訪已建立專案回 302。                                                                                                                                                                             |
+| [318–331](tests/integration/test-auth.mjs#L318) | 管理清單的資料範圍       | 管理員能取得學生 ID 與 currentUserId，清單各列均無 password／token。訪客讀取回 401，重新登入的學生讀取回 403。                                                                                                                                 |
+| [332–384](tests/integration/test-auth.mjs#L332) | 個資與密碼路由分工       | 混送個資與新密碼到任一路徑回 400。學生不能經管理端改密碼。管理員重設學生時，長度 7／17 或附上任何舊密碼皆回 400。改自己密碼卻缺／空／錯舊密碼則回 invalidCurrentPassword。失敗後原學生 session 仍有效。                                        |
+| [385–435](tests/integration/test-auth.mjs#L385) | 管理操作的拒絕情形       | 內建設密碼端點遭拒，學生對管理端改／刪帳號皆回 403，管理員刪自己或把自己降權回 409，使用既有管理員信箱改學生資料也回 409。                                                                                                                     |
+| [436–458](tests/integration/test-auth.mjs#L436) | 停用的管理端點           | 內建更新、冒用／結束冒用、解除停權、列出／查詢使用者、列出／撤銷 session 及權限查詢逐項得到 404。                                                                                                                                              |
+| [459–494](tests/integration/test-auth.mjs#L459) | 更新帳號、並行重設       | 管理員改學生姓名及信箱成功，原 session 失效。用新信箱、舊密碼可登入。同時送兩個重設，僅一次 200，另一次 409。清單資料正確，先前登入狀態撤銷，舊密碼失效。                                                                                      |
+| [495–534](tests/integration/test-auth.mjs#L495) | 編輯與軟刪專案           | 已撤銷 Cookie 嘗試編輯回 401。管理員 JSON 編輯可改內容、標題並保留原附件。刪除兩專案後，深層連結、附件及再修改回 404。專案消失於目錄，其餘序號連續。                                                                                           |
+| [535–584](tests/integration/test-auth.mjs#L535) | 學生自助修改個資         | 新密碼可登入。匿名或跨來源修改被拒。夾帶 ID／角色回 400，重複 email 回 409。內建個人資料、改密碼、改信箱與刪除 API 各回 404。合法自改資料回 signedOut，原 cookie 查無 user。                                                                   |
+| [585–614](tests/integration/test-auth.mjs#L585) | 學生自助修改密碼         | 以新信箱登入，核對 session 的 ID、姓名、studentId、user 角色。舊密碼錯誤回 400，正確可更新並獲 signedOut。舊 session 失效，改後密碼可重新登入。                                                                                                |
+| [615–645](tests/integration/test-auth.mjs#L615) | 提升為管理員後的密碼規則 | 將學生升為 admin 並登入。另一位管理員若缺、空或送錯目標舊密碼均收到 invalidCurrentPassword，既有 session 保持有效。提供正確舊密碼可更新並撤銷該 session。                                                                                      |
+| [646–692](tests/integration/test-auth.mjs#L646) | 刪除目標帳號與例外清理   | 先確認升權後的帳號可用新密碼登入。由原管理員刪除後，其 session 失效、無法重新登入，管理清單也查不到該 ID；`finally` 另確保清除暫存檔、殘留測試專案／學生帳號並還原 `preTestOrderIds`。                                                         |
 
 ### 個人工作區隔離與並行
 

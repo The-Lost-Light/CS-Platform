@@ -1,0 +1,417 @@
+// @vitest-environment happy-dom
+import { AdminPage } from "@modules/admin";
+import { HomeDashboard, ProjectCatalogProvider, useProjectCatalog } from "@modules/catalog";
+import { I18nProvider } from "@modules/i18n";
+import { type Project } from "@modules/projects";
+import { SettingsProvider } from "@modules/settings";
+import { emptyModel, ProjectWorkspace, type WorkspaceSnapshot } from "@modules/workspace";
+import { Dialog, SegmentedControl } from "@shared/ui";
+import { Code2, FolderGit2, History } from "lucide-react";
+import { act, useState, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, assert, test, vi } from "vite-plus/test";
+
+import { sampleProjects } from "./fixtures/projects";
+
+vi.mock("@void/react", () => ({
+  Link: ({ children, ...props }: { children: ReactNode; href: string }) => (
+    <a {...props}>{children}</a>
+  ),
+}));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const activeRoots: Array<{ root: Root; host: HTMLElement }> = [];
+
+afterEach(() => {
+  while (activeRoots.length > 0) {
+    const entry = activeRoots.pop()!;
+    act(() => {
+      entry.root.unmount();
+    });
+    entry.host.remove();
+  }
+  vi.restoreAllMocks();
+});
+
+function mount(element: ReactNode) {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  act(() => {
+    root.render(element);
+  });
+  activeRoots.push({ root, host });
+  return {
+    host,
+    rerender: (next: ReactNode) => {
+      act(() => {
+        root.render(next);
+      });
+    },
+  };
+}
+
+function setTextareaValue(textarea: HTMLTextAreaElement, value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+      textarea,
+      value,
+    );
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+test("unmounting ProjectWorkspace flushes pending changes via keepalive and updates HomeDashboard status", async () => {
+  const fetchMock = vi.fn<typeof fetch>(async () =>
+    Response.json({ revision: "rev-1", updatedAt: 1_790_000_000_000 }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+
+  const student = { name: "Ada", studentId: "ada@example.com", role: "user" as const };
+  const project = sampleProjects[0];
+  const emptySnapshot: WorkspaceSnapshot = {
+    accountId: "acc-1",
+    revision: null,
+    updatedAt: null,
+    draft: null,
+  };
+
+  function Harness() {
+    const [activeProject, setActiveProject] = useState<Project | null>(null);
+    const { projects, workspaceStatuses, markWorkspaceSaved } = useProjectCatalog();
+    return activeProject ? (
+      <ProjectWorkspace
+        project={activeProject}
+        snapshot={emptySnapshot}
+        initialActiveTab="design"
+        initialDesignTab="readme"
+        now={1_790_000_000_000}
+        closeHref="/"
+        onClose={() => setActiveProject(null)}
+        onWorkspaceSaved={markWorkspaceSaved}
+      />
+    ) : (
+      <HomeDashboard
+        projects={projects}
+        workspaceStatuses={workspaceStatuses}
+        currentUser={student}
+        now={1_790_000_000_000}
+        onOpenProject={(selected) => setActiveProject(selected)}
+      />
+    );
+  }
+
+  const { host } = mount(
+    <I18nProvider initialLanguage="en">
+      <SettingsProvider>
+        <ProjectCatalogProvider
+          userId="acc-1"
+          initialCatalog={{
+            userId: "acc-1",
+            hasContent: true,
+            projects: sampleProjects,
+            workspaceStatuses: {},
+          }}
+        >
+          <Harness />
+        </ProjectCatalogProvider>
+      </SettingsProvider>
+    </I18nProvider>,
+  );
+
+  const initialRows = Array.from(host.querySelectorAll(".ui-list-row"));
+  assert.strictEqual(initialRows.length, 2);
+  for (const row of initialRows) {
+    assert.ok(row.textContent?.includes("Not started"));
+    assert.ok(!row.textContent?.includes("Saved"));
+  }
+
+  const projectLink = host.querySelector(`a[href="/projects/${encodeURIComponent(project.id)}"]`);
+  assert.ok(projectLink instanceof HTMLAnchorElement);
+  act(() => {
+    projectLink.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+  });
+
+  const textarea = host.querySelector("textarea");
+  assert.ok(textarea instanceof HTMLTextAreaElement);
+  setTextareaValue(textarea, "# Architecture notes");
+
+  const closeLink = host.querySelector('a[href="/"]');
+  assert.ok(closeLink instanceof HTMLAnchorElement);
+  await act(async () => {
+    closeLink.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    await Promise.resolve();
+  });
+
+  assert.strictEqual(fetchMock.mock.calls.length, 1);
+  const [requestUrl, requestInit] = fetchMock.mock.calls[0];
+  assert.strictEqual(requestUrl, `/api/projects/${encodeURIComponent(project.id)}/workspace`);
+  assert.strictEqual(requestInit?.method, "PUT");
+  assert.strictEqual(requestInit?.keepalive, true);
+  if (typeof requestInit?.body !== "string") throw new Error("Expected JSON string body");
+  const payload = JSON.parse(requestInit.body) as {
+    revision: string | null;
+    draft: { designDoc: string; model: typeof emptyModel extends () => infer M ? M : never };
+  };
+  assert.strictEqual(payload.revision, null);
+  assert.strictEqual(payload.draft.designDoc, "# Architecture notes");
+
+  const updatedRows = Array.from(host.querySelectorAll(".ui-list-row"));
+  assert.strictEqual(updatedRows.length, 2);
+  assert.ok(updatedRows[0].textContent?.includes("Saved"));
+  assert.ok(!updatedRows[0].textContent?.includes("Not started"));
+  assert.ok(updatedRows[1].textContent?.includes("Not started"));
+  assert.ok(!updatedRows[1].textContent?.includes("Saved"));
+});
+
+test("SegmentedControl supports roving keyboard navigation across tabs", () => {
+  const changes: string[] = [];
+
+  function TabsHarness() {
+    const [tab, setTab] = useState<"first" | "second" | "third">("first");
+    return (
+      <SegmentedControl
+        role="tablist"
+        ariaLabel="Views"
+        value={tab}
+        onChange={(next) => {
+          changes.push(next);
+          setTab(next);
+        }}
+        options={[
+          { value: "first", label: "First", icon: Code2 },
+          { value: "second", label: "Second", icon: FolderGit2 },
+          { value: "third", label: "Third", icon: History },
+        ]}
+      />
+    );
+  }
+
+  const { host } = mount(<TabsHarness />);
+  const tabs = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  assert.strictEqual(tabs.length, 3);
+  assert.deepStrictEqual(
+    tabs.map((button) => [button.tabIndex, button.getAttribute("aria-selected")]),
+    [
+      [0, "true"],
+      [-1, "false"],
+      [-1, "false"],
+    ],
+  );
+
+  tabs[0].focus();
+  assert.strictEqual(document.activeElement, tabs[0]);
+
+  const dispatchKey = (target: HTMLElement, key: string) => {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    act(() => {
+      target.dispatchEvent(event);
+    });
+    return event;
+  };
+
+  const right = dispatchKey(tabs[0], "ArrowRight");
+  assert.strictEqual(right.defaultPrevented, true);
+  assert.strictEqual(document.activeElement, tabs[1]);
+  assert.strictEqual(tabs[1].getAttribute("aria-selected"), "true");
+  assert.strictEqual(tabs[1].tabIndex, 0);
+  assert.strictEqual(tabs[0].tabIndex, -1);
+
+  dispatchKey(tabs[1], "End");
+  assert.strictEqual(document.activeElement, tabs[2]);
+  assert.strictEqual(tabs[2].getAttribute("aria-selected"), "true");
+
+  dispatchKey(tabs[2], "ArrowRight");
+  assert.strictEqual(document.activeElement, tabs[0]);
+
+  dispatchKey(tabs[0], "ArrowLeft");
+  assert.strictEqual(document.activeElement, tabs[2]);
+
+  dispatchKey(tabs[2], "Home");
+  assert.strictEqual(document.activeElement, tabs[0]);
+
+  assert.deepStrictEqual(changes, ["second", "third", "first", "third", "first"]);
+});
+
+test("AdminPage ProjectList performs optimistic reorder with 409 rollback and 200 confirmation", async () => {
+  let resolvePut!: (response: Response) => void;
+  const fetchMock = vi.fn<typeof fetch>(
+    () =>
+      new Promise<Response>((resolve) => {
+        resolvePut = resolve;
+      }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+
+  const { host } = mount(
+    <I18nProvider initialLanguage="en">
+      <SettingsProvider>
+        <ProjectCatalogProvider
+          userId="admin-1"
+          initialCatalog={{
+            userId: "admin-1",
+            hasContent: false,
+            projects: sampleProjects,
+            workspaceStatuses: {},
+          }}
+        >
+          <AdminPage />
+        </ProjectCatalogProvider>
+      </SettingsProvider>
+    </I18nProvider>,
+  );
+
+  const getRowSummary = () =>
+    Array.from(host.querySelectorAll("tbody tr")).map((row) => ({
+      index: row.querySelector("td:nth-child(1)")?.textContent?.trim(),
+      title: row.querySelector("td:nth-child(2)")?.textContent?.trim(),
+      moveUpButton: row.querySelectorAll<HTMLButtonElement>("td:first-child button")[0],
+    }));
+
+  assert.deepStrictEqual(
+    getRowSummary().map((row) => [row.index, row.title]),
+    [
+      ["1", sampleProjects[0].title],
+      ["2", sampleProjects[1].title],
+    ],
+  );
+
+  // Move second row up: immediately shows optimistic reordered state while PUT is in flight.
+  act(() => {
+    getRowSummary()[1].moveUpButton.click();
+  });
+
+  assert.strictEqual(fetchMock.mock.calls.length, 1);
+  assert.strictEqual(fetchMock.mock.calls[0][0], "/api/projects");
+  assert.strictEqual(fetchMock.mock.calls[0][1]?.method, "PUT");
+  const putBody = fetchMock.mock.calls[0][1]?.body;
+  if (typeof putBody !== "string") throw new Error("Expected JSON string body");
+  assert.deepStrictEqual(JSON.parse(putBody), {
+    orderedIds: [sampleProjects[1].id, sampleProjects[0].id],
+  });
+  assert.deepStrictEqual(
+    getRowSummary().map((row) => [row.index, row.title]),
+    [
+      ["1", sampleProjects[1].title],
+      ["2", sampleProjects[0].title],
+    ],
+  );
+
+  // Conflict response rolls back to previous order and raises an error alert.
+  await act(async () => {
+    resolvePut(Response.json({ error: "conflict" }, { status: 409 }));
+    await Promise.resolve();
+  });
+
+  assert.deepStrictEqual(
+    getRowSummary().map((row) => [row.index, row.title]),
+    [
+      ["1", sampleProjects[0].title],
+      ["2", sampleProjects[1].title],
+    ],
+  );
+  assert.ok(host.querySelector('[role="alert"]'));
+
+  // Retry succeeds with 200 and commits server ordering without error alert.
+  act(() => {
+    getRowSummary()[1].moveUpButton.click();
+  });
+  assert.strictEqual(fetchMock.mock.calls.length, 2);
+
+  await act(async () => {
+    resolvePut(
+      Response.json(
+        {
+          projects: [
+            { ...sampleProjects[1], index: 1 },
+            { ...sampleProjects[0], index: 2 },
+          ],
+        },
+        { status: 200 },
+      ),
+    );
+    await Promise.resolve();
+  });
+
+  assert.deepStrictEqual(
+    getRowSummary().map((row) => [row.index, row.title]),
+    [
+      ["1", sampleProjects[1].title],
+      ["2", sampleProjects[0].title],
+    ],
+  );
+  assert.strictEqual(host.querySelector('[role="alert"]'), null);
+});
+
+test("Dialog coordinates showModal, close, Escape and backdrop dismiss while locking dismissal when pending", () => {
+  const showModalSpy = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+  const closeSpy = vi.spyOn(HTMLDialogElement.prototype, "close");
+  const onDismiss = vi.fn();
+
+  const renderDialog = (pending: boolean, open = true) => (
+    <Dialog
+      open={open}
+      pending={pending}
+      closeOnBackdropClick
+      closeLabel="Close dialog"
+      title="Modal title"
+      icon={FolderGit2}
+      onDismiss={onDismiss}
+    >
+      <div data-testid="dialog-body">Body text</div>
+    </Dialog>
+  );
+
+  const { host, rerender } = mount(renderDialog(false));
+  const dialog = host.querySelector("dialog");
+  assert.ok(dialog instanceof HTMLDialogElement);
+  assert.strictEqual(showModalSpy.mock.calls.length, 1);
+
+  const body = host.querySelector('[data-testid="dialog-body"]');
+  assert.ok(body instanceof HTMLElement);
+  act(() => {
+    body.click();
+  });
+  assert.strictEqual(onDismiss.mock.calls.length, 0);
+
+  act(() => {
+    dialog.click();
+  });
+  assert.strictEqual(onDismiss.mock.calls.length, 1);
+
+  const cancelEvent = new Event("cancel", { cancelable: true });
+  act(() => {
+    dialog.dispatchEvent(cancelEvent);
+  });
+  assert.strictEqual(cancelEvent.defaultPrevented, true);
+  assert.strictEqual(onDismiss.mock.calls.length, 2);
+
+  act(() => {
+    dialog.dispatchEvent(new Event("close"));
+  });
+  assert.strictEqual(onDismiss.mock.calls.length, 3);
+
+  rerender(renderDialog(true));
+  const closeButton = host.querySelector('button[aria-label="Close dialog"]');
+  assert.ok(closeButton instanceof HTMLButtonElement);
+  assert.strictEqual(closeButton.disabled, true);
+
+  act(() => {
+    dialog.click();
+    dialog.dispatchEvent(new Event("close"));
+  });
+  const pendingCancel = new Event("cancel", { cancelable: true });
+  act(() => {
+    dialog.dispatchEvent(pendingCancel);
+  });
+  assert.strictEqual(pendingCancel.defaultPrevented, true);
+  assert.strictEqual(onDismiss.mock.calls.length, 3);
+
+  rerender(renderDialog(false, false));
+  assert.ok(closeSpy.mock.calls.length >= 1);
+});

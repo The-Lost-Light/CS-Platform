@@ -66,8 +66,15 @@ function defaultBoundary(children: C4Node[]) {
   };
 }
 
-export function canExploreC4Node(nodes: C4Node[], id: string): boolean {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
+export type C4NodeMap = ReadonlyMap<string, C4Node>;
+
+export function toC4NodeMap(nodes: C4Node[] | C4NodeMap): C4NodeMap {
+  return Array.isArray(nodes) ? new Map(nodes.map((node) => [node.id, node])) : nodes;
+}
+
+export function canExploreC4Node(nodes: C4Node[] | C4NodeMap, id: string): boolean {
+  if (!id) return false;
+  const byId = toC4NodeMap(nodes);
   let current = byId.get(id);
   for (let depth = 1; current && depth < C4_MAX_LEVELS; depth++) {
     if (current.kind === "code") return false;
@@ -85,8 +92,9 @@ export function createC4NodeInScope(
   position?: { x: number; y: number },
 ): C4Node | undefined {
   if (nodes.length >= C4_MAX_NODES) return undefined;
-  const scope = nodes.find((node) => node.id === scopeId);
-  if (scopeId && !canExploreC4Node(nodes, scopeId)) return undefined;
+  const byId = toC4NodeMap(nodes);
+  const scope = scopeId ? byId.get(scopeId) : undefined;
+  if (scopeId && !canExploreC4Node(byId, scopeId)) return undefined;
   const children: Record<C4Kind, C4Kind> = {
     person: "component",
     system: "container",
@@ -97,7 +105,15 @@ export function createC4NodeInScope(
   const kind = scope ? children[scope.kind] : "system";
   if (!kind) return undefined;
   const parentId = scope?.id ?? null;
-  const siblings = nodes.filter((node) => (node.parentId || null) === parentId);
+  let hasSibling = false;
+  let maxBottom = 0;
+  for (const node of nodes) {
+    if ((node.parentId || null) === parentId) {
+      const bottom = node.y + (node.height ?? DEFAULT_NODE_HEIGHT);
+      maxBottom = hasSibling ? Math.max(maxBottom, bottom) : bottom;
+      hasSibling = true;
+    }
+  }
   // Place below existing siblings, including manually moved nodes, without overlapping them.
   return {
     id,
@@ -108,23 +124,23 @@ export function createC4NodeInScope(
     description: "",
     technology: "",
     x: position?.x ?? 0,
-    y:
-      position?.y ??
-      (siblings.length
-        ? Math.max(...siblings.map((node) => node.y + (node.height ?? DEFAULT_NODE_HEIGHT))) + 50
-        : 0),
+    y: position?.y ?? (hasSibling ? maxBottom + 50 : 0),
   };
 }
 
 /** Show only elements created at the current level. */
-export function c4Drilldown(nodes: C4Node[], scopeId: string) {
+export function c4Drilldown(
+  nodes: C4Node[],
+  scopeId: string,
+  byId: C4NodeMap = toC4NodeMap(nodes),
+) {
   const path: C4Node[] = [];
   const seen = new Set<string>();
-  let current = nodes.find((node) => node.id === scopeId);
+  let current = scopeId ? byId.get(scopeId) : undefined;
   while (current && !seen.has(current.id)) {
     seen.add(current.id);
     path.unshift(current);
-    current = nodes.find((node) => node.id === current?.parentId);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
   }
   path.splice(C4_MAX_LEVELS - 1);
   const scope = path.at(-1);
@@ -134,13 +150,26 @@ export function c4Drilldown(nodes: C4Node[], scopeId: string) {
 }
 
 export function removeC4Nodes(nodes: C4Node[], ids: string[]) {
+  const childrenByParent = new Map<string, string[]>();
+  for (const node of nodes) {
+    if (!node.parentId) continue;
+    let list = childrenByParent.get(node.parentId);
+    if (!list) {
+      list = [];
+      childrenByParent.set(node.parentId, list);
+    }
+    list.push(node.id);
+  }
   const removed = new Set(ids);
-  let size = -1;
-  while (size !== removed.size) {
-    size = removed.size;
-    nodes.forEach((node) => {
-      if (node.parentId && removed.has(node.parentId)) removed.add(node.id);
-    });
+  const queue = [...removed];
+  for (let i = 0; i < queue.length; i++) {
+    const children = childrenByParent.get(queue[i]);
+    if (!children) continue;
+    for (const childId of children) {
+      if (removed.has(childId)) continue;
+      removed.add(childId);
+      queue.push(childId);
+    }
   }
   return nodes.filter((node) => !removed.has(node.id));
 }

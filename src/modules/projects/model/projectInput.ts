@@ -1,5 +1,6 @@
 import { isRecord } from "@shared/isRecord";
 
+import { parseProjectDueDate } from "./deadline";
 import { MAX_PROJECT_POINTS, PROJECT_FIELD_LIMITS, type Project } from "./project";
 
 export function parseProjectInput(
@@ -20,15 +21,14 @@ export function parseProjectInput(
     value.points > MAX_PROJECT_POINTS
   )
     return null;
+  const normalizedDueDate = fields.dueDate ? fields.dueDate.replace("T", " ") : "";
   if (fields.dueDate) {
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(fields.dueDate)) return null;
-    const date = new Date(fields.dueDate + ":00Z");
-    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 16) !== fields.dueDate)
-      return null;
+    if (parseProjectDueDate(normalizedDueDate) === null) return null;
   }
   return {
     title: fields.title,
-    dueDate: fields.dueDate.replace("T", " "),
+    dueDate: normalizedDueDate,
     points: value.points,
     content: fields.content,
   };

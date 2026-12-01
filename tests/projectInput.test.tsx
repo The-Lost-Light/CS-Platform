@@ -35,7 +35,9 @@ test("project creation normalizes fields and preserves Markdown without acceptin
 test("invalid project input cannot reach storage", () => {
   for (const patch of [
     { title: " " },
+    { dueDate: "2026-02-29T23:59" },
     { dueDate: "2026-02-30T12:00" },
+    { dueDate: "2026-12-20 23:59" },
     { dueDate: "2026-12-20T24:00" },
     { points: -1 },
     { points: 1.5 },
@@ -55,6 +57,12 @@ test("optional project fields can remain empty", () => {
   });
   assert.ok(project);
   assert.strictEqual(project.content, "");
+
+  const leapProject = parseProjectInput({
+    ...valid,
+    dueDate: "2028-02-29T23:59",
+  });
+  assert.strictEqual(leapProject?.dueDate, "2028-02-29 23:59");
 });
 
 test("project edits enforce the attachment limits across retained files and new uploads", async () => {

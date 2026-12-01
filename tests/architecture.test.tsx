@@ -146,3 +146,22 @@ test("lazy-loaded C4 diagram and design history boundaries stay free of static i
     "ProjectWorkspace.tsx must load DesignHistory lazily via React.lazy",
   );
 });
+
+test("app font entrypoint imports only variable woff2 packages and avoids static fontsource weights", () => {
+  const fontsCss = readFileSync("src/app/styles/fonts.css", "utf8");
+  const tokensCss = readFileSync("src/app/styles/tokens.css", "utf8");
+  const baseCss = readFileSync("src/app/styles/base.css", "utf8");
+
+  assert.notMatch(fontsCss, /@fontsource\//);
+  for (const pkg of [
+    "@fontsource-variable/inter",
+    "@fontsource-variable/jetbrains-mono",
+    "@fontsource-variable/noto-sans-tc",
+  ]) {
+    assert.ok(fontsCss.includes(`"${pkg}"`), `fonts.css must import ${pkg}`);
+  }
+  assert.match(tokensCss, /--font-sans:\s*"Inter Variable",\s*"Noto Sans TC Variable"/);
+  assert.match(tokensCss, /--font-mono:\s*\n?\s*"JetBrains Mono Variable"/);
+  assert.match(baseCss, /font-family:\s*var\(--font-sans\);/);
+  assert.match(baseCss, /font-family:\s*var\(--font-mono\);/);
+});

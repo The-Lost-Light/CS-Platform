@@ -1,4 +1,10 @@
-import { C4_MAX_LEVELS, type C4File } from "@modules/c4-model";
+import {
+  C4_MAX_LEVELS,
+  toC4NodeMap,
+  type C4File,
+  type C4Node,
+  type C4NodeMap,
+} from "@modules/c4-model";
 import {
   formatTaipeiDateTime,
   isWorkspaceLate,
@@ -120,25 +126,46 @@ export function analyzeReadme(doc: string): ReadmeMetrics {
   return { chars, headings, codeBlocks, tables, blocks: codeBlocks + tables };
 }
 
+function resolveC4NodeDepth(node: C4Node, byId: C4NodeMap, depths: Map<string, number>): number {
+  const cached = depths.get(node.id);
+  if (cached !== undefined) return cached;
+
+  let depth = 1;
+  let current = node;
+  const trail = [node.id];
+  let hitCycle = false;
+
+  while (current.parentId && depth < C4_MAX_LEVELS) {
+    const parentDepth = depths.get(current.parentId);
+    if (parentDepth !== undefined) {
+      depth = Math.min(C4_MAX_LEVELS, depth + parentDepth);
+      break;
+    }
+    if (trail.includes(current.parentId)) {
+      hitCycle = true;
+      break;
+    }
+    const parent = byId.get(current.parentId);
+    if (!parent) break;
+    trail.push(parent.id);
+    depth++;
+    current = parent;
+  }
+
+  if (!hitCycle) depths.set(node.id, depth);
+  return depth;
+}
+
 export function analyzeC4(model: C4File): C4Metrics {
-  const byId = new Map(model.nodes.map((node) => [node.id, node]));
+  const byId = toC4NodeMap(model.nodes);
+  const depths = new Map<string, number>();
   let maxLevel: 0 | 1 | 2 | 3 | 4 = 0;
   let describedNodes = 0;
   let techEligibleNodes = 0;
   let techFilledNodes = 0;
 
   for (const node of model.nodes) {
-    let depth = 1;
-    let current = node;
-    const seen = new Set<string>([node.id]);
-    while (current.parentId && depth < C4_MAX_LEVELS) {
-      if (seen.has(current.parentId)) break;
-      const parent = byId.get(current.parentId);
-      if (!parent) break;
-      seen.add(parent.id);
-      depth++;
-      current = parent;
-    }
+    const depth = resolveC4NodeDepth(node, byId, depths);
     if (depth > maxLevel) maxLevel = depth as 1 | 2 | 3 | 4;
     if (node.description.trim().length > 0) describedNodes++;
     if (depth === 2 || depth === 3) {

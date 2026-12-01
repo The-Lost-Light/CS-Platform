@@ -4,6 +4,7 @@ import {
   createC4NodeInScope,
   C4_MAX_NODES,
   C4_MAX_RELATIONSHIPS,
+  toC4NodeMap,
   type C4Node,
   type C4Relationship,
 } from "@modules/c4-model";
@@ -74,10 +75,11 @@ export function useC4Editor({
   const setContextMenu = (next: C4ContextMenu | null) => updateView({ contextMenu: next });
   const flowInstance = useRef<ReactFlowInstance<CanvasNode> | null>(null);
 
-  const { scope, path, visible, boundary } = c4Drilldown(nodes, scopeId);
+  const nodesById = toC4NodeMap(nodes);
+  const { scope, path, visible, boundary } = c4Drilldown(nodes, scopeId, nodesById);
   const showTechnology = path.length === 1 || path.length === 2;
   const expandableIds = new Set(nodes.map((node) => node.parentId).filter(Boolean));
-  const selected = nodes.find((node) => node.id === selectedId);
+  const selected = nodesById.get(selectedId);
   const selectedEdge = relationships.find((edge) => edge.id === edgeId);
 
   const canCreateNode = !readOnly && nodes.length < C4_MAX_NODES;
@@ -112,7 +114,7 @@ export function useC4Editor({
 
   const navigate = (id: string) => {
     drawing.cancelDrawing();
-    if (id && !canExploreC4Node(nodes, id)) return;
+    if (id && !canExploreC4Node(nodesById, id)) return;
     updateView({ scopeId: id, selectedId: "", edgeId: "", contextMenu: null });
     onNavigate?.(id);
   };
@@ -124,10 +126,11 @@ export function useC4Editor({
     const patch: Partial<Omit<typeof view, "revision">> = {
       contextMenu: null,
     };
-    if (scopeId && !canExploreC4Node(target.nodes, scopeId)) {
-      patch.scopeId = path.findLast((node) => canExploreC4Node(target.nodes, node.id))?.id ?? "";
+    const targetById = toC4NodeMap(target.nodes);
+    if (scopeId && !canExploreC4Node(targetById, scopeId)) {
+      patch.scopeId = path.findLast((node) => canExploreC4Node(targetById, node.id))?.id ?? "";
     }
-    if (!target.nodes.some((node) => node.id === selectedId)) patch.selectedId = "";
+    if (!targetById.has(selectedId)) patch.selectedId = "";
     if (!target.relationships.some((edge) => edge.id === edgeId)) patch.edgeId = "";
     updateView(patch);
     dispatchModel({ type });
@@ -208,10 +211,8 @@ export function useC4Editor({
   return {
     readOnly,
     canCreateNode,
-    selectedSourceLabel:
-      selectedEdge && nodes.find((node) => node.id === selectedEdge.source)?.label,
-    selectedTargetLabel:
-      selectedEdge && nodes.find((node) => node.id === selectedEdge.target)?.label,
+    selectedSourceLabel: selectedEdge && nodesById.get(selectedEdge.source)?.label,
+    selectedTargetLabel: selectedEdge && nodesById.get(selectedEdge.target)?.label,
     updateEdge,
     beginEditGroup,
     canUndo: !readOnly && !importing && Boolean(history?.past.length),

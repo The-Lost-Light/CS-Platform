@@ -1,6 +1,6 @@
 @layer base {
   body {
-    font-family: "Inter", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+    font-family: var(--font-sans);
     background-color: var(--bg-canvas);
     background-image:
       radial-gradient(60rem 42rem at 8% -10%, var(--canvas-glow-1), transparent 65%),
@@ -23,6 +23,6 @@
 
   code,
   pre {
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-family: var(--font-mono);
   }
 }

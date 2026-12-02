@@ -706,3 +706,33 @@ test("GitHubRepoDashboard renders inline current-branch Git Graph, hover branch 
   assert.ok(!commitCard.textContent?.includes("Author:"));
   assert.ok(!commitCard.textContent?.includes("feature.ts"));
 });
+
+test("opening a tree file previews the selected branch as text and preserves the tree on close", async () => {
+  const bundle = createRepoFixture();
+  bundle.selectedBranch = "feature/code";
+  const path = "src/example #1.ts";
+  bundle.fileTree = [{ path, type: "blob", size: 100 }];
+  const source = "<b>範例</b>\n  const value = 1;";
+  using transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = new URL(input instanceof Request ? input.url : input, "https://course.example");
+    assert.equal(url.searchParams.get("scope"), "file");
+    assert.equal(url.searchParams.get("branch"), bundle.selectedBranch);
+    assert.equal(url.searchParams.get("path"), path);
+    return Response.json({ kind: "text", text: source });
+  });
+  const { host } = mount(
+    <I18nProvider initialLanguage="en">
+      <GitHubRepoDashboard repoBundle={bundle} onBranchChange={() => {}} />
+    </I18nProvider>,
+  );
+  const folder = host.querySelector<HTMLDetailsElement>("details.group\\/folder")!;
+  folder.open = true;
+  assert.equal(transport.mock.calls.length, 0);
+  await act(async () => host.querySelector<HTMLButtonElement>(`button[title="${path}"]`)!.click());
+  const code = host.querySelector("dialog pre code");
+  assert.equal(code?.textContent, source);
+  assert.isNull(code?.querySelector("b"));
+  act(() => host.querySelector<HTMLButtonElement>('dialog button[aria-label="Close"]')!.click());
+  assert.isNull(host.querySelector("dialog"));
+  assert.isTrue(folder.open);
+});

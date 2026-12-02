@@ -6,6 +6,7 @@ import {
   fetchGitHubCommitDetails,
   fetchGitHubCommitsPage,
   fetchGitHubRepository,
+  fetchGitHubFilePreview,
   GitHubRequestError,
 } from "@server/github";
 import { parseGitHubRepoUrl } from "@shared/githubRepoUrl";
@@ -25,6 +26,7 @@ export const GET = defineHandler(async (c) => {
   if (isInactiveUser(user)) return c.json({ error: "unauthorized" }, 401);
   const repo = c.req.query("repo") ?? "";
   const branch = c.req.query("branch");
+  const path = c.req.query("path") ?? "";
   const scope = c.req.query("scope");
   const commit = c.req.query("commit");
   const page = c.req.query("page");
@@ -42,7 +44,8 @@ export const GET = defineHandler(async (c) => {
       validatedPage = parsed;
     }
   } else if (scope !== undefined) {
-    if (scope === "branch") {
+    if (scope === "branch" || scope === "file") {
+      if (scope === "file" && !path) return c.json({ error: "github.errors.invalidUrl" }, 400);
       if (!branch?.trim()) return c.json({ error: "github.errors.invalidUrl" }, 400);
     } else if (scope === "branches") {
       const parsed = parsePositivePage(page);
@@ -70,6 +73,11 @@ export const GET = defineHandler(async (c) => {
         page: validatedPage,
       });
       return c.json(details);
+    }
+    if (scope === "file") {
+      return c.json(
+        await fetchGitHubFilePreview(repo, branch ?? "", path, { token: env.GITHUB_TOKEN }),
+      );
     }
     if (scope === "branch") {
       const snapshot = await fetchGitHubBranchSnapshot(repo, branch ?? "", {

@@ -383,7 +383,9 @@ test("RepoFileTree normalizes search queries and RepositoryTree renders filtered
   }));
 
   for (const search of ["", "   "]) {
-    const html = renderToStaticMarkup(<RepoFileTree files={files} search={search} />);
+    const html = renderToStaticMarkup(
+      <RepoFileTree files={files} search={search} onOpenFile={() => {}} />,
+    );
     assert.ok(html.includes("feature-only.ts"));
     assert.ok(html.includes("file-259.ts"));
     assert.match(html, /<details\b(?![^>]*\bopen\b)[^>]*>/);
@@ -392,7 +394,7 @@ test("RepoFileTree normalizes search queries and RepositoryTree renders filtered
   }
 
   const filteredHtml = renderToStaticMarkup(
-    <RepoFileTree files={files} search="  FILE-259.TS  " />,
+    <RepoFileTree files={files} search="  FILE-259.TS  " onOpenFile={() => {}} />,
   );
   assert.match(filteredHtml, /<details\b[^>]*\bopen(?:=""|(?=\s|>))/);
   assert.ok(filteredHtml.includes("file-259.ts"));

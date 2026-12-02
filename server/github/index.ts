@@ -5,7 +5,9 @@ import type {
   RepoCommit,
   RepoCommitDetails,
   RepoCommitsPage,
+  RepoFilePreview,
 } from "@modules/repository";
+import { MAX_FILE_PREVIEW_BYTES } from "@modules/repository";
 import { parseGitHubRepoUrl } from "@shared/githubRepoUrl";
 import { isRecord } from "@shared/isRecord";
 
@@ -239,7 +241,54 @@ function createGitHubClient(rawUrl: string, { token, fetch = globalThis.fetch }:
     throw new GitHubRequestError(502, "workspace.errors.syncFailed");
   }
 
-  return { parsed: { owner, repo, fullKey }, repoApiUrl, request, store, tokenId };
+  return {
+    parsed: { owner, repo, fullKey },
+    repoApiUrl,
+    request,
+    store,
+    tokenId,
+    ensurePublicRepository,
+  };
+}
+
+export async function fetchGitHubFilePreview(
+  rawUrl: string,
+  branch: string,
+  path: string,
+  options: GitHubOptions,
+): Promise<RepoFilePreview> {
+  const segments = path.split("/");
+  if (
+    !branch.trim() ||
+    segments.some((segment) => !segment || segment === "." || segment === "..")
+  ) {
+    throw new GitHubRequestError(400, "github.errors.invalidUrl");
+  }
+  const { repoApiUrl, request, ensurePublicRepository } = createGitHubClient(rawUrl, options);
+  await ensurePublicRepository();
+  const encodedPath = segments.map(encodeURIComponent).join("/");
+  const response = await request(
+    `${repoApiUrl}/contents/${encodedPath}?ref=${encodeURIComponent(branch)}`,
+  );
+  checkResponse(response);
+  const file: unknown = await response.json();
+  if (!isRecord(file) || file.type !== "file" || file.submodule_git_url)
+    return { kind: "unsupported" };
+  if (typeof file.size === "number" && file.size > MAX_FILE_PREVIEW_BYTES)
+    return { kind: "tooLarge" };
+  if (file.encoding !== "base64" || typeof file.content !== "string")
+    return { kind: "unsupported" };
+
+  const bytes = Uint8Array.from(atob(file.content), (char) => char.charCodeAt(0));
+  if (bytes.length > MAX_FILE_PREVIEW_BYTES) return { kind: "tooLarge" };
+  if (bytes.some((byte) => byte < 32 && byte !== 9 && byte !== 10 && byte !== 12 && byte !== 13)) {
+    return { kind: "unsupported" };
+  }
+  try {
+    return { kind: "text", text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  } catch {
+    return { kind: "unsupported" };
+  }
 }
 
 export async function fetchGitHubCommitDetails(

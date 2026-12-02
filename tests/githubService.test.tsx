@@ -1314,3 +1314,44 @@ test("client loaders forward AbortSignal and createLatestRequestRunner aborts su
   assert.deepEqual(successes, ["fresh"]);
   assert.strictEqual(finishes, 1);
 });
+
+test("file previews verify repository visibility and decode branch-specific text", async () => {
+  serverEnv.GITHUB_TOKEN = "fixture-secret";
+  const url = new URL("https://course.example/api/github/repository");
+  url.search = new URLSearchParams({
+    repo: "owner/repo",
+    scope: "file",
+    branch: "feature/a b",
+    path: "src/範例 #1.ts",
+  }).toString();
+  let isPrivate = true;
+  let file = { type: "file", size: 3, encoding: "base64", content: "5a2X" };
+  let fileRequests = 0;
+  using transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const upstream = new URL(input instanceof Request ? input.url : input);
+    if (upstream.pathname === "/repos/owner/repo") return Response.json({ private: isPrivate });
+    fileRequests++;
+    assert.equal(
+      decodeURIComponent(upstream.pathname),
+      "/repos/owner/repo/contents/src/範例 #1.ts",
+    );
+    assert.equal(upstream.searchParams.get("ref"), "feature/a b");
+    return Response.json(file);
+  });
+  assert.equal((await callRepositoryRoute(url)).status, 404);
+  assert.equal(transport.mock.calls.length, 1);
+  assert.equal(fileRequests, 0);
+  clearServerGitHubCache();
+  isPrivate = false;
+  const read = async () => (await callRepositoryRoute(url)).json();
+  assert.deepEqual(await read(), { kind: "text", text: "字" });
+  file.content = "AA==";
+  assert.deepEqual(await read(), { kind: "unsupported" });
+  file = { ...file, size: 0, content: "" };
+  assert.deepEqual(await read(), { kind: "text", text: "" });
+  file.size = 1024 * 1024 + 1;
+  assert.deepEqual(await read(), { kind: "tooLarge" });
+  url.searchParams.set("path", "../other");
+  assert.equal((await callRepositoryRoute(url)).status, 400);
+  assert.equal(fileRequests, 4);
+});

@@ -8,6 +8,7 @@ import type {
   RepoBundle,
   RepoCommitDetails,
   RepoCommitsPage,
+  RepoFilePreview,
 } from "../model/repository";
 
 const MAX_COMMIT_CACHE_ENTRIES = 500;
@@ -84,6 +85,18 @@ export async function fetchGitHubProjectBundle(
   const params = repositoryParams(rawUrl);
   if (branch !== undefined) params.set("branch", branch);
   return requestRepositoryJson<RepoBundle>(params, signal);
+}
+
+export function fetchGitHubFilePreview(
+  repo: string,
+  branch: string,
+  path: string,
+  signal: AbortSignal,
+) {
+  return requestRepositoryJson<RepoFilePreview>(
+    repositoryParams(repo, { scope: "file", branch, path }),
+    signal,
+  );
 }
 
 export async function fetchGitHubBranchSnapshot(

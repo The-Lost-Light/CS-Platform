@@ -1,9 +1,12 @@
 import { useI18n } from "@modules/i18n";
 import { Card, CardHeader, Chip, TextInput, Tooltip } from "@shared/ui";
 import { FolderTree, GitBranch, Search, Tag } from "lucide-react";
+import { useState } from "react";
 
+import type { TreeNode } from "../model/fileTree";
 import type { RepoBundle } from "../model/repository";
 import { BranchSelector } from "./BranchSelector";
+import { RepoFilePreviewDialog } from "./RepoFilePreviewDialog";
 import { RepoFileTree } from "./RepoFileTree";
 
 export function RepositoryTree({
@@ -33,6 +36,7 @@ export function RepositoryTree({
   fileTreeSearch: string;
   setFileTreeSearch: (value: string) => void;
 }) {
+  const [selectedFile, setSelectedFile] = useState<TreeNode | null>(null);
   const { t, locale } = useI18n();
   const resolvedBranchTotal = Math.max(totalBranches ?? branches.length, branches.length);
   const resolvedTagTotal = Math.max(totalTags ?? tags.length, tags.length);
@@ -98,9 +102,22 @@ export function RepositoryTree({
           className="pl-9 text-xs"
         />
         <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 font-mono text-xs">
-          <RepoFileTree key={repo.full_name} files={fileTree} search={fileTreeSearch} />
+          <RepoFileTree
+            key={repo.full_name}
+            files={fileTree}
+            search={fileTreeSearch}
+            onOpenFile={setSelectedFile}
+          />
         </div>
       </div>
+      {selectedFile && (
+        <RepoFilePreviewDialog
+          repo={repo.full_name}
+          branch={selectedBranch}
+          file={selectedFile}
+          onDismiss={() => setSelectedFile(null)}
+        />
+      )}
     </Card>
   );
 }

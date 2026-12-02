@@ -1,6 +1,6 @@
 # 課程作業平台架構設計
 
-**最近同步**　2026-12-02 已核對 Repo 分頁下方的檔案樹與提交歷史卡片，兩者高度同步調為 45rem。[測試清冊](Test.md)
+**最近同步**　2026-12-02 已核對 Repo 檔案樹、唯讀程式碼預覽、GitHub 內容查詢與權限。[測試清冊](Test.md)
 
 課程作業平台（CAP）把教師發佈的作業與每個帳號的作答分開保存。管理員建立專案、上傳教材、設定截止時間。學生進入同一個專案，各自編寫 README、繪製 C4 模型、連結公開 GitHub 倉庫。首頁與管理員的學生清單都以「是否已有儲存版本」判定作業狀態。配分是題目的屬性，目前沒有批改分數或另外按鈕送出作業的流程。
 
@@ -100,7 +100,7 @@ flowchart TD
     ed -->|"當層節點、關係與共用變更徽章"| summary
     hapi --> hist[("D1 設計版本與分段")]
     wapi -->|"同批追加設計修改"| hist
-    repo -->|"倉庫、分支、提交"| gapi["GitHub API 代理"]
+    repo -->|"倉庫、分支、提交、檔案內容"| gapi["GitHub API 代理"]
 ```
 
 | `src/modules/`                                          | 職責及主要入口                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 直接引用的其他功能模組                                           |
@@ -235,7 +235,7 @@ sequenceDiagram
 
 1. **連結或還原倉庫。** 學生輸入 `owner/repo` 或 GitHub URL，支援 `.git` 與倉庫下的路徑。服務擷取 owner、repo 並編碼查詢。空白查詢、缺少 repo、query／fragment 或不合法名稱會被拒絕。開啟既存工作區會載入已存網址，但預設延遲自動同步：停留在「作業說明」、「設計架構」或唯讀「設計歷程」模式均不觸發網路同步，僅當首次進入 `Repo`（`github`）分頁且非歷程模式時才自動同步已存網址（由 `shouldAutoSyncRepo` 判定）。修改網址與啟動同步是兩個操作。所有前端 GitHub 載入器皆支援 `AbortSignal`，`useRepository` 透過 `createLatestRequestRunner` 於新請求取代舊請求或元件卸載（如快速切換學生）時主動中止前一個 `AbortController` 並忽略中止錯誤，只有最新有效請求的結果會套用到畫面，避免撞上 Worker 並行上限 `429`。
 2. **完整同步。** Worker 以伺服器的 `GITHUB_TOKEN` 向 `api.github.com` 讀取 metadata，過濾回應欄位。遇 `private=true` 或 visibility 非 public 回 404。接著並行查語言、分支、tag 數、開啟中 PR 的數量、指定或預設分支的提交及遞迴檔案樹。GitHub 的 open issues 統計含 PR，取得精確的開啟中 PR 數時才扣除。前端顯示 issues、PR、forks、stars、分支與 tag 數。語言按位元組數遞減，百分比顯示至小數一位，細色帶的最小可視寬度獨立計算。
-3. **分支與檔案樹。** 分支選單支援鍵盤移動、目前選擇與載入更多，每頁 30 筆。切換分支只重新讀該分支的提交與樹，兩者成功後一起換頁。語言與倉庫指標沿用。平坦路徑組為目錄樹，目錄優先、同類按名稱排序，檔案可顯示大小。搜尋忽略大小寫及首尾空白，自動展開命中路徑。
+3. **分支與檔案樹。** 分支選單支援鍵盤移動、目前選擇與載入更多，每頁 30 筆。切換分支只重新讀該分支的提交與樹，兩者成功後一起換頁。語言與倉庫指標沿用。平坦路徑組為目錄樹，目錄優先、同類按名稱排序，檔案可顯示大小。搜尋忽略大小寫及首尾空白，自動展開命中路徑。點選檔案後，`RepoFilePreviewDialog` 顯示路徑與分支，按需透過 GitHub Contents API 讀取該分支的 UTF-8 文字，以純文字保留縮排與換行。空檔、非文字檔及超過 1 MiB 的檔案各有提示，載入失敗可重試。關閉預覽會中止尚未完成的請求，並保留搜尋條件與目錄展開狀態。
 4. **提交歷史、內嵌 Git Graph 與差異。** 版面左側 `RepositoryTree` 採 `lg:col-span-4`、右側 `CommitHistory` 採 `lg:col-span-8`，兩張卡片均高 45rem，內容可各自垂直捲動。歷史每頁 12 筆；有下一頁時可用 `per_page=1` 與 `Link` 推算精確總數，計數失敗保留首頁並以現有資訊估計。提交清單直接內嵌目前選定分支的 Git Graph，無須額外上游查詢：純模型 `buildGitGraph` 搭配 `parseMergedBranchNames` 與 `knownBranches`（解析 PR／分支／遠端追蹤合併訊息與已知分支指向，未具名側線採 `merge/<短SHA>`），以 Kahn 拓撲序（子優先於父，修正時鐘偏移）結合時間序排列並分配泳道色彩與節點分支名稱；左側 `<svg data-git-graph-rail>` 繪製直／曲軌道、雙環合併節點、截斷父代虛線尾與透明寬命中區（`data-graph-branch`），懸停軌道或節點時加粗高亮整條分支並顯示附色點的分支名稱 Tooltip（`data-git-graph-tooltip`），列表列只保留短 SHA、合併徽章、僅限目前選中分支與 Tag 徽章、單行截斷標題及展開箭頭。點擊展開後才透過 `CommitExpandedDetails` 依序顯示「分支：名稱 · 作者／日期」與 `+新增 -刪除` 統計並按需讀取 stats、變動檔案與 patch（每頁最多 100 檔）；更多提交依 SHA 去重、更多檔案依檔名去重，Unified 顯示原始增刪行，Split 依 hunk 對齊舊／新行、補空列及保留無結尾換行標記。
 5. **負載與錯誤。** 初次預設分支同步遇部分次要端點失敗可回傳空區段，明確指定或切換分支時樹／提交失敗會回報錯誤。缺少 token 回 503，達配額回 429，主查詢失敗對應 404 或 502。僅跟隨 GitHub API 同源重新導向。快取的不可公開判定會套用於後續子查詢。程式另依上游 OAuth scope 標頭決定是否補查可見性，部署以限讀公開倉庫的 token 為前提。
 
@@ -284,7 +284,7 @@ sequenceDiagram
 | `GET /api/projects/:id/workspace`                                                      | 有效未停權帳號，預設本人。管理員可帶 `?userId=` 查指定學生，或 `?list=students` 列學生                                                                                                             | 本人或學生回 `WorkspaceSnapshot`，名單回 `{students}`。已刪或停權 401，越權 403，無有效專案／目標 404。                                                                                                                                                                                                               |
 | `PUT /api/projects/:id/workspace`                                                      | 本人（有效未停權）、同源，`X-Workspace-Account` 與 session 相符。送 `{revision,draft}`，可附 `writeId`、`editedAt` 及 `earlier`。較早狀態依新到舊列出變更的設計欄位，後端還原編輯順序並驗證每一版  | 回 `{revision,updatedAt}`。已刪或停權 401，帳號不符或學生逾期 403，輸入錯 400，專案消失 404，版本衝突 409，過大 413。                                                                                                                                                                                                 |
 | `GET /api/projects/:id/design-history?userId=…`                                        | 管理員（有效未停權）、有效專案及有效學生。`version` 是正整數，`changesAfter`、`sessionsAfter` 是非負整數，三種查詢互斥。                                                                           | 預設 `{total}` 計原始版本。`version` 讀回一筆完整內容，`changesAfter` 回各分頁逐筆版號及游標。`sessionsAfter` 回 `{sessions,next}`，每段含編輯識別、階段起訖時間及各作品的 `firstVersion`、`version`、`count` 與作品自身的 `startedAt`／`endedAt`。已刪或停權 401，學生回 403，參數錯回 400，目標或版本不存在回 404。 |
-| `GET /api/github/repository`                                                           | 已登入且有效未停權，必填 `repo`。可帶 `branch` 讀完整資料，`scope=branch&branch=…` 讀分支快照，`scope=branches&page=N` 讀分支頁，`branch=…&page=N` 讀提交頁，`commit=…` 及選填 `page=N` 讀變動檔案 | 各分支回 `RepoBundle`、`RepoBranchSnapshot`、`RepoBranchesPage`、`RepoCommitsPage` 或 `RepoCommitDetails`。已刪或停權帳號回 401，頁碼從 1 起，參數錯 400。提交細節取得失敗也可能回含 `diffError` 的結果。                                                                                                             |
+| `GET /api/github/repository`                                                           | 已登入且有效未停權，必填 `repo`。可帶 `branch` 讀完整資料，`scope=branch&branch=…` 讀分支快照，`scope=branches&page=N` 讀分支頁，`scope=file&branch=…&path=…` 讀公開倉庫的檔案內容，`branch=…&page=N` 讀提交頁，`commit=…` 及選填 `page=N` 讀變動檔案 | 檔案預覽會確認倉庫可見性，回傳 `RepoFilePreview`。其他查詢回 `RepoBundle`、`RepoBranchSnapshot`、`RepoBranchesPage`、`RepoCommitsPage` 或 `RepoCommitDetails`。已刪或停權帳號回 401，頁碼從 1 起，參數錯 400。提交細節取得失敗也可能回含 `diffError` 的結果。                                                                                                             |
 
 <a id="data"></a>
 

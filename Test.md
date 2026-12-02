@@ -1,17 +1,17 @@
 # 課程作業平台測試清冊
 
-**最近同步**　2026-12-02 已同步兩張 Repo 卡片的高度斷言與案例說明。本次執行倉庫模組測試，2 檔共 11 案全數通過。[GitHub 架構](Architecture.md#repository)
+**最近同步**　2026-12-02 已核對檔案內容 API、分支與路徑傳遞、文字預覽及關閉後的目錄狀態。本次執行 Vite+ 測試，28 檔共 220 案全數通過。兩支 HTTP 整合腳本沿用前次紀錄。[GitHub 架構](Architecture.md#repository)
 
-`tests/` 共 34 個檔案。Vite+ 收集其中 28 個測試檔，實際登錄 **218 個案例**。另有 2 支以 HTTP 連本機服務的整合腳本，以及 4 個提供資料／資料庫的 fixture。本文逐一列出可獨立執行的具名案例。兩支腳本從頭執行到尾，另依斷言順序列出情境。架構與功能對照見 [Architecture.md](Architecture.md)。
+`tests/` 共 34 個檔案。Vite+ 收集其中 28 個測試檔，實際登錄 **220 個案例**。另有 2 支以 HTTP 連本機服務的整合腳本，以及 4 個提供資料／資料庫的 fixture。本文逐一列出可獨立執行的具名案例。兩支腳本從頭執行到尾，另依斷言順序列出情境。架構與功能對照見 [Architecture.md](Architecture.md)。
 
 | 範圍                                  | 檔案 | 案例與前次執行紀錄                                                             |
 | ------------------------------------- | ---: | ------------------------------------------------------------------------------ |
-| `tests/*.test.ts`、`tests/*.test.tsx` |   17 | 129 案，通過。涵蓋模組邊界、驗證、資料庫、服務、領域模型、DOM 互動與跨頁行為。 |
+| `tests/*.test.ts`、`tests/*.test.tsx` |   17 | 131 案，通過。涵蓋模組邊界、驗證、資料庫、服務、領域模型、DOM 互動與跨頁行為。 |
 | `tests/modules/**/*.test.*`           |   11 | 89 案，通過。涵蓋帳號、管理、設定、C4 編輯器、倉庫與工作區。                   |
 | `tests/integration/*.mjs`             |    2 | 在 127.0.0.1:5219 的隔離 Void 服務依序執行兩支腳本，均通過（前次套表實測）。   |
 | `tests/fixtures/*.ts`                 |    4 | 支援測試的輸入與 SQLite 工廠，未登錄獨立案例。                                 |
 
-**執行方式。** 在專案根目錄安裝鎖檔依賴並完成 `pnpm run Prepare` 後，可用以下指令。`vite.config.ts` 預設指定 Node 環境與 `tests/**/*.test.{ts,tsx}`，而 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx) 另透過檔案頂端 `@vitest-environment happy-dom` 在模擬 DOM 環境驗證元件生命週期與事件。測試使用 `vite-plus/test`。最近一次記錄的 `vp test run` 結果為 **28/28 檔、218/218 案通過**。其餘 UI 案例主要檢查 React 靜態輸出，部分直接呼叫事件 handler；SQLite 查詢計畫使用記憶體資料庫，GitHub 服務使用可控的 HTTP 回應。
+**執行方式。** 在專案根目錄安裝鎖檔依賴並完成 `pnpm run Prepare` 後，可用以下指令。`vite.config.ts` 預設指定 Node 環境與 `tests/**/*.test.{ts,tsx}`，而 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx) 另透過檔案頂端 `@vitest-environment happy-dom` 在模擬 DOM 環境驗證元件生命週期與事件。測試使用 `vite-plus/test`。最近一次記錄的 `vp test run` 結果為 **28/28 檔、220/220 案通過**。其餘 UI 案例主要檢查 React 靜態輸出，部分直接呼叫事件 handler；SQLite 查詢計畫使用記憶體資料庫，GitHub 服務使用可控的 HTTP 回應。
 
 ```sh
 pnpm exec vp test run
@@ -31,8 +31,8 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 | [專案、期限與資料庫](#group-2)    |      6 |       27 |
 | [個人工作區與儲存](#group-3)      |      5 |       49 |
 | [C4 模型與畫布](#group-4)         |      5 |       38 |
-| [GitHub 服務與瀏覽介面](#group-5) |      3 |       32 |
-| [語系、設定與共用元件](#group-6)  |      4 |       38 |
+| [GitHub 服務與瀏覽介面](#group-5) |      3 |       33 |
+| [語系、設定與共用元件](#group-6)  |      4 |       39 |
 
 另見[本機 HTTP 整合腳本](#local)與[共用測試資料](#fixtures)。
 
@@ -351,7 +351,7 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 
 ## GitHub 服務與瀏覽介面
 
-### GitHub 服務、API 與快取（21 案）
+### GitHub 服務、API 與快取（22 案）
 
 透過可注入的 fetch、模擬 session／env、範例倉庫與真正的路由函式檢查服務。所有上游回應由測試提供，可斷言請求次數、參數、標頭及快取命中。 [tests/githubService.test.tsx](tests/githubService.test.tsx)
 
@@ -378,6 +378,7 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 |  19 | [server commit detail cache shares immutable SHA responses across users and singleflight coalesces concurrent repo loads](tests/githubService.test.tsx#L1049)   | 兩位登入者取同一不可變 SHA 只需一次上游查詢，失敗後可重新取得正常資料。同時發出相同倉庫查詢，六個上游路徑各只呼叫一次。                                                                                               |
 |  20 | [per-user rate limiter and concurrency limiter protect GET /api/github/repository without affecting other users](tests/githubService.test.tsx#L1121)            | 以可控時鐘驗證滑動視窗、並行額度、釋放與等待秒數。路由超額回 429 和 Retry-After，無新增上游呼叫，其他帳號可使用。無效參數仍回 400，第七個同時請求被擋，釋放後恢復。                                                   |
 |  21 | [client loaders forward AbortSignal and createLatestRequestRunner aborts superseded or unmounted requests](tests/githubService.test.tsx#L1218)                  | 驗證 `fetchGitHubProjectBundle` 與 `fetchGitHubBranchSnapshot` 轉發 `signal`（省略時第二參數保持 `undefined`）；`createLatestRequestRunner` 於新請求或 `.abort()` 時中止舊 `AbortSignal` 並忽略中止後延遲結果與錯誤。 |
+| 22 | [file previews verify repository visibility and decode branch-specific text](tests/githubService.test.tsx#L1318) | 非公開倉庫停止於可見性檢查。公開倉庫依指定分支及含特殊字元路徑讀取，核對 UTF-8 文字、二進位、空檔、超過 1 MiB 及無效路徑。 |
 
 ### 倉庫儀表板與 Diff（9 案）
 
@@ -393,7 +394,7 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 |   6 | [repository metrics and tree display exact counts without 30+ and M3 branch selector supports loading more](tests/modules/repository/repoDiff.test.tsx#L215) | 統計能呈現 0／75 個 issues、3／45 個 PR、100 個分支及 64 個 tag。分支選單有 radio 語意、已選項、30/100 及雙語載入更多，完成後隱藏、讀取中停用。                                         |
 |   7 | [repository languages bar wraps chips inside card bounds and displays exact percentage tooltips](tests/modules/repository/repoDiff.test.tsx#L350)            | 語言 chip 與色帶容器允許換行。範例 YAML 的 tooltip 顯示實際 0.5%，不被視覺上的 2% 最小寬度影響。                                                                                        |
 |   8 | [RepoFileTree normalizes search queries and RepositoryTree renders filtered results with input value](tests/modules/repository/repoDiff.test.tsx#L377)       | 輸入帶空白或不同大小寫的查詢可篩出 file-259.ts。未搜尋時資料夾收合。搜尋時展開命中路徑、排除其他檔、保留輸入值。穩定狀態不顯示忙碌標記。                                                |
-|   9 | [CommitHistory renders Load more files button only when hasMoreFiles is true](tests/modules/repository/repoDiff.test.tsx#L425)                               | 只有展開且 hasMoreFiles 的提交呈現中／英文載入更多檔案。讀取中按鈕停用並換等待文案，已到末頁則消失。                                                                                    |
+|   9 | [CommitHistory renders Load more files button only when hasMoreFiles is true](tests/modules/repository/repoDiff.test.tsx#L427)                               | 只有展開且 hasMoreFiles 的提交呈現中／英文載入更多檔案。讀取中按鈕停用並換等待文案，已到末頁則消失。                                                                                    |
 
 ### Git Graph 拓撲與呈現（2 案）
 
@@ -459,7 +460,7 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 |   7 | [Dialog and FormDialog render shared shell, form fieldset, error banner, and confirm mode](tests/sharedUi.test.tsx#L294)                         | 一般／寬版 dialog 具有標題關聯、關閉鈕及指定寬度。表單儲存中鎖住 fieldset 並顯示錯誤／等待文字。確認刪除模式使用 alertdialog 與危險操作按鈕。                                                           |
 |   8 | [ButtonLink, IconLink, CardList, ChevronIndicator, MarkdownContent, FeedbackBanner retry, and getRovingFocusIndex](tests/sharedUi.test.tsx#L360) | 檢查按鈕式連結、首頁圖示連結、清單空態／分隔、可點與靜態箭頭、Markdown 標題、重試按鈕、鍵盤焦點函式及 `isPlainLeftClick`（排除修飾鍵、中右鍵與已攔截事件）。                                            |
 
-### 模擬 DOM 互動與生命週期（8 案）
+### 模擬 DOM 互動與生命週期（9 案）
 
 以 `@vitest-environment happy-dom` 掛載真實元件樹並透過 `createRoot`／`act`、公開 `@modules/*` 邊界與攔截 `fetch` 驗證 DOM 事件與卸載副作用。 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx)
 
@@ -473,12 +474,13 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 |   6 | [the admin edit form submits its opening revision and keeps local fields on conflict](tests/domInteractions.test.tsx#L489)                                           | 從管理清單開啟題目、編輯並送出，核對 PATCH 的版本標頭。回 409 後表單保留輸入並顯示重新載入提示。                                                                                                                                                                                      |
 |   7 | [a C4 import finishing after the workspace becomes read-only preserves the local model](tests/domInteractions.test.tsx#L532)                                         | 檔案讀取中切換唯讀，再完成讀取，確認模型與分頁都維持原狀。                                                                                                                                                                                                                            |
 |   8 | [GitHubRepoDashboard renders inline current-branch Git Graph, hover branch tooltips, and branch/author/date metadata on expand](tests/domInteractions.test.tsx#L563) | 掛載後提交清單直接顯示目前分支軌道與徽章（排除其他分支），收合列不出現 `Branch:`／`Author:`／`Date:`；懸停合併線節點或主線節點會於 `[data-git-graph-tooltip]` 顯示對應分支名稱並於移出隱藏；點擊合併後提交展開則依序呈現 `Branch:`、`Author:`、`Date:`、統計與 Diff，收合後再度隱藏。 |
+| 9 | [opening a tree file previews the selected branch as text and preserves the tree on close](tests/domInteractions.test.tsx#L710) | 點選後才請求該分支的檔案。含標籤的原始碼以純文字呈現，保留換行與縮排。關閉後目錄仍展開。 |
 
 <a id="local"></a>
 
 ## 本機 HTTP 整合腳本
 
-兩支腳本使用 Node 原生 `assert`，任何一項失敗即中止後續流程。以下各列描述腳本的預期結果。它們有自己的前置資料及副作用，Vite+ 的 218 案通過數只計入上方六組。
+兩支腳本使用 Node 原生 `assert`，任何一項失敗即中止後續流程。以下各列描述腳本的預期結果。它們有自己的前置資料及副作用，Vite+ 的 220 案通過數只計入上方六組。
 
 ### 身分、管理、教材與個人帳號
 

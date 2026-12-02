@@ -14,6 +14,8 @@ export {
   type RepoCommitDetails,
   type RepoCommitsPage,
   type RepoTag,
+  MAX_FILE_PREVIEW_BYTES,
+  type RepoFilePreview,
 } from "./model/repository";
 export { createLatestRequestRunner, useRepository } from "./hooks/useRepository";
 export { parseGitHubRepoUrl } from "@shared/githubRepoUrl";

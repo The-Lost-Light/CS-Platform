@@ -8,9 +8,11 @@ import type { RepoBundle } from "../model/repository";
 function TreeEntriesList({
   nodes,
   searching,
+  onOpenFile,
 }: {
   nodes: Map<string, TreeNode>;
   searching: boolean;
+  onOpenFile: (file: TreeNode) => void;
 }) {
   const sorted = [...nodes.values()].sort(
     (a, b) => Number(b.directory) - Number(a.directory) || a.name.localeCompare(b.name),
@@ -31,11 +33,22 @@ function TreeEntriesList({
                 <span className="truncate">{node.name}</span>
               </summary>
               <div className="ml-3 border-l border-outline-subtle pl-2">
-                <TreeEntriesList nodes={node.children} searching={searching} />
+                <TreeEntriesList
+                  nodes={node.children}
+                  searching={searching}
+                  onOpenFile={onOpenFile}
+                />
               </div>
             </details>
           ) : (
-            <div title={node.path} className="ui-tree-file">
+            <button
+              type="button"
+              title={node.path}
+              aria-haspopup="dialog"
+              disabled={node.fileType !== "blob"}
+              onClick={() => onOpenFile(node)}
+              className="ui-tree-file w-full text-left enabled:cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+            >
               <div className="flex min-w-0 items-center gap-2">
                 <FileCode2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-secondary" />
                 <span className="truncate">{node.name}</span>
@@ -45,7 +58,7 @@ function TreeEntriesList({
                   {(node.size / 1024).toFixed(1)} KB
                 </span>
               )}
-            </div>
+            </button>
           )}
         </li>
       ))}
@@ -58,9 +71,11 @@ const TreeEntries = memo(TreeEntriesList);
 export const RepoFileTree = memo(function RepoFileTree({
   files,
   search,
+  onOpenFile,
 }: {
   files: RepoBundle["fileTree"];
   search: string;
+  onOpenFile: (file: TreeNode) => void;
 }) {
   const normalizedSearch = search.trim().toLowerCase();
   const deferredSearch = useDeferredValue(normalizedSearch);
@@ -75,7 +90,7 @@ export const RepoFileTree = memo(function RepoFileTree({
       aria-busy={isStale || undefined}
       className={cn("transition-opacity", isStale && "opacity-60")}
     >
-      <TreeEntries key={query} nodes={roots} searching={Boolean(query)} />
+      <TreeEntries key={query} nodes={roots} searching={Boolean(query)} onOpenFile={onOpenFile} />
     </div>
   );
 });

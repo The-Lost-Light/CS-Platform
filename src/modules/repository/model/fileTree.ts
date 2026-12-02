@@ -5,6 +5,7 @@ export interface TreeNode {
   path: string;
   directory: boolean;
   size?: number;
+  fileType?: string;
   children: Map<string, TreeNode>;
 }
 
@@ -29,7 +30,10 @@ export function buildRepoFileTree(files: RepoBundle["fileTree"], search: string)
         siblings.set(name, node);
       }
       node.directory ||= directory;
-      if (!directory) node.size = file.size;
+      if (!directory) {
+        node.size = file.size;
+        node.fileType = file.type;
+      }
       siblings = node.children;
     });
   }

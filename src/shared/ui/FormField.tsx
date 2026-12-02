@@ -1,10 +1,5 @@
 import { ChevronDown, type LucideIcon } from "lucide-react";
-import type {
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
-} from "react";
+import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 
 import { cn } from "./cn";
 
@@ -102,20 +97,6 @@ export function TextInput({
       {input}
       {trailing}
     </div>
-  );
-}
-
-export interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
-  mono?: boolean;
-  compact?: boolean;
-}
-
-export function TextArea({ mono = false, compact = false, className, ...props }: TextAreaProps) {
-  return (
-    <textarea
-      className={cn("ui-input", compact && "px-3 py-2", mono && "font-mono", className)}
-      {...props}
-    />
   );
 }
 

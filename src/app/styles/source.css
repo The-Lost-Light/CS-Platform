@@ -1,0 +1,150 @@
+@layer components {
+  .source-editor {
+    @apply relative block w-full overflow-hidden rounded-xl border border-outline bg-surface-sunken text-sm leading-6 text-on-surface hover:border-on-subtle focus-within:border-primary focus-within:bg-surface-elevated focus-within:ring-2 focus-within:ring-primary/25;
+    --source-padding: 0.625rem;
+    --source-inset: calc(max(2ch, var(--source-digits)) + 1.5rem);
+  }
+
+  .source-compact {
+    --source-padding: 0.5rem;
+  }
+
+  .source-input,
+  .source-mirror {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    border: 0;
+    padding: var(--source-padding) 0.75rem var(--source-padding) 0;
+    font: inherit;
+    letter-spacing: inherit;
+    tab-size: 4;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    overflow: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .source-input {
+    position: relative;
+    padding-inline-start: var(--source-inset);
+    resize: vertical;
+    outline: none;
+    color: transparent;
+    caret-color: var(--on-surface);
+    background: transparent;
+  }
+
+  .source-editor[data-composing] .source-input {
+    color: var(--on-surface);
+  }
+  .source-editor[data-composing] .source-lines {
+    visibility: hidden;
+  }
+  .source-editor[data-composing] .source-line-number {
+    visibility: visible;
+  }
+  .source-input::placeholder {
+    color: var(--on-surface-subtle);
+  }
+  .source-input::selection {
+    color: var(--on-primary-container);
+    background: var(--primary-container);
+  }
+
+  .source-mirror {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .source-lines {
+    display: block;
+    position: relative;
+    padding-inline-start: var(--source-inset);
+  }
+  /* Include the caret line after a trailing newline in the mirror's scroll height. */
+  .source-lines::after {
+    content: "\200b";
+  }
+  .source-line-number {
+    position: absolute;
+    inset-inline-start: 0;
+    width: calc(var(--source-inset) - 0.6rem);
+    padding-inline-end: 0.45rem;
+    border-inline-end: 1px solid var(--outline-subtle);
+    text-align: end;
+    color: var(--on-surface-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .source-line-number::before {
+    content: attr(data-line);
+  }
+  .source-preview {
+    display: flex;
+    align-items: flex-start;
+    tab-size: 4;
+  }
+  .source-gutter {
+    flex: none;
+    margin-inline-end: 1rem;
+    padding-inline-end: 0.65rem;
+    border-inline-end: 1px solid var(--outline-subtle);
+    color: var(--on-surface-muted);
+    text-align: end;
+    user-select: none;
+  }
+
+  .hljs-comment,
+  .hljs-quote {
+    color: var(--on-surface-muted);
+  }
+  .hljs-keyword,
+  .hljs-selector-tag,
+  .hljs-literal,
+  .hljs-section,
+  .hljs-meta {
+    color: var(--primary-hover);
+  }
+  .hljs-string,
+  .hljs-regexp,
+  .hljs-addition,
+  .hljs-code,
+  .hljs-link,
+  .hljs-template-tag {
+    color: var(--success);
+  }
+  .hljs-number,
+  .hljs-symbol,
+  .hljs-bullet,
+  .hljs-deletion,
+  .hljs-attr,
+  .hljs-attribute {
+    color: var(--danger);
+  }
+  .hljs-title,
+  .hljs-type,
+  .hljs-built_in,
+  .hljs-tag,
+  .hljs-name,
+  .hljs-selector-class,
+  .hljs-emphasis,
+  .hljs-strong {
+    color: var(--secondary);
+  }
+
+  @media (forced-colors: active) {
+    .source-input {
+      color: CanvasText;
+      caret-color: CanvasText;
+    }
+    .source-mirror {
+      visibility: hidden;
+    }
+    .source-line-number {
+      visibility: visible;
+    }
+  }
+}

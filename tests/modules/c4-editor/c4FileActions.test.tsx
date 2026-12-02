@@ -585,7 +585,11 @@ test("editor UI enforces maxLength attributes and disables Create node at C4_MAX
     .split("</aside>")[0];
   assert.ok(nodeInspectorHtml.includes(`maxLength="${C4_NODE_FIELD_LIMITS.label}"`));
   assert.ok(nodeInspectorHtml.includes(`maxLength="${C4_NODE_FIELD_LIMITS.technology}"`));
-  assert.ok(nodeInspectorHtml.includes(`maxLength="${C4_NODE_FIELD_LIMITS.description}"`));
+  assert.match(
+    nodeInspectorHtml,
+    new RegExp(`<textarea[^>]*maxLength="${C4_NODE_FIELD_LIMITS.description}"`),
+  );
+  assert.notInclude(nodeInspectorHtml, "source-editor");
 
   const edgeInspectorHtml = renderToStaticMarkup(
     <I18nProvider initialLanguage="en">

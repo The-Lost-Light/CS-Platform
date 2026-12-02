@@ -162,7 +162,12 @@ export function PersonalProject({
         </Card>
       </PageContainer>
     );
-  if (!snapshot) return <LoadingPanel label={t("common.loading")} />;
+  if (!snapshot)
+    return (
+      <PageContainer variant="workspace">
+        <LoadingPanel label={t("common.loading")} />
+      </PageContainer>
+    );
   return (
     <ProjectWorkspace
       key={`${project.id}/${snapshot.accountId}`}

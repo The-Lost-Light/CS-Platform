@@ -7,7 +7,7 @@ import { type Project } from "@modules/projects";
 import { GitHubRepoDashboard } from "@modules/repository";
 import { SettingsProvider } from "@modules/settings";
 import { emptyModel, ProjectWorkspace, type WorkspaceSnapshot } from "@modules/workspace";
-import { Dialog, SegmentedControl } from "@shared/ui";
+import { Dialog, SegmentedControl, TextArea } from "@shared/ui";
 import { Code2, FolderGit2, History } from "lucide-react";
 import { act, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -732,7 +732,42 @@ test("opening a tree file previews the selected branch as text and preserves the
   const code = host.querySelector("dialog pre code");
   assert.equal(code?.textContent, source);
   assert.isNull(code?.querySelector("b"));
+  assert.equal(host.querySelector("dialog .source-gutter")?.textContent, "1\n2");
   act(() => host.querySelector<HTMLButtonElement>('dialog button[aria-label="Close"]')!.click());
   assert.isNull(host.querySelector("dialog"));
   assert.isTrue(folder.open);
+});
+
+test("numbered editors highlight Markdown fences while preserving form values, scroll and resets", async () => {
+  const initial = "# 設計\n";
+  const edited = [initial, "```ts", "const value = '<b>文字</b>';", "```", ""].join("\n");
+  const { host, rerender } = mount(
+    <form>
+      <TextArea name="content" defaultValue={initial} />
+    </form>,
+  );
+  const field = host.querySelector("textarea")!;
+  const form = host.querySelector("form")!;
+  setTextareaValue(field, edited);
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+  const mirror = host.querySelector<HTMLElement>(".source-mirror")!;
+  assert.deepEqual(
+    Array.from(mirror.querySelectorAll("[data-line]"), (line) => line.getAttribute("data-line")),
+    ["1", "2", "3", "4", "5", "6"],
+  );
+  assert.equal(mirror.textContent, edited);
+  assert.equal(mirror.querySelector(".hljs-keyword")?.textContent, "const");
+  assert.include(mirror.querySelector(".hljs-string")?.textContent, "<b>文字</b>");
+  assert.isNull(mirror.querySelector("b"));
+  assert.equal(new FormData(form).get("content"), edited);
+  field.scrollTop = 48;
+  field.dispatchEvent(new Event("scroll"));
+  assert.equal(mirror.scrollTop, field.scrollTop);
+  await act(async () => form.reset());
+  assert.equal(mirror.textContent, initial);
+  rerender(<TextArea readOnly value={'{"count": 12}'} language="json" />);
+  assert.isTrue(host.querySelector("textarea")!.readOnly);
+  assert.equal(host.querySelector(".hljs-number")?.textContent, "12");
 });

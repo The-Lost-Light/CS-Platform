@@ -4,6 +4,17 @@
     @apply max-w-5xl mx-auto px-4 sm:px-6 py-4 space-y-6;
   }
 
+  :root:has(.ui-workspace-shell) {
+    scrollbar-gutter: stable;
+  }
+
+  @supports selector(::-webkit-scrollbar) {
+    :root:has(.ui-workspace-shell) {
+      overflow-y: scroll;
+      scrollbar-gutter: auto;
+    }
+  }
+
   .ui-workspace-shell {
     @apply w-[80%] mx-auto py-4;
   }

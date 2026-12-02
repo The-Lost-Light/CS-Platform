@@ -592,4 +592,41 @@ test("ProjectWorkspace defers unvisited tabs while preserving README markup on i
     .split('id="workspace-panel-design"')[1]
     .split('id="workspace-panel-github"')[0];
   assert.ok(deferredDiagramPanel.includes("Loading…"));
+
+  const readmeInitialHtml = renderToStaticMarkup(
+    <ThemeProvider>
+      <I18nProvider initialLanguage="en">
+        <ProjectWorkspace
+          project={enProject}
+          snapshot={emptySnapshot}
+          initialActiveTab="design"
+          initialDesignTab="readme"
+        />
+      </I18nProvider>
+    </ThemeProvider>,
+  );
+  const githubInitialHtml = renderToStaticMarkup(
+    <ThemeProvider>
+      <I18nProvider initialLanguage="en">
+        <ProjectWorkspace project={enProject} snapshot={emptySnapshot} initialActiveTab="github" />
+      </I18nProvider>
+    </ThemeProvider>,
+  );
+  for (const html of [
+    assignmentInitialHtml,
+    readmeInitialHtml,
+    diagramInitialHtml,
+    githubInitialHtml,
+  ]) {
+    assert.ok(html.startsWith('<div class="ui-workspace-shell">'));
+  }
+
+  const loadingPersonalHtml = renderToStaticMarkup(
+    <ThemeProvider>
+      <I18nProvider initialLanguage="en">
+        <PersonalProject project={enProject} accountId="student-1" />
+      </I18nProvider>
+    </ThemeProvider>,
+  );
+  assert.ok(loadingPersonalHtml.startsWith('<div class="ui-workspace-shell">'));
 });

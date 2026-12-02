@@ -52,13 +52,13 @@ export { Dialog, FormDialog, type DialogProps, type FormDialogProps } from "./Di
 export {
   FormField,
   SelectField,
-  TextArea,
   TextInput,
   type FormFieldProps,
   type SelectFieldProps,
-  type TextAreaProps,
   type TextInputProps,
 } from "./FormField";
+export { TextArea, type TextAreaProps } from "./TextArea";
+export { SourcePreview } from "./SourceText";
 export { LoadingPanel } from "./LoadingPanel";
 export { MarkdownContent } from "./MarkdownContent";
 export { getRovingFocusIndex, Menu, MenuItem, type MenuItemProps, type MenuProps } from "./Menu";

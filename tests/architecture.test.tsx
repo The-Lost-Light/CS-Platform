@@ -192,3 +192,23 @@ test("workspace server code and its model entry point stay independent of the wo
   }
   verify(model + "index.ts");
 });
+
+test("workspace shell keeps root scrollbar width consistent with custom webkit scrollbars", () => {
+  const componentsCss = readFileSync("src/app/styles/components.css", "utf8");
+  const scrollbarsCss = readFileSync("src/app/styles/scrollbars.css", "utf8");
+
+  assert.match(componentsCss, /\.ui-workspace-shell\s*\{[^}]*@apply\s+w-\[80%\]\s+mx-auto\b/);
+  assert.match(
+    componentsCss,
+    /:root:has\(\.ui-workspace-shell\)\s*\{\s*scrollbar-gutter:\s*stable;/,
+  );
+  assert.match(
+    componentsCss,
+    /@supports\s+selector\(::-webkit-scrollbar\)\s*\{\s*:root:has\(\.ui-workspace-shell\)\s*\{[^}]*overflow-y:\s*scroll;[^}]*scrollbar-gutter:\s*auto;/,
+  );
+  assert.match(scrollbarsCss, /::-webkit-scrollbar\s*\{[^}]*width:\s*8px;/);
+  assert.match(
+    scrollbarsCss,
+    /::-webkit-scrollbar-track\s*\{[^}]*background:\s*var\(--bg-canvas\);/,
+  );
+});

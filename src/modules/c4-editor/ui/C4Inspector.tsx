@@ -1,5 +1,5 @@
 import { C4_NODE_FIELD_LIMITS, C4_RELATIONSHIP_FIELD_LIMITS } from "@modules/c4-model";
-import { Card, Chip, FormField, IconButton, TextArea, TextInput } from "@shared/ui";
+import { Card, Chip, FormField, IconButton, TextInput } from "@shared/ui";
 import { X } from "lucide-react";
 
 import type { C4Editor } from "../hooks/useC4Editor";
@@ -68,8 +68,8 @@ export function C4Inspector({ editor }: { editor: C4Editor }) {
                 </FormField>
               )}
               <FormField label={t("c4.responsibilities")}>
-                <TextArea
-                  compact
+                <textarea
+                  className="ui-input px-3 py-2"
                   rows={3}
                   maxLength={C4_NODE_FIELD_LIMITS.description}
                   value={selected.description}

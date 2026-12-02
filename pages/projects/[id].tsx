@@ -3,7 +3,7 @@ import { useAuth } from "@modules/auth";
 import { useI18n } from "@modules/i18n";
 import type { Project } from "@modules/projects";
 import { PersonalProject } from "@modules/workspace";
-import { LoadingPanel } from "@shared/ui";
+import { LoadingPanel, PageContainer } from "@shared/ui";
 
 export default function ProjectPage({ project: loadedProject }: { project?: Project }) {
   const { t } = useI18n();
@@ -16,7 +16,12 @@ export default function ProjectPage({ project: loadedProject }: { project?: Proj
   } = usePageNavigation();
   const { currentUser } = useAuth();
   const activeProject = loadedProject ?? selectedProject;
-  if (!activeProject || !currentUser?.id) return <LoadingPanel label={t("common.loading")} />;
+  if (!activeProject || !currentUser?.id)
+    return (
+      <PageContainer variant={showingStudentList ? "default" : "workspace"}>
+        <LoadingPanel label={t("common.loading")} />
+      </PageContainer>
+    );
   return (
     <PersonalProject
       key={currentUser.id + "/" + activeProject.id}

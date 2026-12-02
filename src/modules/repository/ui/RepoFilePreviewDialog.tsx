@@ -1,5 +1,5 @@
 import { useI18n } from "@modules/i18n";
-import { Dialog, FeedbackBanner } from "@shared/ui";
+import { Dialog, FeedbackBanner, SourcePreview } from "@shared/ui";
 import { useAsyncLoad } from "@shared/useAsyncLoad";
 import { FileCode2 } from "lucide-react";
 
@@ -47,12 +47,7 @@ export function RepoFilePreviewDialog({
       {data?.kind === "unsupported" && <p>{t("github.fileUnsupported")}</p>}
       {data?.kind === "text" &&
         (data.text ? (
-          <pre
-            tabIndex={0}
-            className="overflow-x-auto rounded-lg bg-surface-sunken p-4 font-mono text-xs leading-relaxed"
-          >
-            <code>{data.text}</code>
-          </pre>
+          <SourcePreview source={data.text} path={file.path} />
         ) : (
           <p>{t("github.fileEmpty")}</p>
         ))}

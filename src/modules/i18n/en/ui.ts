@@ -245,6 +245,8 @@ export default {
   "auth.errors.passwordRequired": "Enter your password",
   "workspace.errors.syncFailed": "Could not sync the GitHub project. Please try again.",
   "github.openIssues": "Open issues",
+  "github.graph.mergeBadge": "Merge",
+  "github.graph.empty": "No commits available to render in the graph.",
   "github.diff.unified": "Unified",
   "github.diff.split": "Split",
   "github.diff.loadFailed":

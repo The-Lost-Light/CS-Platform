@@ -240,6 +240,8 @@ export default {
   "auth.errors.passwordRequired": "請輸入登入密碼",
   "workspace.errors.syncFailed": "無法同步 GitHub 專案，請稍後再試。",
   "github.openIssues": "未結案問題",
+  "github.graph.mergeBadge": "合併",
+  "github.graph.empty": "目前沒有可繪製於圖表的提交紀錄。",
   "github.diff.unified": "合併檢視",
   "github.diff.split": "分割檢視",
   "github.diff.loadFailed": "無法載入完整的 Commit 變更。請重新同步倉庫。",

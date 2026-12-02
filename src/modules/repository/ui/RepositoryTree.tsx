@@ -41,7 +41,7 @@ export function RepositoryTree({
   const totalFilesCount = fileTree.length.toLocaleString(locale);
 
   return (
-    <Card as="div" className="lg:col-span-5 min-w-0 flex flex-col h-170">
+    <Card as="div" className="lg:col-span-4 min-w-0 flex flex-col h-180">
       <CardHeader layoutClassName="min-h-16 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <BranchSelector

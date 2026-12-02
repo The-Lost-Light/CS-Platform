@@ -12,11 +12,11 @@ import {
 import {
   clearServerGitHubCache,
   createGitHubUserRateLimiter,
+  fetchGitHubRepository,
   fetchGitHubBranchesPage as fetchServerBranchesPage,
   fetchGitHubBranchSnapshot as fetchServerBranchSnapshot,
   fetchGitHubCommitDetails as fetchServerCommitDetails,
   fetchGitHubCommitsPage as fetchServerCommitsPage,
-  fetchGitHubRepository,
   GITHUB_USER_MAX_CONCURRENT,
   GITHUB_USER_MAX_REQUESTS,
   resetGitHubUserRateLimiter,
@@ -242,10 +242,10 @@ test("live loading preserves headers, branch encoding, rate limits, full file tr
     fetch: async (input) => {
       const url = new Request(input).url;
       paginatedRequests.push(url);
-      if (url.includes("/commits?") && url.includes("per_page=10")) {
+      if (url.includes("/commits?") && url.includes("per_page=12")) {
         return Response.json(summaries, {
           headers: {
-            link: '<https://api.github.com/repos/facebook/react/commits?sha=feature%2Fa%20b&per_page=10&page=2>; rel="next", <https://api.github.com/repos/facebook/react/commits?sha=feature%2Fa%20b&per_page=10&page=3>; rel="last"',
+            link: '<https://api.github.com/repos/facebook/react/commits?sha=feature%2Fa%20b&per_page=12&page=2>; rel="next", <https://api.github.com/repos/facebook/react/commits?sha=feature%2Fa%20b&per_page=12&page=3>; rel="last"',
           },
         });
       }
@@ -363,7 +363,7 @@ test("commit detail pagination fetches one page by default and loads more pages 
 test("server commit pagination and client commit detail caching work through the API route", async () => {
   const snapshot = createRepoFixture();
   const [first, second] = snapshot.commits;
-  const pageTwo = Array.from({ length: 10 }, (_, idx) => ({
+  const pageTwo = Array.from({ length: 12 }, (_, idx) => ({
     ...second,
     sha: `${idx}`.repeat(40).slice(0, 40),
   }));
@@ -376,7 +376,7 @@ test("server commit pagination and client commit detail caching work through the
       const url = new Request(input).url;
       assert.strictEqual(
         url,
-        "https://api.github.com/repos/owner/repo/commits?sha=feature%2Fa%20b&per_page=10&page=2",
+        "https://api.github.com/repos/owner/repo/commits?sha=feature%2Fa%20b&per_page=12&page=2",
       );
       return Response.json(pageTwo, {
         headers: {
@@ -386,7 +386,7 @@ test("server commit pagination and client commit detail caching work through the
     },
   });
   assert.strictEqual(serverPage.hasMore, true);
-  assert.strictEqual(serverPage.commits.length, 10);
+  assert.strictEqual(serverPage.commits.length, 12);
 
   clearCommitDetailsCache();
   serverEnv.GITHUB_TOKEN = "fixture-secret";
@@ -459,7 +459,7 @@ test("branch history keeps the first page and estimates the total when the count
     },
   });
   assert.deepEqual(snapshot.commits, commits);
-  assert.strictEqual(snapshot.totalCommits, 21);
+  assert.strictEqual(snapshot.totalCommits, 25);
 });
 
 test("secondary endpoint failures yield empty sections without replacing live metadata", async () => {
@@ -506,7 +506,7 @@ test("branch-only snapshots fetch only commits and file tree through the API rou
     assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer fixture-secret");
     upstreamPaths.push(url.pathname + url.search);
     if (url.pathname.endsWith("/commits")) {
-      if (paginatedCommits && url.searchParams.get("per_page") === "10") {
+      if (paginatedCommits && url.searchParams.get("per_page") === "12") {
         return Response.json(summaries, {
           headers: {
             link: '<https://api.github.com/repos/owner/repo/commits?page=2>; rel="next", <https://api.github.com/repos/owner/repo/commits?page=3>; rel="last"',
@@ -547,7 +547,7 @@ test("branch-only snapshots fetch only commits and file tree through the API rou
       rateLimit: "41/60",
     });
     assert.deepEqual(upstreamPaths.toSorted(), [
-      "/repos/owner/repo/commits?sha=feature%2Fa%20b&per_page=10",
+      "/repos/owner/repo/commits?sha=feature%2Fa%20b&per_page=12",
       "/repos/owner/repo/git/trees/feature%2Fa%20b?recursive=1",
     ]);
 
@@ -1007,11 +1007,11 @@ test("server ETag conditional caching handles 304 Not Modified while preserving 
     if (url.includes("/tags?per_page=1")) {
       return Response.json(fixture.tags, { headers: baseHeaders });
     }
-    if (url.includes("/commits?") && url.includes("per_page=10")) {
+    if (url.includes("/commits?") && url.includes("per_page=12")) {
       return Response.json(summaries, {
         headers: {
           ...baseHeaders,
-          link: '<https://api.github.com/repos/owner/etag-repo/commits?sha=main&per_page=10&page=2>; rel="next", <https://api.github.com/repos/owner/etag-repo/commits?sha=main&per_page=10&page=3>; rel="last"',
+          link: '<https://api.github.com/repos/owner/etag-repo/commits?sha=main&per_page=12&page=2>; rel="next", <https://api.github.com/repos/owner/etag-repo/commits?sha=main&per_page=12&page=3>; rel="last"',
         },
       });
     }

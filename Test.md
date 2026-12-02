@@ -1,17 +1,17 @@
 # 課程作業平台測試清冊
 
-**最近同步**　2026-12-02 已核對 `tests/` 的 33 個檔案、具名案例與來源行號。Vite+ 27 檔、215 案全數通過，兩支本機 HTTP 腳本另在套用七份 migration 的隔離 D1 通過。涵蓋工作區衝突復原、專案版本交易、大量排序及純模型依賴。[架構評估](Architecture.md#architecture-review)
+**最近同步**　2026-12-02 已同步兩張 Repo 卡片的高度斷言與案例說明。本次執行倉庫模組測試，2 檔共 11 案全數通過。[GitHub 架構](Architecture.md#repository)
 
-`tests/` 共 33 個檔案。Vite+ 收集其中 27 個測試檔，實際登錄 **215 個案例**。另有 2 支以 HTTP 連本機服務的整合腳本，以及 4 個提供資料／資料庫的 fixture。本文逐一列出可獨立執行的具名案例。兩支腳本從頭執行到尾，另依斷言順序列出情境。架構與功能對照見 [Architecture.md](Architecture.md)。
+`tests/` 共 34 個檔案。Vite+ 收集其中 28 個測試檔，實際登錄 **218 個案例**。另有 2 支以 HTTP 連本機服務的整合腳本，以及 4 個提供資料／資料庫的 fixture。本文逐一列出可獨立執行的具名案例。兩支腳本從頭執行到尾，另依斷言順序列出情境。架構與功能對照見 [Architecture.md](Architecture.md)。
 
-| 範圍                                  | 檔案 | 案例與本次驗證                                                                 |
+| 範圍                                  | 檔案 | 案例與前次執行紀錄                                                             |
 | ------------------------------------- | ---: | ------------------------------------------------------------------------------ |
-| `tests/*.test.ts`、`tests/*.test.tsx` |   17 | 128 案，通過。涵蓋模組邊界、驗證、資料庫、服務、領域模型、DOM 互動與跨頁行為。 |
-| `tests/modules/**/*.test.*`           |   10 | 87 案，通過。涵蓋帳號、管理、設定、C4 編輯器、倉庫與工作區。                   |
-| `tests/integration/*.mjs`             |    2 | 在 127.0.0.1:5219 的隔離 Void 服務依序執行兩支腳本，均通過。                   |
+| `tests/*.test.ts`、`tests/*.test.tsx` |   17 | 129 案，通過。涵蓋模組邊界、驗證、資料庫、服務、領域模型、DOM 互動與跨頁行為。 |
+| `tests/modules/**/*.test.*`           |   11 | 89 案，通過。涵蓋帳號、管理、設定、C4 編輯器、倉庫與工作區。                   |
+| `tests/integration/*.mjs`             |    2 | 在 127.0.0.1:5219 的隔離 Void 服務依序執行兩支腳本，均通過（前次套表實測）。   |
 | `tests/fixtures/*.ts`                 |    4 | 支援測試的輸入與 SQLite 工廠，未登錄獨立案例。                                 |
 
-**執行方式。** 在專案根目錄安裝鎖檔依賴並完成 `pnpm run Prepare` 後，可用以下指令。`vite.config.ts` 預設指定 Node 環境與 `tests/**/*.test.{ts,tsx}`，而 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx) 另透過檔案頂端 `@vitest-environment happy-dom` 在模擬 DOM 環境驗證元件生命週期與事件。測試使用 `vite-plus/test`。最近一次記錄的 `vp test run` 結果為 **27/27 檔、215/215 案通過**。其餘 UI 案例主要檢查 React 靜態輸出，部分直接呼叫事件 handler；SQLite 查詢計畫使用記憶體資料庫，GitHub 服務使用可控的 HTTP 回應。
+**執行方式。** 在專案根目錄安裝鎖檔依賴並完成 `pnpm run Prepare` 後，可用以下指令。`vite.config.ts` 預設指定 Node 環境與 `tests/**/*.test.{ts,tsx}`，而 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx) 另透過檔案頂端 `@vitest-environment happy-dom` 在模擬 DOM 環境驗證元件生命週期與事件。測試使用 `vite-plus/test`。最近一次記錄的 `vp test run` 結果為 **28/28 檔、218/218 案通過**。其餘 UI 案例主要檢查 React 靜態輸出，部分直接呼叫事件 handler；SQLite 查詢計畫使用記憶體資料庫，GitHub 服務使用可控的 HTTP 回應。
 
 ```sh
 pnpm exec vp test run
@@ -31,8 +31,8 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 | [專案、期限與資料庫](#group-2)    |      6 |       27 |
 | [個人工作區與儲存](#group-3)      |      5 |       49 |
 | [C4 模型與畫布](#group-4)         |      5 |       38 |
-| [GitHub 服務與瀏覽介面](#group-5) |      2 |       30 |
-| [語系、設定與共用元件](#group-6)  |      4 |       37 |
+| [GitHub 服務與瀏覽介面](#group-5) |      3 |       32 |
+| [語系、設定與共用元件](#group-6)  |      4 |       38 |
 
 另見[本機 HTTP 整合腳本](#local)與[共用測試資料](#fixtures)。
 
@@ -365,8 +365,8 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 |   6 | [live loading preserves headers, branch encoding, rate limits, full file tree and total commits without eager diff requests](tests/githubService.test.tsx#L177) | 初始同步保留認證及 API 標頭、編碼含斜線與空格的分支，讀遞迴樹、配額和提交摘要。不提早抓 diff。含分頁連結時讀得 27 筆提交的總數，回應保留 300 個樹項目。                                                               |
 |   7 | [commit detail failures report diffError without looping across pages](tests/githubService.test.tsx#L273)                                                       | 提交詳情失敗回原 SHA 與 diffError，不帶 files。再以成功資料比對 stats、files 與分頁訊號，避免函式自行追完所有頁。                                                                                                     |
 |   8 | [commit detail pagination fetches one page by default and loads more pages on demand](tests/githubService.test.tsx#L308)                                        | 預設只呼叫每頁 100 檔的第一頁。第一頁保留 stats 且有 hasMoreFiles。明確查第二頁才新增一次請求，末頁無更多標記。                                                                                                       |
-|   9 | [server commit pagination and client commit detail caching work through the API route](tests/githubService.test.tsx#L363)                                       | 透過 route 驗證提交續頁的數量與 hasMore。用戶端重讀已成功的相同 SHA／頁不增加傳輸次數，不快取失敗。第二頁內容可獨立快取。                                                                                             |
-|  10 | [branch history keeps the first page and estimates the total when the count request fails](tests/githubService.test.tsx#L446)                                   | 第一頁成功但以每頁 1 筆查總數失敗，保留該頁所有提交，依末頁提示估出總數 21。                                                                                                                                          |
+|   9 | [server commit pagination and client commit detail caching work through the API route](tests/githubService.test.tsx#L363)                                       | 透過 route 驗證提交續頁取得 12 筆與 hasMore。用戶端重讀已成功的相同 SHA／頁不增加傳輸次數，不快取失敗。第二頁內容可獨立快取。                                                                                             |
+|  10 | [branch history keeps the first page and estimates the total when the count request fails](tests/githubService.test.tsx#L446)                                   | 第一頁成功但以每頁 1 筆查總數失敗，保留該頁所有提交，依末頁提示估出總數 25。                                                                                                                                          |
 |  11 | [secondary endpoint failures yield empty sections without replacing live metadata](tests/githubService.test.tsx#L465)                                           | 模擬次要 API 失敗，仍顯示真實倉庫 metadata 與 live-api 來源。分支／tag 為零，缺 PR 精確數時沿用 issues 原始值，語言等區段回空值。                                                                                     |
 |  12 | [branch-only snapshots fetch only commits and file tree through the API route](tests/githubService.test.tsx#L492)                                               | 透過 scope=branch 只讀該分支的歷史與樹，有分頁時才加計數請求（例為 23）。空分支、不支援的 scope 或缺必要分支得到輸入錯誤。                                                                                            |
 |  13 | [repository metrics subtract open PRs from open issues and resolve exact paginated counts](tests/githubService.test.tsx#L599)                                   | 五組統計分支涵蓋 PR 全數占用 issues、10 減 2 得 8、跨頁分支／tag／PR 精確數 100／64／45、PR 計數失敗及缺 last 連結。後兩者均不從 120 扣掉不確定的 PR 數。                                                             |
@@ -386,7 +386,7 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 |   # | 原始案例名稱                                                                                                                                                 | 輸入、操作與預期結果                                                                                                                                                                    |
 | --: | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 |   1 | [split diff pairs replacements and pads unequal changes within each hunk](tests/modules/repository/repoDiff.test.tsx#L19)                                    | 以含替換、增刪數量不等及 hunk 分隔的 patch 建左右欄。替換依序配對，短側補空，空 patch 回空陣列。                                                                                        |
-|   2 | [a selected branch supplies the dashboard tree, history and on-demand diff modes](tests/modules/repository/repoDiff.test.tsx#L35)                            | feature/dashboard 分支驅動樹及提交，核對 260 項仍可搜尋末筆。摘要不含 files，展開後可用 unified、split 顯示檔名、增刪數與正確程式碼。檢查未展開、細節載入中、有下一頁及已到末頁的畫面。 |
+|   2 | [a selected branch supplies the dashboard tree, history and on-demand diff modes](tests/modules/repository/repoDiff.test.tsx#L35)                            | 檔案樹與提交歷史卡片均使用 45rem 高度。feature/dashboard 分支驅動樹及提交，核對 260 項仍可搜尋末筆。摘要不含 files，展開後可用 unified、split 顯示檔名、增刪數與正確程式碼。檢查未展開、細節載入中、有下一頁及已到末頁的畫面。 |
 |   3 | [expanded commits explain missing patches, empty changes and detail failures](tests/modules/repository/repoDiff.test.tsx#L158)                               | 展開提交時，無變動檔案、檔案沒有文字 patch、詳情錯誤及詳情缺失各顯示對應提示。                                                                                                          |
 |   4 | [missing newline markers stay with their respective sides](tests/modules/repository/repoDiff.test.tsx#L195)                                                  | 左右檔案的 No newline at end of file 標記分別附在自己最後一行，仍只有一列成對差異。                                                                                                     |
 |   5 | [diff mode changes rendered layout while preserving and escaping code](tests/modules/repository/repoDiff.test.tsx#L202)                                      | Unified 使用連續文字，Split 使用表格。兩種檢視都保留增刪符號，將尖括號程式碼轉義顯示。                                                                                                  |
@@ -394,6 +394,15 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 |   7 | [repository languages bar wraps chips inside card bounds and displays exact percentage tooltips](tests/modules/repository/repoDiff.test.tsx#L350)            | 語言 chip 與色帶容器允許換行。範例 YAML 的 tooltip 顯示實際 0.5%，不被視覺上的 2% 最小寬度影響。                                                                                        |
 |   8 | [RepoFileTree normalizes search queries and RepositoryTree renders filtered results with input value](tests/modules/repository/repoDiff.test.tsx#L377)       | 輸入帶空白或不同大小寫的查詢可篩出 file-259.ts。未搜尋時資料夾收合。搜尋時展開命中路徑、排除其他檔、保留輸入值。穩定狀態不顯示忙碌標記。                                                |
 |   9 | [CommitHistory renders Load more files button only when hasMoreFiles is true](tests/modules/repository/repoDiff.test.tsx#L425)                               | 只有展開且 hasMoreFiles 的提交呈現中／英文載入更多檔案。讀取中按鈕停用並換等待文案，已到末頁則消失。                                                                                    |
+
+### Git Graph 拓撲與呈現（2 案）
+
+直接驗證純模型 `buildGitGraph`／`parseMergedBranchNames` 的拓撲排序、分支名稱推斷與泳道軌道資料，以及 `GitHubRepoDashboard`／`CommitHistory` 內嵌目前分支 Git Graph、4：8 欄寬與展開內層「分支 → 作者／日期」呈現的靜態輸出。 [tests/modules/repository/gitGraph.test.tsx](tests/modules/repository/gitGraph.test.tsx)
+
+|   # | 原始案例名稱                                                                                                                                                                          | 輸入、操作與預期結果                                                                                                                                                                                                                                                     |
+| --: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+|   1 | [buildGitGraph orders commits topologically despite clock skew, infers branch names, and builds fork, merge, and truncated rails](tests/modules/repository/gitGraph.test.tsx#L35)     | 驗證 `parseMergedBranchNames` 解析 PR／一般／遠端追蹤／未加引號合併訊息；構造含時鐘偏移的 DAG、分支分岔、合併雙父提交、截斷父提交與多分支／Tag 標記；核對子優先於父的拓撲順序、分支優先序、各列／曲線的 `branchName` 傳遞、合併曲線與無幽靈通道。                        |
+|   2 | [GitHubRepoDashboard and CommitHistory render inline current-branch Git Graph, 4:8 layout, and inner author/date metadata on expand](tests/modules/repository/gitGraph.test.tsx#L129) | 雙語渲染 `GitHubRepoDashboard`（`lg:col-span-4`／`lg:col-span-8`）與 `CommitHistory`；確認僅顯示目前分支徽章、無 `viewBox` 的 `data-git-graph-rail` SVG 軌道與 `data-graph-branch` 屬性、收合時隱藏分支／作者／日期，展開後於內層依序顯示分支、作者、日期、統計與 Diff。 |
 
 <a id="group-6"></a>
 
@@ -450,25 +459,26 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 |   7 | [Dialog and FormDialog render shared shell, form fieldset, error banner, and confirm mode](tests/sharedUi.test.tsx#L294)                         | 一般／寬版 dialog 具有標題關聯、關閉鈕及指定寬度。表單儲存中鎖住 fieldset 並顯示錯誤／等待文字。確認刪除模式使用 alertdialog 與危險操作按鈕。                                                           |
 |   8 | [ButtonLink, IconLink, CardList, ChevronIndicator, MarkdownContent, FeedbackBanner retry, and getRovingFocusIndex](tests/sharedUi.test.tsx#L360) | 檢查按鈕式連結、首頁圖示連結、清單空態／分隔、可點與靜態箭頭、Markdown 標題、重試按鈕、鍵盤焦點函式及 `isPlainLeftClick`（排除修飾鍵、中右鍵與已攔截事件）。                                            |
 
-### 模擬 DOM 互動與生命週期（7 案）
+### 模擬 DOM 互動與生命週期（8 案）
 
 以 `@vitest-environment happy-dom` 掛載真實元件樹並透過 `createRoot`／`act`、公開 `@modules/*` 邊界與攔截 `fetch` 驗證 DOM 事件與卸載副作用。 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx)
 
-|   # | 原始案例名稱                                                                                                                                 | 輸入、操作與預期結果                                                                                                                                                           |
-| --: | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-|   1 | [unmounting ProjectWorkspace flushes pending changes via keepalive and updates HomeDashboard status](tests/domInteractions.test.tsx#L66)     | 在共用 `ProjectCatalogProvider` 內切換進入 `ProjectWorkspace` 修改 README 後點擊關閉卸載，確認即刻送出 `keepalive: true` 的 `PUT` 儲存請求並只將該作業首頁列更新為「已儲存」。 |
-|   2 | [SegmentedControl supports roving keyboard navigation across tabs](tests/domInteractions.test.tsx#L173)                                      | 在實際 `tablist` 聚焦第一個分頁並派發 `ArrowRight`、`End`、`ArrowLeft` 與 `Home` 鍵盤事件，確認 `preventDefault()`、實體焦點、`tabIndex` 與 `aria-selected` 連動切換。         |
-|   3 | [AdminPage ProjectList performs optimistic reorder with 409 rollback and 200 confirmation](tests/domInteractions.test.tsx#L242)              | 掛載 `AdminPage` 點擊上移按鈕立即看到樂觀重排；當 `PUT /api/projects` 回 409 時還原舊順序並出現錯誤警示，重試回 200 後確認新順序並清除警示。                                   |
-|   4 | [Dialog coordinates showModal, close, Escape and backdrop dismiss while locking dismissal when pending](tests/domInteractions.test.tsx#L352) | 驗證開啟時呼叫 `showModal()`、內部點擊不關閉、背景點擊／`cancel`（Escape）／`close` 觸發 `onDismiss`，並在 `pending=true` 時停用關閉鈕與封鎖三種關閉途徑。                     |
-|   5 | [a workspace conflict freezes editing and exports the latest local draft before reload](tests/domInteractions.test.tsx#L420)                 | 儲存請求在途時再修改 README，回 409 後檢查欄位唯讀、下載 JSON 保留最後的文字、模型及網址，並顯示載入新版操作且停止送出。                                                       |
-|   6 | [the admin edit form submits its opening revision and keeps local fields on conflict](tests/domInteractions.test.tsx#L487)                   | 從管理清單開啟題目、編輯並送出，核對 PATCH 的版本標頭。回 409 後表單保留輸入並顯示重新載入提示。                                                                               |
-|   7 | [a C4 import finishing after the workspace becomes read-only preserves the local model](tests/domInteractions.test.tsx#L530)                 | 檔案讀取中切換唯讀，再完成讀取，確認模型與分頁都維持原狀。                                                                                                                     |
+|   # | 原始案例名稱                                                                                                                                                         | 輸入、操作與預期結果                                                                                                                                                                                                                                                                  |
+| --: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|   1 | [unmounting ProjectWorkspace flushes pending changes via keepalive and updates HomeDashboard status](tests/domInteractions.test.tsx#L68)                             | 在共用 `ProjectCatalogProvider` 內切換進入 `ProjectWorkspace` 修改 README 後點擊關閉卸載，確認即刻送出 `keepalive: true` 的 `PUT` 儲存請求並只將該作業首頁列更新為「已儲存」。                                                                                                        |
+|   2 | [SegmentedControl supports roving keyboard navigation across tabs](tests/domInteractions.test.tsx#L175)                                                              | 在實際 `tablist` 聚焦第一個分頁並派發 `ArrowRight`、`End`、`ArrowLeft` 與 `Home` 鍵盤事件，確認 `preventDefault()`、實體焦點、`tabIndex` 與 `aria-selected` 連動切換。                                                                                                                |
+|   3 | [AdminPage ProjectList performs optimistic reorder with 409 rollback and 200 confirmation](tests/domInteractions.test.tsx#L244)                                      | 掛載 `AdminPage` 點擊上移按鈕立即看到樂觀重排；當 `PUT /api/projects` 回 409 時還原舊順序並出現錯誤警示，重試回 200 後確認新順序並清除警示。                                                                                                                                          |
+|   4 | [Dialog coordinates showModal, close, Escape and backdrop dismiss while locking dismissal when pending](tests/domInteractions.test.tsx#L354)                         | 驗證開啟時呼叫 `showModal()`、內部點擊不關閉、背景點擊／`cancel`（Escape）／`close` 觸發 `onDismiss`，並在 `pending=true` 時停用關閉鈕與封鎖三種關閉途徑。                                                                                                                            |
+|   5 | [a workspace conflict freezes editing and exports the latest local draft before reload](tests/domInteractions.test.tsx#L422)                                         | 儲存請求在途時再修改 README，回 409 後檢查欄位唯讀、下載 JSON 保留最後的文字、模型及網址，並顯示載入新版操作且停止送出。                                                                                                                                                              |
+|   6 | [the admin edit form submits its opening revision and keeps local fields on conflict](tests/domInteractions.test.tsx#L489)                                           | 從管理清單開啟題目、編輯並送出，核對 PATCH 的版本標頭。回 409 後表單保留輸入並顯示重新載入提示。                                                                                                                                                                                      |
+|   7 | [a C4 import finishing after the workspace becomes read-only preserves the local model](tests/domInteractions.test.tsx#L532)                                         | 檔案讀取中切換唯讀，再完成讀取，確認模型與分頁都維持原狀。                                                                                                                                                                                                                            |
+|   8 | [GitHubRepoDashboard renders inline current-branch Git Graph, hover branch tooltips, and branch/author/date metadata on expand](tests/domInteractions.test.tsx#L563) | 掛載後提交清單直接顯示目前分支軌道與徽章（排除其他分支），收合列不出現 `Branch:`／`Author:`／`Date:`；懸停合併線節點或主線節點會於 `[data-git-graph-tooltip]` 顯示對應分支名稱並於移出隱藏；點擊合併後提交展開則依序呈現 `Branch:`、`Author:`、`Date:`、統計與 Diff，收合後再度隱藏。 |
 
 <a id="local"></a>
 
 ## 本機 HTTP 整合腳本
 
-兩支腳本使用 Node 原生 `assert`，任何一項失敗即中止後續流程。以下各列描述腳本的預期結果。它們有自己的前置資料及副作用，Vite+ 的 215 案通過數只計入上方六組。
+兩支腳本使用 Node 原生 `assert`，任何一項失敗即中止後續流程。以下各列描述腳本的預期結果。它們有自己的前置資料及副作用，Vite+ 的 218 案通過數只計入上方六組。
 
 ### 身分、管理、教材與個人帳號
 
@@ -503,7 +513,7 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 
 [tests/integration/test-personal-workspace.mjs](tests/integration/test-personal-workspace.mjs) 預設連到 `127.0.0.1:5173`，可用 `WORKSPACE_TEST_PORT` 調整。腳本透過 Void CLI 對本機 D1 建立兩個一般帳號、一個管理員帳號及兩個無期限專案。伺服器與 CLI 必須使用同一個本機資料庫。從根目錄執行 `node tests/integration/test-personal-workspace.mjs`。
 
-**本次執行（2026-12-02）。** 在隔離本機 D1 套用七份 migration，於 5219 連接埠完整執行腳本。46 版工作區還原、三個編輯階段與五筆原稿，以及各作品版號和時間的斷言全部通過。
+**前次執行（2026-12-02）。** 在隔離本機 D1 套用七份 migration，於 5219 連接埠完整執行腳本。46 版工作區還原、三個編輯階段與五筆原稿，以及各作品版號和時間的斷言全部通過。
 
 | 原碼行                                                        | 情境                        | 操作及預期斷言                                                                                                                                                       |
 | ------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

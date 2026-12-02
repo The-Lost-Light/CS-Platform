@@ -147,6 +147,10 @@ function LoadedGitHubRepoDashboard({
         }}
         diffMode={commitList.diffMode}
         setDiffMode={commitList.setDiffMode}
+        branches={branches}
+        tags={tags}
+        defaultBranch={repo.default_branch || "main"}
+        selectedBranch={selectedBranch}
       />
     </div>
   );

@@ -107,7 +107,7 @@ test("a selected branch supplies the dashboard tree, history and on-demand diff 
       <GitHubRepoDashboard repoBundle={bundle} onBranchChange={() => {}} />
     </I18nProvider>,
   );
-  assert.strictEqual((dashboard.match(/\bh-170\b/g) ?? []).length, 2);
+  assert.strictEqual((dashboard.match(/\bh-180\b/g) ?? []).length, 2);
   assert.ok(dashboard.includes("feature-only.ts"));
   assert.ok(dashboard.includes('aria-haspopup="menu"'));
   assert.ok(dashboard.includes('aria-expanded="false"'));

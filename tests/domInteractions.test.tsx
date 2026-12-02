@@ -4,6 +4,7 @@ import { useC4ModelFile } from "@modules/c4-editor";
 import { HomeDashboard, ProjectCatalogProvider, useProjectCatalog } from "@modules/catalog";
 import { I18nProvider } from "@modules/i18n";
 import { type Project } from "@modules/projects";
+import { GitHubRepoDashboard } from "@modules/repository";
 import { SettingsProvider } from "@modules/settings";
 import { emptyModel, ProjectWorkspace, type WorkspaceSnapshot } from "@modules/workspace";
 import { Dialog, SegmentedControl } from "@shared/ui";
@@ -13,6 +14,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, assert, test, vi } from "vite-plus/test";
 
 import { sampleProjects } from "./fixtures/projects";
+import { createRepoFixture } from "./fixtures/repository";
 
 vi.mock("@void/react", () => ({
   Link: ({ children, ...props }: { children: ReactNode; href: string }) => (
@@ -556,4 +558,151 @@ test("a C4 import finishing after the workspace becomes read-only preserves the 
   });
   assert.strictEqual(dispatch.mock.calls.length, 0);
   assert.strictEqual(navigate.mock.calls.length, 0);
+});
+
+test("GitHubRepoDashboard renders inline current-branch Git Graph, hover branch tooltips, and branch/author/date metadata on expand", async () => {
+  const baseBundle = createRepoFixture();
+  const baseCommit = baseBundle.commits[0];
+  const shaMain = "1".repeat(40);
+  const shaFeature = "2".repeat(40);
+  const shaMerge = "3".repeat(40);
+
+  const mainSummary = {
+    ...baseCommit,
+    sha: shaMain,
+    commit: {
+      ...baseCommit.commit,
+      message: "Main baseline",
+      author: { ...baseCommit.commit.author, name: "Alice", date: "2026-01-01T00:00:00Z" },
+      committer: { ...baseCommit.commit.committer, name: "Alice", date: "2026-01-01T00:00:00Z" },
+    },
+    parents: [],
+    files: undefined,
+    stats: undefined,
+  };
+  const featureSummary = {
+    ...baseCommit,
+    sha: shaFeature,
+    commit: {
+      ...baseCommit.commit,
+      message: "Add login form",
+      author: { ...baseCommit.commit.author, name: "Test Author", date: "2026-01-02T00:00:00Z" },
+      committer: {
+        ...baseCommit.commit.committer,
+        name: "Test Author",
+        date: "2026-01-02T00:00:00Z",
+      },
+    },
+    parents: [{ sha: shaMain }],
+    files: undefined,
+    stats: { total: 2, additions: 1, deletions: 1 },
+  };
+  const mergeSummary = {
+    ...baseCommit,
+    sha: shaMerge,
+    commit: {
+      ...baseCommit.commit,
+      message: "Merge pull request #9 from tester/feature/login",
+      author: { ...baseCommit.commit.author, name: "Alice", date: "2026-01-03T00:00:00Z" },
+      committer: { ...baseCommit.commit.committer, name: "Alice", date: "2026-01-03T00:00:00Z" },
+    },
+    parents: [{ sha: shaMain }, { sha: shaFeature }],
+    files: undefined,
+    stats: undefined,
+  };
+
+  const loadCommitDetails = vi.fn(async (_repo: string, sha: string) => ({
+    sha,
+    stats: { total: 2, additions: 1, deletions: 1 },
+    files: [
+      {
+        filename: "feature.ts",
+        status: "added",
+        additions: 1,
+        deletions: 1,
+        changes: 2,
+        patch: "@@ -1 +1 @@\n-old line\n+added feature line",
+      },
+    ],
+  }));
+
+  const { host } = mount(
+    <I18nProvider initialLanguage="en">
+      <GitHubRepoDashboard
+        repoBundle={{
+          ...baseBundle,
+          selectedBranch: "main",
+          branches: [
+            { name: "main", protected: false, commit: { sha: shaMerge } },
+            { name: "feature/other", protected: false, commit: { sha: shaMain } },
+          ],
+          tags: [{ name: "v1.0.0", commit: { sha: shaMain } }],
+          commits: [mergeSummary, featureSummary, mainSummary],
+          totalCommits: 3,
+        }}
+        loadCommitDetails={loadCommitDetails}
+        onBranchChange={() => {}}
+      />
+    </I18nProvider>,
+  );
+
+  const commitCard = host.querySelector("[data-git-graph-rail]")!.closest(".ui-card")!;
+  assert.strictEqual(host.querySelectorAll("[data-git-graph-rail]").length, 3);
+  assert.ok(commitCard.textContent?.includes("main"));
+  assert.ok(commitCard.textContent?.includes("v1.0.0"));
+  assert.ok(!commitCard.textContent?.includes("feature/other"));
+  assert.ok(!commitCard.textContent?.includes("Branch:"));
+  assert.ok(!commitCard.textContent?.includes("Author:"));
+  assert.ok(!commitCard.textContent?.includes("Date:"));
+
+  const featureNode = host.querySelector('[data-graph-node][data-graph-branch="feature/login"]')!;
+  const mainNode = host.querySelector('[data-graph-node][data-graph-branch="main"]')!;
+  assert.ok(featureNode);
+  assert.ok(mainNode);
+
+  act(() => {
+    featureNode.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  });
+  assert.strictEqual(host.querySelector("[data-git-graph-tooltip]")?.textContent, "feature/login");
+
+  act(() => {
+    mainNode.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  });
+  assert.strictEqual(host.querySelector("[data-git-graph-tooltip]")?.textContent, "main");
+
+  act(() => {
+    mainNode.dispatchEvent(
+      new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }),
+    );
+  });
+  assert.strictEqual(host.querySelector("[data-git-graph-tooltip]"), null);
+
+  const featureButton = Array.from(host.querySelectorAll("button")).find((btn) =>
+    btn.textContent?.includes("Add login form"),
+  )!;
+
+  await act(async () => {
+    featureButton.click();
+  });
+
+  assert.strictEqual(loadCommitDetails.mock.calls.length, 1);
+  assert.strictEqual(loadCommitDetails.mock.calls[0]?.[1], shaFeature);
+  const expandedText = commitCard.textContent ?? "";
+  assert.ok(expandedText.includes("Branch:"));
+  assert.ok(expandedText.includes("feature/login"));
+  assert.ok(expandedText.includes("Author:"));
+  assert.ok(expandedText.includes("Test Author"));
+  assert.ok(expandedText.includes("Date:"));
+  assert.ok(expandedText.indexOf("Branch:") < expandedText.indexOf("Author:"));
+  assert.ok(expandedText.includes("+1"));
+  assert.ok(expandedText.includes("-1"));
+  assert.ok(expandedText.includes("feature.ts"));
+  assert.ok(expandedText.includes("+added feature line"));
+
+  act(() => {
+    featureButton.click();
+  });
+  assert.ok(!commitCard.textContent?.includes("Branch:"));
+  assert.ok(!commitCard.textContent?.includes("Author:"));
+  assert.ok(!commitCard.textContent?.includes("feature.ts"));
 });

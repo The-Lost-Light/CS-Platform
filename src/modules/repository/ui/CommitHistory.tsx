@@ -1,18 +1,13 @@
 import { useI18n } from "@modules/i18n";
-import {
-  Button,
-  Card,
-  CardHeader,
-  Chip,
-  FeedbackBanner,
-  Panel,
-  SegmentedControl,
-} from "@shared/ui";
-import { ChevronDown, ChevronRight, GitCommit, LoaderCircle } from "lucide-react";
+import { Button, Card, CardHeader, Chip, EmptyState, Panel, SegmentedControl } from "@shared/ui";
+import { ChevronDown, ChevronRight, GitBranch, GitCommit, GitMerge, Tag } from "lucide-react";
+import { useMemo, useState } from "react";
 
 import type { DiffMode } from "../model/diff";
-import type { RepoBundle } from "../model/repository";
-import { RepoDiff } from "./RepoDiff";
+import { buildGitGraph } from "../model/gitGraph";
+import type { RepoBranch, RepoBundle, RepoTag } from "../model/repository";
+import { CommitExpandedDetails } from "./CommitExpandedDetails";
+import { CommitGraphRail, getCommitGraphGutterWidth, type GraphRailHover } from "./CommitGraphRail";
 
 export function CommitHistory({
   commits,
@@ -27,6 +22,10 @@ export function CommitHistory({
   onLoadMore,
   diffMode,
   setDiffMode,
+  branches = [],
+  tags = [],
+  defaultBranch = "main",
+  selectedBranch,
 }: Pick<RepoBundle, "commits" | "totalCommits"> & {
   expandedCommitSha: string | null;
   setExpandedCommitSha: (value: string | null) => void;
@@ -38,13 +37,43 @@ export function CommitHistory({
   onLoadMore?: () => void;
   diffMode: DiffMode;
   setDiffMode: (value: DiffMode) => void;
+  branches?: RepoBranch[];
+  tags?: RepoTag[];
+  defaultBranch?: string;
+  selectedBranch?: string;
 }) {
   const { t, locale } = useI18n();
+  const [hoveredGraph, setHoveredGraph] = useState<(GraphRailHover & { rowSha: string }) | null>(
+    null,
+  );
   const resolvedTotalCommits = Math.max(totalCommits ?? commits.length, commits.length);
   const showLoadMore = hasMoreCommits ?? commits.length < resolvedTotalCommits;
 
+  const currentBranchRefs = useMemo<RepoBranch[]>(() => {
+    if (!selectedBranch) return [];
+    const matched = branches.find((branch) => branch.name === selectedBranch);
+    if (matched) return [matched];
+    const headSha = commits[0]?.sha;
+    return headSha ? [{ name: selectedBranch, protected: false, commit: { sha: headSha } }] : [];
+  }, [branches, selectedBranch, commits]);
+
+  const model = useMemo(
+    () =>
+      buildGitGraph({
+        commits,
+        branches: currentBranchRefs,
+        knownBranches: branches,
+        tags,
+        defaultBranch,
+        selectedBranch,
+      }),
+    [commits, currentBranchRefs, branches, tags, defaultBranch, selectedBranch],
+  );
+
+  const gutterWidth = getCommitGraphGutterWidth(model.maxColumns);
+
   return (
-    <Card as="div" overflowHidden className="lg:col-span-7 min-w-0 flex flex-col h-170">
+    <Card as="div" overflowHidden className="lg:col-span-8 min-w-0 flex flex-col h-180">
       <CardHeader
         icon={GitCommit}
         iconSize="sm"
@@ -66,126 +95,109 @@ export function CommitHistory({
       />
 
       <div className="p-5 flex-1 min-h-0 flex flex-col">
-        <div className="flex-1 min-h-0 space-y-2.5 overflow-y-auto pr-1">
-          {commits.map((c) => {
-            const isExpanded = expandedCommitSha === c.sha;
-            const isLoadingCommit = loadingCommitSha === c.sha;
-            const title = (c.commit?.message || "").split("\n")[0];
-            const author = c.commit?.author?.name || c.author?.login || "Developer";
-            const commitDate = new Date(c.commit?.author?.date || "");
-            const dateStr = Number.isNaN(commitDate.getTime())
-              ? ""
-              : commitDate.toLocaleDateString(locale);
+        <div className="flex-1 min-h-0 space-y-3 overflow-y-auto pr-1">
+          {model.rows.length === 0 ? (
+            <EmptyState>{t("github.graph.empty")}</EmptyState>
+          ) : (
+            <Panel className="overflow-hidden" onMouseLeave={() => setHoveredGraph(null)}>
+              {model.rows.map((row) => {
+                const c = row.commit;
+                const isExpanded = expandedCommitSha === c.sha;
+                const isLoadingCommit = loadingCommitSha === c.sha;
+                const title = (c.commit?.message || "").split("\n")[0];
 
-            return (
-              <Panel key={c.sha} className="overflow-hidden">
-                <button
-                  type="button"
-                  aria-expanded={isExpanded}
-                  onClick={() => setExpandedCommitSha(isExpanded ? null : c.sha)}
-                  className="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-3 hover:bg-surface-hover transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <Chip variant="secondary" size="sm" mono className="px-2.5 shrink-0">
-                      {c.sha.slice(0, 7)}
-                    </Chip>
-                    <span className="text-xs font-bold text-on-surface truncate">{title}</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <div className="text-[11px] text-on-muted whitespace-nowrap">
-                      {c.stats && (
-                        <span className="mr-2 font-mono">
-                          <span className="text-success">+{c.stats.additions}</span>{" "}
-                          <span className="text-danger">-{c.stats.deletions}</span>
-                        </span>
-                      )}
-                      {t("github.authorLabel")}
-                      {author}
-                      {t("github.dateLabel")}
-                      {dateStr}
-                    </div>
-                    {isExpanded ? (
-                      <ChevronDown aria-hidden="true" className="w-4 h-4 text-on-muted shrink-0" />
-                    ) : (
-                      <ChevronRight aria-hidden="true" className="w-4 h-4 text-on-muted shrink-0" />
-                    )}
-                  </div>
-                </button>
+                return (
+                  <div
+                    key={c.sha}
+                    className="flex items-stretch border-b last:border-b-0 border-outline-subtle/60"
+                  >
+                    <CommitGraphRail
+                      row={row}
+                      gutterWidth={gutterWidth}
+                      isExpanded={isExpanded}
+                      activeHoverBranch={hoveredGraph?.branchName ?? null}
+                      tooltip={hoveredGraph?.rowSha === c.sha ? hoveredGraph : null}
+                      onHoverChange={(hover) =>
+                        setHoveredGraph(hover ? { ...hover, rowSha: c.sha } : null)
+                      }
+                    />
 
-                {isExpanded && (
-                  <div className="p-3.5 border-t border-outline-subtle space-y-3 bg-surface-container/70">
-                    {isLoadingCommit ? (
-                      <div className="flex items-center gap-2 text-xs text-on-muted py-2">
-                        <LoaderCircle
-                          aria-hidden="true"
-                          className="w-4 h-4 animate-spin shrink-0"
-                        />
-                        <span>{t("common.loading")}</span>
-                      </div>
-                    ) : (
-                      <>
-                        {(c.diffError || !c.files) && (
-                          <FeedbackBanner kind="error" className="text-xs">
-                            {t("github.diff.loadFailed")}
-                          </FeedbackBanner>
-                        )}
-                        {!c.diffError && c.files?.length === 0 && (
-                          <p className="text-xs text-on-muted">{t("github.diff.noFiles")}</p>
-                        )}
-                        {c.files?.map((f) => (
-                          <details
-                            key={f.filename}
-                            className="group/file rounded-xl border border-outline-subtle overflow-hidden bg-surface"
-                          >
-                            <summary className="ui-diff-file-summary">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <ChevronRight
-                                  aria-hidden="true"
-                                  className="w-3.5 h-3.5 text-on-muted shrink-0 transition-transform group-open/file:rotate-90"
-                                />
-                                <span className="text-on-surface truncate">{f.filename}</span>
-                              </div>
-                              <span className="shrink-0">
-                                <span className="text-success">+{f.additions}</span>{" "}
-                                <span className="text-danger">-{f.deletions}</span>
-                              </span>
-                            </summary>
-                            <div className="border-t border-outline-subtle">
-                              {f.patch ? (
-                                <RepoDiff patch={f.patch} mode={diffMode} />
-                              ) : (
-                                <p className="p-3 text-xs text-on-muted">
-                                  {t("github.diff.noPatch")}
-                                </p>
-                              )}
-                            </div>
-                          </details>
-                        ))}
-                        {c.hasMoreFiles && onLoadMoreCommitFiles && (
-                          <div className="pt-1 flex justify-center">
-                            <Button
-                              variant="outlined"
-                              loading={loadingMoreFilesCommitSha === c.sha}
-                              disabled={loadingMoreFilesCommitSha === c.sha}
-                              onClick={() => onLoadMoreCommitFiles(c.sha)}
-                              iconClassName="w-3.5 h-3.5"
-                              className="w-full"
+                    <div className="flex-1 min-w-0">
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedCommitSha(isExpanded ? null : c.sha)}
+                        className="w-full min-h-[44px] px-3 py-2 text-left flex items-center justify-between gap-2.5 hover:bg-surface-hover transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                          <Chip variant="secondary" size="sm" mono className="px-2 shrink-0">
+                            {c.sha.slice(0, 7)}
+                          </Chip>
+                          {row.isMerge && (
+                            <Chip variant="primary" size="sm" icon={GitMerge} className="shrink-0">
+                              {t("github.graph.mergeBadge")}
+                            </Chip>
+                          )}
+                          {row.branches.map((branch) => (
+                            <Chip
+                              key={branch.name}
+                              variant="success"
+                              size="sm"
+                              mono
+                              icon={GitBranch}
+                              className="max-w-36 shrink-0"
                             >
-                              <span>
-                                {loadingMoreFilesCommitSha === c.sha
-                                  ? t("common.loading")
-                                  : t("github.diff.loadMoreFiles")}
-                              </span>
-                            </Button>
-                          </div>
+                              <span className="truncate">{branch.name}</span>
+                            </Chip>
+                          ))}
+                          {row.tags.map((tag) => (
+                            <Chip
+                              key={tag.name}
+                              variant="warning"
+                              size="sm"
+                              mono
+                              icon={Tag}
+                              className="max-w-32 shrink-0"
+                            >
+                              <span className="truncate">{tag.name}</span>
+                            </Chip>
+                          ))}
+                          <span className="text-xs font-bold text-on-surface truncate min-w-0 flex-1">
+                            {title}
+                          </span>
+                        </div>
+
+                        {isExpanded ? (
+                          <ChevronDown
+                            aria-hidden="true"
+                            className="w-4 h-4 text-on-muted shrink-0"
+                          />
+                        ) : (
+                          <ChevronRight
+                            aria-hidden="true"
+                            className="w-4 h-4 text-on-muted shrink-0"
+                          />
                         )}
-                      </>
-                    )}
+                      </button>
+
+                      {isExpanded && (
+                        <div className="p-3.5 border-t border-outline-subtle space-y-3 bg-surface-container/70">
+                          <CommitExpandedDetails
+                            commit={c}
+                            branchName={row.branchName}
+                            isLoadingCommit={isLoadingCommit}
+                            loadingMoreFilesCommitSha={loadingMoreFilesCommitSha}
+                            onLoadMoreCommitFiles={onLoadMoreCommitFiles}
+                            diffMode={diffMode}
+                          />
+                        </div>
+                      )}
+                    </div>
                   </div>
-                )}
-              </Panel>
-            );
-          })}
+                );
+              })}
+            </Panel>
+          )}
 
           {showLoadMore && (
             <div className="pt-1 flex justify-center">

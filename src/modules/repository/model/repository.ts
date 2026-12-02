@@ -30,7 +30,7 @@ export interface RepoBranch {
   };
 }
 
-interface RepoTag {
+export interface RepoTag {
   name: string;
   commit: {
     sha: string;

@@ -1,10 +1,19 @@
 export {
+  buildGitGraph,
+  GIT_GRAPH_COLORS,
+  parseMergedBranchNames,
+  type GitGraphModel,
+  type GitGraphRow,
+} from "./model/gitGraph";
+export {
+  type RepoBranch,
   type RepoBranchesPage,
   type RepoBranchSnapshot,
   type RepoBundle,
   type RepoCommit,
   type RepoCommitDetails,
   type RepoCommitsPage,
+  type RepoTag,
 } from "./model/repository";
 export { createLatestRequestRunner, useRepository } from "./hooks/useRepository";
 export { parseGitHubRepoUrl } from "@shared/githubRepoUrl";

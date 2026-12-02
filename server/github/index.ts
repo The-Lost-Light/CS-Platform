@@ -305,6 +305,8 @@ export async function fetchGitHubCommitDetails(
   }
 }
 
+const COMMITS_PER_PAGE = 12;
+
 export async function fetchGitHubCommitsPage(
   rawUrl: string,
   options: GitHubOptions & { branch?: string; page: number },
@@ -314,9 +316,9 @@ export async function fetchGitHubCommitsPage(
   const { items: commits, hasMore } = await fetchListPage<RepoCommit>(
     rawUrl,
     options,
-    `commits?${branchQuery}per_page=10&page=${page}`,
+    `commits?${branchQuery}per_page=${COMMITS_PER_PAGE}&page=${page}`,
   );
-  return { commits, hasMore: hasMore || commits.length >= 10 };
+  return { commits, hasMore: hasMore || commits.length >= COMMITS_PER_PAGE };
 }
 
 async function fetchListPage<T>(
@@ -361,12 +363,12 @@ async function fetchBranchCommits(
 ): Promise<{ commits: RepoCommit[]; totalCommits: number; rateLimit?: string }> {
   try {
     const prefix = `${repoApiUrl}/commits?sha=${encodedBranch}&per_page=`;
-    const response = await request(`${prefix}10`);
+    const response = await request(`${prefix}${COMMITS_PER_PAGE}`);
     checkResponse(response);
     const rateLimit = parseRateLimit(response);
     const list: unknown = await response.json();
     const commits: RepoCommit[] = Array.isArray(list) ? list : [];
-    const { total } = await readPagination(response, commits.length, 10, () =>
+    const { total } = await readPagination(response, commits.length, COMMITS_PER_PAGE, () =>
       request(`${prefix}1`),
     );
     return { commits, totalCommits: total, rateLimit };
@@ -482,12 +484,10 @@ export async function fetchGitHubBranchSnapshot(
   };
 }
 
-export async function fetchGitHubRepository(
-  rawUrl: string,
-  options: GitHubOptions & { branch?: string },
-): Promise<RepoBundle> {
-  const { branch } = options;
-  const { parsed, repoApiUrl, request, store, tokenId } = createGitHubClient(rawUrl, options);
+async function loadPublicRepoMetadata(
+  client: ReturnType<typeof createGitHubClient>,
+): Promise<{ repoData: RepoBundle["repo"]; rateLimit?: string }> {
+  const { parsed, repoApiUrl, request, store, tokenId } = client;
   const repoRes = await request(repoApiUrl);
   checkResponse(repoRes);
 
@@ -507,8 +507,17 @@ export async function fetchGitHubRepository(
   if (typeof rawRepoData.full_name === "string") {
     store.setRepoVisibility(tokenId, rawRepoData.full_name, "public");
   }
+  return { repoData: rawRepoData as unknown as RepoBundle["repo"], rateLimit };
+}
 
-  const repoData = rawRepoData as unknown as RepoBundle["repo"];
+export async function fetchGitHubRepository(
+  rawUrl: string,
+  options: GitHubOptions & { branch?: string },
+): Promise<RepoBundle> {
+  const { branch } = options;
+  const client = createGitHubClient(rawUrl, options);
+  const { repoApiUrl, request } = client;
+  const { repoData, rateLimit } = await loadPublicRepoMetadata(client);
   const selectedBranch = branch ?? (repoData.default_branch || "main");
   const encodedBranch = encodeURIComponent(selectedBranch);
   const strictBranch = branch !== undefined;

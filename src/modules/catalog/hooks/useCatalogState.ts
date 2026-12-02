@@ -7,11 +7,9 @@ interface CatalogPayload {
   workspaceStatuses: Record<string, ProjectWorkspaceStatus>;
 }
 
-export interface InitialCatalogSnapshot {
+export interface InitialCatalogSnapshot extends CatalogPayload {
   userId: string;
   hasContent: boolean;
-  projects: Project[];
-  workspaceStatuses: Record<string, ProjectWorkspaceStatus>;
 }
 
 export interface UseCatalogStateOptions {
@@ -56,7 +54,6 @@ export function useCatalogState(options?: UseCatalogStateOptions) {
   const {
     data: fetchedData,
     setData: setFetchedData,
-    loading,
     error,
     reload,
   } = useAsyncLoad<CatalogPayload>(
@@ -81,12 +78,7 @@ export function useCatalogState(options?: UseCatalogStateOptions) {
 
   const baseData: CatalogPayload | null = hasLocalMutation
     ? localMutation.data
-    : usableInitial
-      ? {
-          projects: usableInitial.projects,
-          workspaceStatuses: usableInitial.workspaceStatuses,
-        }
-      : fetchedData;
+    : (usableInitial ?? fetchedData);
 
   const projects = baseData?.projects ?? EMPTY_CATALOG.projects;
 
@@ -192,9 +184,7 @@ export function useCatalogState(options?: UseCatalogStateOptions) {
     ? "ready"
     : error && shouldFetch
       ? "error"
-      : loading || shouldFetch
-        ? "loading"
-        : "loading";
+      : "loading";
 
   return {
     status,

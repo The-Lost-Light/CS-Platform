@@ -2,18 +2,15 @@ import { I18nProvider } from "@modules/i18n";
 import { RepositoryConnection } from "@modules/repository";
 import { ThemeProvider } from "@modules/theme";
 import {
+  GroupWorkspaceList,
   PersonalProject,
   ProjectWorkspace,
   shouldAutoSyncRepo,
-  StudentWorkspaceList,
 } from "@modules/workspace";
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "vite-plus/test";
 
-import {
-  filterStudentWorkspaces,
-  sortStudentWorkspaces,
-} from "@/modules/workspace/model/studentList";
+import { filterGroupWorkspaces, sortGroupWorkspaces } from "@/modules/workspace/model/groupList";
 import { AssignmentPanel } from "@/modules/workspace/ui/AssignmentPanel";
 
 import { sampleProjects } from "../../fixtures/projects";
@@ -147,13 +144,19 @@ test("design tab bar hides file actions outside C4 Model and anchors them on the
   }
 });
 
-test("StudentWorkspaceList prioritizes submitted accounts and links back home", () => {
-  const students = [
-    { id: "s2", name: "Bob", email: "bob@example.com", hasWorkspace: false, updatedAt: null },
+test("GroupWorkspaceList prioritizes submitted groups and links back home", () => {
+  const groups = [
     {
-      id: "s1",
-      name: "Alice",
-      email: "alice@example.com",
+      id: "group-2",
+      name: "Team Beta",
+      members: [{ id: "s2", name: "Bob" }],
+      hasWorkspace: false,
+      updatedAt: null,
+    },
+    {
+      id: "group-1",
+      name: "Team Alpha",
+      members: [{ id: "s1", name: "Alice" }],
       hasWorkspace: true,
       updatedAt: Date.parse("2026-11-24T15:45:00+08:00"),
     },
@@ -161,10 +164,10 @@ test("StudentWorkspaceList prioritizes submitted accounts and links back home", 
   const openNow = Date.parse("2026-11-24T16:00:00+08:00");
   const enHtml = renderToStaticMarkup(
     <I18nProvider initialLanguage="en">
-      <StudentWorkspaceList
+      <GroupWorkspaceList
         project={enProject}
-        students={students}
-        onSelectStudent={() => {}}
+        groups={groups}
+        onSelectGroup={() => {}}
         now={openNow}
       />
     </I18nProvider>,
@@ -173,38 +176,38 @@ test("StudentWorkspaceList prioritizes submitted accounts and links back home", 
   const enTopHeader = enHtml.split("</section>")[0];
   const enCardHeader = enHtml.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0] ?? "";
   assert.ok(enHtml.includes(renderedTitle));
-  assert.ok(enCardHeader.includes("All students (2)"));
+  assert.ok(enCardHeader.includes("All groups (2)"));
   assert.ok(enCardHeader.includes("Submitted: 1 / 2"));
-  assert.ok(enCardHeader.indexOf("All students (2)") < enCardHeader.indexOf("Submitted: 1 / 2"));
+  assert.ok(enCardHeader.indexOf("All groups (2)") < enCardHeader.indexOf("Submitted: 1 / 2"));
   assert.ok(!enTopHeader.includes("Submitted: 1 / 2"));
   assert.ok(enHtml.includes("2026-11-24 15:45"));
   assert.ok(enHtml.includes('href="/"'));
   assert.ok(enHtml.includes('aria-label="Back to home"'));
-  assert.ok(enHtml.includes(`href="/projects/${enProject.id}?student=s1"`));
-  assert.ok(enHtml.includes(`href="/projects/${enProject.id}?student=s2"`));
-  assert.ok(enHtml.indexOf("Alice") < enHtml.indexOf("Bob"));
+  assert.ok(enHtml.includes(`href="/projects/${enProject.id}?group=group-1"`));
+  assert.ok(enHtml.includes(`href="/projects/${enProject.id}?group=group-2"`));
+  assert.ok(enHtml.indexOf("Team Alpha") < enHtml.indexOf("Team Beta"));
 
   const zhHtml = renderToStaticMarkup(
     <I18nProvider initialLanguage="zh-TW">
-      <StudentWorkspaceList
+      <GroupWorkspaceList
         project={zhProject}
-        students={students}
-        onSelectStudent={() => {}}
+        groups={groups}
+        onSelectGroup={() => {}}
         now={openNow}
       />
     </I18nProvider>,
   );
   const zhTopHeader = zhHtml.split("</section>")[0];
   const zhCardHeader = zhHtml.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0] ?? "";
-  assert.ok(zhCardHeader.includes("所有學生（2）"));
+  assert.ok(zhCardHeader.includes("所有小組（2）"));
   assert.ok(zhCardHeader.includes("已繳交：1 / 2"));
   assert.ok(!zhTopHeader.includes("已繳交：1 / 2"));
   assert.ok(zhHtml.includes(">已繳交<"));
   assert.ok(zhHtml.includes(">未繳交<"));
-  assert.ok(zhHtml.indexOf("Alice") < zhHtml.indexOf("Bob"));
+  assert.ok(zhHtml.indexOf("Team Alpha") < zhHtml.indexOf("Team Beta"));
 });
 
-test("ProjectWorkspace hides project index badge and displays student name and back-to-list link in readOnly mode", () => {
+test("ProjectWorkspace hides project index badge and displays group name and back-to-list link in readOnly mode", () => {
   const ownHtml = renderToStaticMarkup(
     <ThemeProvider>
       <I18nProvider initialLanguage="en">
@@ -221,22 +224,22 @@ test("ProjectWorkspace hides project index badge and displays student name and b
       <I18nProvider initialLanguage="en">
         <ProjectWorkspace
           project={enProject}
-          snapshot={{ accountId: "s1", draft: null, revision: null, updatedAt: null }}
+          snapshot={{ accountId: "group-1", draft: null, revision: null, updatedAt: null }}
           initialActiveTab="design"
           initialDesignTab="diagram"
           readOnly
-          studentName="Alice"
-          closeHref={`/projects/${enProject.id}?students=1`}
+          groupName="Team Alpha"
+          closeHref={`/projects/${enProject.id}?groups=1`}
         />
       </I18nProvider>
     </ThemeProvider>,
   );
   const headerSection = diagramHtml.split("</section>")[0];
-  assert.ok(headerSection.includes("Viewing: Alice"));
-  assert.ok(!headerSection.includes("· Alice"));
+  assert.ok(headerSection.includes("Viewing: Team Alpha"));
+  assert.ok(!headerSection.includes("· Team Alpha"));
   assert.ok(!headerSection.includes("ui-code-badge"));
-  assert.ok(headerSection.includes(`href="/projects/${enProject.id}?students=1"`));
-  assert.ok(headerSection.includes('aria-label="Back to student list"'));
+  assert.ok(headerSection.includes(`href="/projects/${enProject.id}?groups=1"`));
+  assert.ok(headerSection.includes('aria-label="Back to group list"'));
   assert.ok(!headerSection.includes("Saved to your account"));
   assert.ok(!headerSection.includes("Import C4 JSON"));
   assert.ok(headerSection.includes("Export C4 JSON"));
@@ -247,22 +250,22 @@ test("ProjectWorkspace hides project index badge and displays student name and b
       <I18nProvider initialLanguage="zh-TW">
         <ProjectWorkspace
           project={zhProject}
-          snapshot={{ accountId: "s1", draft: null, revision: null, updatedAt: null }}
+          snapshot={{ accountId: "group-1", draft: null, revision: null, updatedAt: null }}
           readOnly
-          studentName="Alice"
-          closeHref={`/projects/${zhProject.id}?students=1`}
+          groupName="Team Alpha"
+          closeHref={`/projects/${zhProject.id}?groups=1`}
         />
       </I18nProvider>
     </ThemeProvider>,
   );
-  assert.ok(zhViewingHtml.includes("檢視： Alice"));
+  assert.ok(zhViewingHtml.includes("檢視：Team Alpha"));
 
   const readmeHtml = renderToStaticMarkup(
     <ThemeProvider>
       <I18nProvider initialLanguage="en">
         <ProjectWorkspace
           project={enProject}
-          snapshot={{ accountId: "s1", draft: null, revision: null, updatedAt: null }}
+          snapshot={{ accountId: "group-1", draft: null, revision: null, updatedAt: null }}
           initialActiveTab="design"
           initialDesignTab="readme"
           readOnly
@@ -270,21 +273,21 @@ test("ProjectWorkspace hides project index badge and displays student name and b
       </I18nProvider>
     </ThemeProvider>,
   );
-  assert.ok(readmeHtml.includes("This student has not written a README design document yet."));
+  assert.ok(readmeHtml.includes("This group has not written a README design document yet."));
 
   const repoHtml = renderToStaticMarkup(
     <ThemeProvider>
       <I18nProvider initialLanguage="en">
         <ProjectWorkspace
           project={enProject}
-          snapshot={{ accountId: "s1", draft: null, revision: null, updatedAt: null }}
+          snapshot={{ accountId: "group-1", draft: null, revision: null, updatedAt: null }}
           initialActiveTab="github"
           readOnly
         />
       </I18nProvider>
     </ThemeProvider>,
   );
-  assert.ok(repoHtml.includes("This student has not linked a GitHub repository yet."));
+  assert.ok(repoHtml.includes("This group has not linked a GitHub repository yet."));
   assert.ok(!repoHtml.includes("GitHub repository URL"));
 
   const bundle = createRepoFixture();
@@ -311,109 +314,127 @@ test("ProjectWorkspace hides project index badge and displays student name and b
   assert.notMatch(repoConnectedHtml, /修改 Repo 網址/);
 });
 
-test("student list sorting and filtering handle search, submission states, and overdue status", () => {
+test("group list sorting and filtering handle search by group or member, submission states, and overdue status", () => {
   const dueDate = "2026-11-25 23:59";
-  const students = [
+  const groups = [
     {
-      id: "s3",
-      name: "Charlie",
-      email: "charlie@example.com",
+      id: "group-3",
+      name: "Team Charlie",
+      members: [{ id: "s3", name: "Charlie" }],
       hasWorkspace: true,
       updatedAt: Date.parse("2026-11-26T01:00:00+08:00"),
     },
-    { id: "s2", name: "Bob", email: "bob@example.com", hasWorkspace: false, updatedAt: null },
     {
-      id: "s1",
-      name: "Alice",
-      email: "alice@example.com",
+      id: "group-2",
+      name: "Team Beta",
+      members: [{ id: "s2", name: "Bob" }],
+      hasWorkspace: false,
+      updatedAt: null,
+    },
+    {
+      id: "group-1",
+      name: "Team Alpha",
+      members: [{ id: "s1", name: "Alice" }],
       hasWorkspace: true,
       updatedAt: Date.parse("2026-11-24T12:00:00+08:00"),
     },
   ];
-  const sorted = sortStudentWorkspaces(students);
+  const sorted = sortGroupWorkspaces(groups);
   assert.deepEqual(
-    sorted.map((s) => s.id),
-    ["s1", "s3", "s2"],
+    sorted.map((g) => g.id),
+    ["group-1", "group-3", "group-2"],
   );
   assert.deepEqual(
-    filterStudentWorkspaces(sorted, { search: "BOB@", status: "all", dueDate }).map((s) => s.id),
-    ["s2"],
+    filterGroupWorkspaces(sorted, { search: "BOB", status: "all", dueDate }).map((g) => g.id),
+    ["group-2"],
   );
   assert.deepEqual(
-    filterStudentWorkspaces(sorted, { search: "", status: "submitted", dueDate }).map((s) => s.id),
-    ["s1", "s3"],
+    filterGroupWorkspaces(sorted, { search: "alpha", status: "all", dueDate }).map((g) => g.id),
+    ["group-1"],
   );
   assert.deepEqual(
-    filterStudentWorkspaces(sorted, { search: "", status: "empty", dueDate }).map((s) => s.id),
-    ["s2"],
+    filterGroupWorkspaces(sorted, { search: "", status: "submitted", dueDate }).map((g) => g.id),
+    ["group-1", "group-3"],
+  );
+  assert.deepEqual(
+    filterGroupWorkspaces(sorted, { search: "", status: "empty", dueDate }).map((g) => g.id),
+    ["group-2"],
   );
   const beforeDue = Date.parse("2026-11-25T10:00:00+08:00");
   assert.deepEqual(
-    filterStudentWorkspaces(sorted, { search: "", status: "late", dueDate, now: beforeDue }).map(
-      (s) => s.id,
+    filterGroupWorkspaces(sorted, { search: "", status: "late", dueDate, now: beforeDue }).map(
+      (g) => g.id,
     ),
-    ["s3"],
+    ["group-3"],
   );
   const afterDue = Date.parse("2026-11-26T10:00:00+08:00");
   assert.deepEqual(
-    filterStudentWorkspaces(sorted, { search: "", status: "late", dueDate, now: afterDue }).map(
-      (s) => s.id,
+    filterGroupWorkspaces(sorted, { search: "", status: "late", dueDate, now: afterDue }).map(
+      (g) => g.id,
     ),
-    ["s3", "s2"],
+    ["group-3", "group-2"],
   );
 });
 
-test("StudentWorkspaceList renders search, filter pills, and late/overdue indicators", () => {
+test("GroupWorkspaceList renders search, filter pills, and late/overdue indicators", () => {
   const project = { ...enProject, dueDate: "2026-11-25 23:59" };
-  const students = [
+  const groups = [
     {
-      id: "s1",
-      name: "Alice",
-      email: "alice@example.com",
+      id: "group-1",
+      name: "Team Alpha",
+      members: [{ id: "s1", name: "Alice" }],
       hasWorkspace: true,
       updatedAt: Date.parse("2026-11-26T00:30:00+08:00"),
     },
-    { id: "s2", name: "Bob", email: "bob@example.com", hasWorkspace: false, updatedAt: null },
+    {
+      id: "group-2",
+      name: "Team Beta",
+      members: [],
+      hasWorkspace: false,
+      updatedAt: null,
+    },
   ];
   const afterDue = Date.parse("2026-11-26T01:00:00+08:00");
   const enHtml = renderToStaticMarkup(
     <I18nProvider initialLanguage="en">
-      <StudentWorkspaceList
+      <GroupWorkspaceList
         project={project}
-        students={students}
-        onSelectStudent={() => {}}
+        groups={groups}
+        onSelectGroup={() => {}}
         now={afterDue}
       />
     </I18nProvider>,
   );
   assert.ok(enHtml.includes('type="search"'));
   assert.ok(!enHtml.includes("<label"));
-  assert.ok(enHtml.includes('aria-label="Search students"'));
-  assert.ok(enHtml.includes('placeholder="Filter by student name or email…"'));
+  assert.ok(enHtml.includes('aria-label="Search groups"'));
+  assert.ok(enHtml.includes('placeholder="Filter by group or member name…"'));
   assert.ok(enHtml.includes("All (2)"));
   assert.ok(enHtml.includes("Submitted (1)"));
   assert.ok(enHtml.includes("Not submitted (1)"));
   assert.ok(enHtml.includes("Overdue (2)"));
   assert.ok(enHtml.includes(">Late<"));
   assert.ok(enHtml.includes(">Overdue<"));
+  assert.ok(enHtml.includes("No members"));
 
   const zhHtml = renderToStaticMarkup(
     <I18nProvider initialLanguage="zh-TW">
-      <StudentWorkspaceList
+      <GroupWorkspaceList
         project={{ ...zhProject, dueDate: "2026-11-25 23:59" }}
-        students={students}
-        onSelectStudent={() => {}}
+        groups={groups}
+        onSelectGroup={() => {}}
         now={afterDue}
       />
     </I18nProvider>,
   );
   assert.ok(!zhHtml.includes("<label"));
-  assert.ok(zhHtml.includes('aria-label="搜尋學生"'));
-  assert.ok(zhHtml.includes('placeholder="輸入學生姓名或電子郵件搜尋…"'));
-  assert.ok(zhHtml.includes("搜尋學生"));
+  assert.ok(zhHtml.includes('aria-label="搜尋小組"'));
+  assert.ok(zhHtml.includes('placeholder="輸入小組名稱或組員姓名搜尋…"'));
+  assert.ok(zhHtml.includes("搜尋小組"));
   assert.ok(zhHtml.includes("逾期（2）"));
   assert.ok(zhHtml.includes(">逾期<"));
   assert.ok(zhHtml.includes(">已逾期<"));
+  assert.ok(zhHtml.includes("尚無組員"));
 });
 
 test("AssignmentPanel shows overdue and due-soon badges deterministically", () => {
@@ -433,14 +454,14 @@ test("AssignmentPanel shows overdue and due-soon badges deterministically", () =
   assert.ok(overdueHtml.includes("已逾期"));
 });
 
-test("ProjectWorkspace locks edits when deadlineLocked and renders student navigation in read-only mode", () => {
+test("ProjectWorkspace locks edits when deadlineLocked and renders group navigation in read-only mode", () => {
   const lockedHtml = renderToStaticMarkup(
     <ThemeProvider>
       <I18nProvider initialLanguage="zh-TW">
         <ProjectWorkspace
           project={{ ...zhProject, dueDate: "2026-11-25 23:59" }}
           snapshot={{
-            accountId: "student",
+            accountId: "group-1",
             draft: null,
             revision: null,
             updatedAt: Date.parse("2026-11-25T20:00:00+08:00"),
@@ -461,25 +482,44 @@ test("ProjectWorkspace locks edits when deadlineLocked and renders student navig
   assert.ok(!lockedHtml.includes("設計歷程"));
   assert.notMatch(lockedHtml, /type="file"/);
 
+  const studentGroupHtml = renderToStaticMarkup(
+    <ThemeProvider>
+      <I18nProvider initialLanguage="zh-TW">
+        <ProjectWorkspace
+          project={zhProject}
+          snapshot={{
+            accountId: "group-1",
+            groupId: "group-1",
+            groupName: "Team Alpha",
+            draft: null,
+            revision: null,
+            updatedAt: null,
+          }}
+        />
+      </I18nProvider>
+    </ThemeProvider>,
+  );
+  assert.ok(!studentGroupHtml.includes("Team Alpha"));
+
   const navHtml = renderToStaticMarkup(
     <ThemeProvider>
       <I18nProvider initialLanguage="en">
         <ProjectWorkspace
           project={{ ...enProject, dueDate: "2026-11-25 23:59" }}
           snapshot={{
-            accountId: "s2",
+            accountId: "group-2",
             draft: null,
             revision: "rev-2",
             updatedAt: Date.parse("2026-11-26T01:15:00+08:00"),
           }}
           initialActiveTab="design"
           readOnly
-          studentName="Bob"
-          studentNavigation={{
+          groupName="Team Beta"
+          groupNavigation={{
             currentIndex: 1,
             total: 3,
-            previousName: "Alice",
-            nextName: "Charlie",
+            previousName: "Team Alpha",
+            nextName: "Team Charlie",
             onPrevious: () => {},
             onNext: () => {},
           }}
@@ -487,44 +527,45 @@ test("ProjectWorkspace locks edits when deadlineLocked and renders student navig
       </I18nProvider>
     </ThemeProvider>,
   );
-  assert.ok(navHtml.includes("Viewing: Bob"));
+  assert.ok(navHtml.includes("Viewing: Team Beta"));
   assert.ok(navHtml.includes("Open design history"));
   assert.ok(!navHtml.includes("Exit history mode"));
   assert.ok(!navHtml.includes('id="design-history-panel"'));
-  assert.ok(navHtml.includes("Late · Updated 2026-11-26 01:15 (UTC+8)"));
+  assert.ok(!navHtml.includes("Updated 2026-11-26 01:15"));
+  assert.ok(!navHtml.includes("Late · Updated"));
   assert.ok(navHtml.includes("2 / 3"));
-  assert.ok(navHtml.includes('aria-label="Previous student: Alice"'));
-  assert.ok(navHtml.includes('aria-label="Next student: Charlie"'));
+  assert.ok(navHtml.includes('aria-label="Previous group: Team Alpha"'));
+  assert.ok(navHtml.includes('aria-label="Next group: Team Charlie"'));
 });
 
-test("PersonalProject renders StudentWorkspaceList when initialShowStudentList is set for admin", () => {
+test("PersonalProject renders GroupWorkspaceList when initialShowGroupList is set for admin", () => {
   const html = renderToStaticMarkup(
     <ThemeProvider>
       <I18nProvider initialLanguage="en">
-        <PersonalProject project={enProject} accountId="admin-1" isAdmin initialShowStudentList />
+        <PersonalProject project={enProject} accountId="admin-1" isAdmin initialShowGroupList />
       </I18nProvider>
     </ThemeProvider>,
   );
-  assert.ok(html.includes("All students (0)"));
+  assert.ok(html.includes("All groups (0)"));
 });
 
-test("ProjectWorkspace retains student navigation and back link in history mode", () => {
+test("ProjectWorkspace retains group navigation and back link in history mode", () => {
   const html = renderToStaticMarkup(
     <ThemeProvider>
       <I18nProvider initialLanguage="en">
         <ProjectWorkspace
           project={enProject}
-          snapshot={{ accountId: "s2", draft: null, revision: "rev-2", updatedAt: null }}
+          snapshot={{ accountId: "group-2", draft: null, revision: "rev-2", updatedAt: null }}
           initialActiveTab="design"
           initialShowHistory
           readOnly
-          studentName="Bob"
-          closeHref={`/projects/${enProject.id}?students=1`}
-          studentNavigation={{
+          groupName="Team Beta"
+          closeHref={`/projects/${enProject.id}?groups=1`}
+          groupNavigation={{
             currentIndex: 1,
             total: 3,
-            previousName: "Alice",
-            nextName: "Charlie",
+            previousName: "Team Alpha",
+            nextName: "Team Charlie",
             onPrevious: () => {},
             onNext: () => {},
           }}
@@ -532,13 +573,13 @@ test("ProjectWorkspace retains student navigation and back link in history mode"
       </I18nProvider>
     </ThemeProvider>,
   );
-  assert.ok(html.includes("Viewing: Bob"));
+  assert.ok(html.includes("Viewing: Team Beta"));
   assert.ok(html.includes("2 / 3"));
-  assert.ok(html.includes('aria-label="Previous student: Alice"'));
-  assert.ok(html.includes('aria-label="Next student: Charlie"'));
+  assert.ok(html.includes('aria-label="Previous group: Team Alpha"'));
+  assert.ok(html.includes('aria-label="Next group: Team Charlie"'));
   assert.ok(html.includes('aria-label="Exit history mode"'));
   assert.ok(html.includes('title="Exit history mode"'));
-  assert.ok(!html.includes("Back to student list"));
+  assert.ok(!html.includes("Back to group list"));
   assert.ok(!html.includes(">Exit history mode<"));
   assert.ok(html.includes('id="design-tab-dashboard"'));
   assert.ok(html.includes('aria-selected="true"'));

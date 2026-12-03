@@ -1,13 +1,89 @@
-import { projectAttachments, projects, workspaces, type StoredProjectData } from "@db/schema";
+import {
+  courseGroups,
+  groupMembers,
+  projectAttachments,
+  projects,
+  workspaces,
+  workspaceSubjects,
+  type StoredProjectData,
+} from "@db/schema";
 import type { Project, ProjectAttachment, ProjectWorkspaceStatus } from "@modules/projects";
 import { hasDatabaseError, isUniqueViolation } from "@server/errors";
+import { membershipGroup } from "@server/groups";
+import { EMPTY_GROUP_SUMMARY, type GroupSummary } from "@shared/courseGroups";
 import { and, db, eq, notInArray, sql } from "void/db";
 
+import { userTable } from "../../.void/better-auth-schema";
 import { attachmentMetadata, insertAttachments } from "./attachments";
 import type { ProjectInput } from "./input";
 
 export { downloadProjectAttachment } from "./attachments";
 export { readProjectInput } from "./input";
+
+function catalogWorkspaces(userId: string) {
+  const subject = sql`(SELECT CASE WHEN ${userTable.role} = 'admin' THEN ${userTable.id} ELSE ${membershipGroup(userId)} END FROM ${userTable} WHERE ${userTable.id} = ${userId})`;
+  return db
+    .select({
+      groupId: workspaceSubjects.groupId,
+      projectId: workspaces.projectId,
+      updatedAt: workspaces.updatedAt,
+    })
+    .from(workspaceSubjects)
+    .leftJoin(workspaces, eq(workspaces.userId, workspaceSubjects.id))
+    .where(eq(workspaceSubjects.id, subject));
+}
+
+function groupSummaryQuery(userId: string) {
+  return db
+    .select({
+      groupCount: sql<number>`(SELECT COUNT(*) FROM ${courseGroups})`,
+      memberCount: sql<number>`(SELECT COUNT(*) FROM ${groupMembers} INNER JOIN ${userTable} ON ${userTable.id} = ${groupMembers.userId} WHERE ${userTable.deleted} = 0 AND COALESCE(${userTable.role}, 'user') != 'admin')`,
+      myGroupId: courseGroups.id,
+      myGroupName: courseGroups.name,
+      membersJson: sql<string>`(SELECT COALESCE(json_group_array(json_object('id', m.id, 'name', m.name)), '[]') FROM (SELECT ${userTable.id} AS id, ${userTable.name} AS name FROM ${groupMembers} INNER JOIN ${userTable} ON ${userTable.id} = ${groupMembers.userId} WHERE ${groupMembers.groupId} = ${courseGroups.id} AND ${userTable.deleted} = 0 AND COALESCE(${userTable.role}, 'user') != 'admin' ORDER BY ${userTable.name}, ${userTable.id}) AS m)`,
+    })
+    .from(userTable)
+    .leftJoin(groupMembers, eq(groupMembers.userId, userTable.id))
+    .leftJoin(courseGroups, eq(courseGroups.id, groupMembers.groupId))
+    .where(eq(userTable.id, userId));
+}
+
+function assembleGroupSummary(
+  rows: Array<{
+    groupCount: number;
+    memberCount: number;
+    myGroupId: string | null;
+    myGroupName: string | null;
+    membersJson: string | null;
+  }>,
+): GroupSummary {
+  const row = rows[0];
+  if (!row) return EMPTY_GROUP_SUMMARY;
+  let myGroup: GroupSummary["myGroup"] = null;
+  if (row.myGroupId && row.myGroupName !== null) {
+    let members: Array<{ id: string; name: string }> = [];
+    try {
+      const parsed = JSON.parse(row.membersJson ?? "[]");
+      if (Array.isArray(parsed)) {
+        members = parsed.filter(
+          (item): item is { id: string; name: string } =>
+            Boolean(item) &&
+            typeof item === "object" &&
+            typeof item.id === "string" &&
+            typeof item.name === "string",
+        );
+      }
+    } catch {
+      members = [];
+    }
+    myGroup = { id: row.myGroupId, name: row.myGroupName, members };
+  }
+  return {
+    groupCount: Number(row.groupCount ?? 0),
+    memberCount: Number(row.memberCount ?? 0),
+    myGroup,
+  };
+}
 
 function toStoredProjectData(project: Omit<Project, "index" | "attachments">) {
   return {
@@ -72,12 +148,12 @@ function assembleCatalog(
 
 function collectWorkspaceStatuses(
   catalog: Project[],
-  userWorkspaces: Array<{ projectId: string; updatedAt: number }>,
+  userWorkspaces: Array<{ projectId: string | null; updatedAt: number | null }>,
 ): Record<string, ProjectWorkspaceStatus> {
   const visibleIds = new Set(catalog.map((project) => project.id));
   const workspaceStatuses: Record<string, ProjectWorkspaceStatus> = {};
   for (const row of userWorkspaces) {
-    if (!visibleIds.has(row.projectId)) continue;
+    if (!row.projectId || row.updatedAt === null || !visibleIds.has(row.projectId)) continue;
     workspaceStatuses[row.projectId] = {
       hasWorkspace: true,
       updatedAt: row.updatedAt,
@@ -91,22 +167,25 @@ export async function listProjects() {
   return assembleCatalog(rows, files);
 }
 
-export async function listCatalog(
-  userId?: string,
-): Promise<{ projects: Project[]; workspaceStatuses: Record<string, ProjectWorkspaceStatus> }> {
+export async function listCatalog(userId?: string) {
   if (!userId) {
-    return { projects: await listProjects(), workspaceStatuses: {} };
+    return {
+      projects: await listProjects(),
+      groupSummary: EMPTY_GROUP_SUMMARY,
+      workspaceStatuses: {},
+    };
   }
-  const [rows, files, userWorkspaces] = await db.batch([
+  const [rows, files, userWorkspaces, summaryRows] = await db.batch([
     ...catalogQueries(),
-    db
-      .select({ projectId: workspaces.projectId, updatedAt: workspaces.updatedAt })
-      .from(workspaces)
-      .where(eq(workspaces.userId, userId)),
+    catalogWorkspaces(userId),
+    groupSummaryQuery(userId),
   ]);
   const catalog = assembleCatalog(rows, files);
+  const groupSummary = assembleGroupSummary(summaryRows);
   return {
     projects: catalog,
+    groupId: groupSummary.myGroup?.id ?? userWorkspaces[0]?.groupId ?? null,
+    groupSummary,
     workspaceStatuses: collectWorkspaceStatuses(catalog, userWorkspaces),
   };
 }
@@ -137,18 +216,14 @@ function catalogSummaryQueries() {
   ] as const;
 }
 
-export async function listCatalogSummary(
-  userId?: string,
-): Promise<{ projects: Project[]; workspaceStatuses: Record<string, ProjectWorkspaceStatus> }> {
-  const [rows, files, userWorkspaces] = userId
+export async function listCatalogSummary(userId?: string) {
+  const [rows, files, userWorkspaces, summaryRows] = userId
     ? await db.batch([
         ...catalogSummaryQueries(),
-        db
-          .select({ projectId: workspaces.projectId, updatedAt: workspaces.updatedAt })
-          .from(workspaces)
-          .where(eq(workspaces.userId, userId)),
+        catalogWorkspaces(userId),
+        groupSummaryQuery(userId),
       ])
-    : [...(await db.batch([...catalogSummaryQueries()])), []];
+    : [...(await db.batch([...catalogSummaryQueries()])), [], []];
   const attachments = groupAttachmentsByProject(files);
   const catalog = rows.map((row, idx) => ({
     id: row.id,
@@ -160,8 +235,11 @@ export async function listCatalogSummary(
     content: "",
     attachments: attachments.get(row.id) ?? [],
   }));
+  const groupSummary = userId ? assembleGroupSummary(summaryRows) : EMPTY_GROUP_SUMMARY;
   return {
     projects: catalog,
+    groupId: groupSummary.myGroup?.id ?? userWorkspaces[0]?.groupId ?? null,
+    groupSummary,
     workspaceStatuses: userId ? collectWorkspaceStatuses(catalog, userWorkspaces) : {},
   };
 }

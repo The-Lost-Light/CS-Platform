@@ -1,8 +1,16 @@
 import type { Project, ProjectWorkspaceStatus } from "@modules/projects";
+import {
+  EMPTY_GROUP_SUMMARY,
+  summarizeGroupDirectory,
+  type GroupDirectory,
+  type GroupSummary,
+} from "@shared/courseGroups";
 import { useAsyncLoad } from "@shared/useAsyncLoad";
 import { useCallback, useMemo, useState } from "react";
 
 interface CatalogPayload {
+  groupId?: string | null;
+  groupSummary?: GroupSummary;
   projects: Project[];
   workspaceStatuses: Record<string, ProjectWorkspaceStatus>;
 }
@@ -19,7 +27,11 @@ export interface UseCatalogStateOptions {
   requireContent?: boolean;
 }
 
-const EMPTY_CATALOG: CatalogPayload = { projects: [], workspaceStatuses: {} };
+const EMPTY_CATALOG: CatalogPayload = {
+  groupSummary: EMPTY_GROUP_SUMMARY,
+  projects: [],
+  workspaceStatuses: {},
+};
 
 export function useCatalogState(options?: UseCatalogStateOptions) {
   const userId = options?.userId;
@@ -27,8 +39,13 @@ export function useCatalogState(options?: UseCatalogStateOptions) {
   const deferFetch = options?.deferFetch ?? false;
   const requireContent = options?.requireContent ?? false;
 
+  const [invalidatedInitial, setInvalidatedInitial] = useState<InitialCatalogSnapshot | null>(null);
   const matchingInitial =
-    initialCatalog && (!userId || initialCatalog.userId === userId) ? initialCatalog : null;
+    initialCatalog &&
+    initialCatalog !== invalidatedInitial &&
+    (!userId || initialCatalog.userId === userId)
+      ? initialCatalog
+      : null;
   const usableInitial =
     matchingInitial && (!requireContent || matchingInitial.hasContent) ? matchingInitial : null;
 
@@ -39,8 +56,13 @@ export function useCatalogState(options?: UseCatalogStateOptions) {
     data: CatalogPayload;
   } | null>(null);
   const [savedOverrides, setSavedOverrides] = useState<
-    Record<string, { userId?: string; status: ProjectWorkspaceStatus }>
+    Record<string, { userId?: string; groupId?: string; status: ProjectWorkspaceStatus }>
   >({});
+  const [groupSummaryOverride, setGroupSummaryOverride] = useState<{
+    sourceInitial: InitialCatalogSnapshot | null;
+    userId?: string;
+    summary: GroupSummary;
+  } | null>(null);
 
   const hasLocalMutation =
     localMutation !== null &&
@@ -65,10 +87,14 @@ export function useCatalogState(options?: UseCatalogStateOptions) {
       });
       if (!response.ok) throw new Error("Load failed");
       const payload = (await response.json()) as {
+        groupId?: string | null;
+        groupSummary?: GroupSummary;
         projects: Project[];
         workspaceStatuses?: Record<string, ProjectWorkspaceStatus>;
       };
       return {
+        groupId: payload.groupId,
+        groupSummary: payload.groupSummary ?? EMPTY_GROUP_SUMMARY,
         projects: payload.projects,
         workspaceStatuses: payload.workspaceStatuses ?? {},
       };
@@ -82,12 +108,20 @@ export function useCatalogState(options?: UseCatalogStateOptions) {
 
   const projects = baseData?.projects ?? EMPTY_CATALOG.projects;
 
+  const groupSummary =
+    groupSummaryOverride &&
+    groupSummaryOverride.userId === userId &&
+    groupSummaryOverride.sourceInitial === initialCatalog
+      ? groupSummaryOverride.summary
+      : (baseData?.groupSummary ?? EMPTY_GROUP_SUMMARY);
+
   const workspaceStatuses = useMemo(() => {
     const baseStatuses = baseData?.workspaceStatuses ?? EMPTY_CATALOG.workspaceStatuses;
     const merged: Record<string, ProjectWorkspaceStatus> = { ...baseStatuses };
     const activeIds = baseData ? new Set(baseData.projects.map((project) => project.id)) : null;
     for (const [projectId, entry] of Object.entries(savedOverrides)) {
       if (entry.userId !== userId) continue;
+      if ((entry.groupId ?? null) !== (baseData?.groupId ?? null)) continue;
       if (activeIds && !activeIds.has(projectId)) continue;
       const incoming = merged[projectId];
       if (!incoming || (entry.status.updatedAt ?? 0) >= (incoming.updatedAt ?? 0)) {
@@ -128,6 +162,7 @@ export function useCatalogState(options?: UseCatalogStateOptions) {
               )
             : base.workspaceStatuses;
         return {
+          ...base,
           projects: base.projects
             .filter((project) => project.id !== id)
             .map((project, index) => ({ ...project, index: index + 1 })),
@@ -153,31 +188,47 @@ export function useCatalogState(options?: UseCatalogStateOptions) {
   const replaceProjects = useCallback(
     (nextProjects: Project[]) => {
       applyCatalogMutation((base) => ({
+        ...base,
         projects: nextProjects,
-        workspaceStatuses: base.workspaceStatuses,
       }));
     },
     [applyCatalogMutation],
   );
 
   const markWorkspaceSaved = useCallback(
-    (projectId: string, updatedAt: number) => {
+    (projectId: string, updatedAt: number, groupId?: string) => {
       setSavedOverrides((prev) => {
         const existing = prev[projectId];
         if (
           existing &&
           existing.userId === userId &&
+          existing.groupId === groupId &&
           (existing.status.updatedAt ?? 0) > updatedAt
         ) {
           return prev;
         }
         return {
           ...prev,
-          [projectId]: { userId, status: { hasWorkspace: true, updatedAt } },
+          [projectId]: { userId, groupId, status: { hasWorkspace: true, updatedAt } },
         };
       });
     },
     [userId],
+  );
+
+  const syncGroupDirectory = useCallback(
+    (directory: GroupDirectory) => {
+      const summary = summarizeGroupDirectory(directory);
+      setGroupSummaryOverride({ sourceInitial: initialCatalog, userId, summary });
+      const nextGroupId = directory.myGroupId ?? null;
+      const prevGroupId = baseData?.groupId ?? null;
+      if (nextGroupId !== prevGroupId) {
+        setInvalidatedInitial(initialCatalog);
+        setLocalMutation(null);
+        setFetchedData(() => null);
+      }
+    },
+    [baseData?.groupId, initialCatalog, setFetchedData, userId],
   );
 
   const status: "loading" | "ready" | "error" = baseData
@@ -191,11 +242,13 @@ export function useCatalogState(options?: UseCatalogStateOptions) {
     retry: reload,
     catalog: {
       projects,
+      groupSummary,
       workspaceStatuses,
       removeProject,
       addProject,
       replaceProjects,
       markWorkspaceSaved,
+      syncGroupDirectory,
     },
   };
 }

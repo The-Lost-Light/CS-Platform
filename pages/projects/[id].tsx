@@ -7,18 +7,13 @@ import { LoadingPanel, PageContainer } from "@shared/ui";
 
 export default function ProjectPage({ project: loadedProject }: { project?: Project }) {
   const { t } = useI18n();
-  const {
-    selectedProject,
-    showingStudentList,
-    selectedStudentId,
-    selectStudent,
-    markWorkspaceSaved,
-  } = usePageNavigation();
+  const { selectedProject, showingGroupList, selectedGroupId, selectGroup, markWorkspaceSaved } =
+    usePageNavigation();
   const { currentUser } = useAuth();
   const activeProject = loadedProject ?? selectedProject;
   if (!activeProject || !currentUser?.id)
     return (
-      <PageContainer variant={showingStudentList ? "default" : "workspace"}>
+      <PageContainer variant={showingGroupList ? "default" : "workspace"}>
         <LoadingPanel label={t("common.loading")} />
       </PageContainer>
     );
@@ -28,9 +23,9 @@ export default function ProjectPage({ project: loadedProject }: { project?: Proj
       project={activeProject}
       accountId={currentUser.id}
       isAdmin={currentUser.role === "admin"}
-      initialShowStudentList={showingStudentList}
-      initialStudentId={selectedStudentId}
-      onStudentChange={selectStudent}
+      initialShowGroupList={showingGroupList}
+      initialGroupId={selectedGroupId}
+      onGroupChange={selectGroup}
       onWorkspaceSaved={markWorkspaceSaved}
     />
   );

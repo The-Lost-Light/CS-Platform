@@ -1,5 +1,9 @@
 import { isMessageKey, type MessageKey } from "@modules/i18n";
-import { parseGitHubRepoUrl, resolveWorkspaceRepoUrl } from "@shared/githubRepoUrl";
+import {
+  isValidWorkspaceRepoUrl,
+  parseGitHubRepoUrl,
+  resolveWorkspaceRepoUrl,
+} from "@shared/githubRepoUrl";
 import { useEffect, useState } from "react";
 
 import type { RepoBundle } from "../model/repository";
@@ -69,12 +73,14 @@ export function useRepository(
   loadRepository: GitHubProjectLoader = fetchGitHubProjectBundle,
   initialRepoBundle: RepoBundle | null = null,
   loadBranch?: GitHubBranchLoader,
+  onUrlChange?: (url: string) => void,
 ) {
   const [repoUrlInput, setRepoUrlInputState] = useState(defaultRepoUrl);
   const [repoUrl, setRepoUrl] = useState(() => resolveWorkspaceRepoUrl(defaultRepoUrl));
   const setRepoUrlInput = (next: string) => {
     setRepoUrlInputState(next);
     setRepoUrl((current) => resolveWorkspaceRepoUrl(next, current));
+    if (isValidWorkspaceRepoUrl(next)) onUrlChange?.(next.trim());
   };
   const [repoBundle, setRepoBundle] = useState<RepoBundle | null>(initialRepoBundle);
   const [isEditingRepo, setIsEditingRepo] = useState(false);
@@ -149,6 +155,14 @@ export function useRepository(
   };
 
   return {
+    replaceRemoteUrl(url: string) {
+      runner.abort();
+      setIsLoadingRepo(false);
+      setRepoBundle(null);
+      setRepoError(null);
+      setRepoUrlInputState((current) => (isValidWorkspaceRepoUrl(current) ? url : current));
+      setRepoUrl(url);
+    },
     repoUrl,
     repoUrlInput,
     setRepoUrlInput,

@@ -1,12 +1,21 @@
-import { designVersions, projects, workspaces, workspaceParts } from "@db/schema";
+import {
+  courseGroups,
+  groupMembers,
+  workspaceSubjects,
+  designVersions,
+  projects,
+  workspaces,
+  workspaceParts,
+} from "@db/schema";
 import { validateC4File } from "@modules/c4-model";
 import type {
   DesignEdit,
+  GroupWorkspaceSummary,
   PersonalWorkspace,
-  StudentWorkspaceSummary,
   WorkspaceSnapshot,
 } from "@modules/workspace-model";
 import { isUniqueViolation } from "@server/errors";
+import { membershipGroup } from "@server/groups";
 import { availableProject, projectExists } from "@server/projects";
 import { db, eq, sql, and } from "void/db";
 
@@ -25,78 +34,121 @@ export interface WorkspaceWriteContext {
 const workspaceKey = (userId: string, projectId: string) =>
   and(eq(workspaces.userId, userId), eq(workspaces.projectId, projectId));
 
+function writeAccess(subjectId: string, actorId: string) {
+  const target =
+    subjectId === actorId
+      ? sql`${userTable.role} = 'admin'`
+      : sql`COALESCE(${userTable.role}, 'user') != 'admin' AND ${membershipGroup(actorId)} = ${subjectId}`;
+  return sql`EXISTS (SELECT 1 FROM ${userTable} WHERE ${userTable.id} = ${actorId}
+    AND ${userTable.deleted} = 0 AND (COALESCE(${userTable.banned}, 0) = 0 OR ${userTable.banExpires} <= ${Date.now()}) AND ${target})`;
+}
+
+export function readWorkspaceHead(projectId: string, subjectId: string, actorId: string) {
+  return db.get<{ revision: string | null }>(sql`SELECT
+    (SELECT ${workspaces.revision} FROM ${workspaces} WHERE ${workspaceKey(subjectId, projectId)}) AS revision
+    WHERE ${availableProject(projectId)} AND ${writeAccess(subjectId, actorId)}`);
+}
+
 export async function loadWorkspace(
-  userId: string,
+  subjectId: string,
   projectId: string,
-  requireStudent = false,
+  groupActor?: string,
 ): Promise<WorkspaceSnapshot | null> {
-  const available = requireStudent
-    ? sql`${availableProject(projectId)} AND EXISTS (
-        SELECT 1 FROM ${userTable}
-        WHERE ${userTable.id} = ${userId} AND ${userTable.deleted} = 0 AND COALESCE(${userTable.role}, 'user') != 'admin'
-      )`
-    : sql`${availableProject(projectId)} AND EXISTS (
-        SELECT 1 FROM ${userTable}
-        WHERE ${userTable.id} = ${userId} AND ${userTable.deleted} = 0
-      )`;
-  if (!(await db.get(sql`SELECT 1 WHERE ${available}`))) return null;
   const rows = await db
     .select({
+      groupId: workspaceSubjects.groupId,
+      groupName: courseGroups.name,
       revision: workspaces.revision,
       updatedAt: workspaces.updatedAt,
       content: workspaceParts.content,
     })
-    .from(workspaces)
-    .innerJoin(workspaceParts, eq(workspaces.revision, workspaceParts.revision))
-    .where(workspaceKey(userId, projectId))
+    .from(workspaceSubjects)
+    .leftJoin(courseGroups, eq(courseGroups.id, workspaceSubjects.groupId))
+    .leftJoin(
+      workspaces,
+      and(eq(workspaces.userId, workspaceSubjects.id), eq(workspaces.projectId, projectId)),
+    )
+    .leftJoin(workspaceParts, eq(workspaces.revision, workspaceParts.revision))
+    .where(
+      and(
+        eq(workspaceSubjects.id, subjectId),
+        availableProject(projectId),
+        groupActor ? writeAccess(subjectId, groupActor) : undefined,
+      ),
+    )
     .orderBy(workspaceParts.part);
-  const draft: PersonalWorkspace | null = rows.length
+  const head = rows[0];
+  if (!head) return null;
+  const draft: PersonalWorkspace | null = head.revision
     ? JSON.parse(rows.map((row) => row.content).join(""))
     : null;
   if (draft) draft.model = validateC4File(draft.model);
   return {
-    accountId: userId,
-    revision: rows[0]?.revision ?? null,
-    updatedAt: rows[0]?.updatedAt ?? null,
+    accountId: subjectId,
+    ...(head.groupId && { groupId: head.groupId, groupName: head.groupName! }),
+    revision: head.revision,
+    updatedAt: head.updatedAt,
     draft,
   };
 }
 
-export async function listStudentWorkspaces(
+export async function listGroupWorkspaces(
   projectId: string,
-): Promise<StudentWorkspaceSummary[] | null> {
+): Promise<GroupWorkspaceSummary[] | null> {
   if (!(await projectExists(projectId))) return null;
   const rows = await db
     .select({
-      id: userTable.id,
-      name: userTable.name,
-      email: userTable.email,
+      id: courseGroups.id,
+      name: courseGroups.name,
+      memberId: userTable.id,
+      memberName: userTable.name,
       revision: workspaces.revision,
       updatedAt: workspaces.updatedAt,
     })
-    .from(userTable)
+    .from(courseGroups)
+    .leftJoin(groupMembers, eq(groupMembers.groupId, courseGroups.id))
+    .leftJoin(
+      userTable,
+      and(
+        eq(groupMembers.userId, userTable.id),
+        eq(userTable.deleted, false),
+        sql`COALESCE(${userTable.role}, 'user') != 'admin'`,
+      ),
+    )
     .leftJoin(
       workspaces,
-      and(eq(workspaces.userId, userTable.id), eq(workspaces.projectId, projectId)),
+      and(eq(workspaces.userId, courseGroups.id), eq(workspaces.projectId, projectId)),
     )
-    .where(sql`${userTable.deleted} = 0 AND COALESCE(${userTable.role}, 'user') != 'admin'`)
     .orderBy(
       sql`CASE WHEN ${workspaces.revision} IS NOT NULL THEN 0 ELSE 1 END`,
+      courseGroups.name,
       userTable.name,
-      userTable.email,
+      userTable.id,
     );
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    email: row.email,
-    hasWorkspace: Boolean(row.revision),
-    updatedAt: row.revision ? row.updatedAt : null,
-  }));
+  const groups = new Map<string, GroupWorkspaceSummary>();
+  for (const row of rows) {
+    let group = groups.get(row.id);
+    if (!group) {
+      group = {
+        id: row.id,
+        name: row.name,
+        members: [],
+        hasWorkspace: Boolean(row.revision),
+        updatedAt: row.revision ? row.updatedAt : null,
+      };
+      groups.set(row.id, group);
+    }
+    if (row.memberId && row.memberName !== null) {
+      group.members.push({ id: row.memberId, name: row.memberName });
+    }
+  }
+  return [...groups.values()];
 }
 
 export async function loadWorkspaceWriteContext(
   userId: string,
   projectId: string,
+  actorId = userId,
 ): Promise<WorkspaceWriteContext | null> {
   const row = await db.get<{
     dueDate: string;
@@ -108,10 +160,7 @@ export async function loadWorkspaceWriteContext(
   }>(sql`
     SELECT
       COALESCE(json_extract(${projects.data}, '$.dueDate'), '') AS dueDate,
-      EXISTS (
-        SELECT 1 FROM ${userTable}
-        WHERE ${userTable.id} = ${userId} AND ${userTable.deleted} = 0
-      ) AS userActive,
+      ${writeAccess(userId, actorId)} AS userActive,
       ${workspaces.revision} AS revision,
       ${workspaces.updatedAt} AS updatedAt,
       ${workspaces.historyVersion} AS historyVersion,
@@ -166,10 +215,9 @@ export async function saveWorkspace(
   revision: string = crypto.randomUUID(),
   editingSession?: string,
   preloaded?: { version: number; head: Awaited<ReturnType<typeof readStoredVersion>> },
+  actorId = userId,
 ) {
-  const projectAvailable = sql`${availableProject(projectId)} AND EXISTS (
-    SELECT 1 FROM ${userTable} WHERE ${userTable.id} = ${userId} AND ${userTable.deleted} = 0
-  )`;
+  const projectAvailable = sql`${availableProject(projectId)} AND ${writeAccess(userId, actorId)}`;
   const updatedAt = Date.now();
   const history = await prepareDesignHistory(
     userId,
@@ -199,6 +247,8 @@ export async function saveWorkspace(
       ...partInserts,
     ]);
   } catch (error) {
+    if (actorId !== userId && !(await readWorkspaceHead(projectId, userId, actorId)))
+      return { status: "missing" } as const;
     if (isUniqueViolation(error)) {
       // A retry may race the original batch before either request receives its receipt.
       const accepted = await db.get<{ revision: string; updatedAt: number }>(
@@ -222,6 +272,7 @@ export async function commitWorkspace(
   edits: DesignEdit[],
   revision: string = crypto.randomUUID(),
   editingSession?: string,
+  actorId = userId,
 ) {
   const head = context.latestVersion
     ? await readStoredVersion(userId, projectId, context.latestVersion)
@@ -248,5 +299,6 @@ export async function commitWorkspace(
     revision,
     editingSession,
     { version: context.latestVersion, head },
+    actorId,
   );
 }

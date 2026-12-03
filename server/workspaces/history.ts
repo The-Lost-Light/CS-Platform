@@ -1,4 +1,4 @@
-import { designVersions, designVersionParts } from "@db/schema";
+import { courseGroups, designVersions, designVersionParts } from "@db/schema";
 import { validateC4File } from "@modules/c4-model";
 import {
   appendDesignSession,
@@ -10,7 +10,6 @@ import {
 import { availableProject } from "@server/projects";
 import { and, db, eq, sql } from "void/db";
 
-import { userTable } from "../../.void/better-auth-schema";
 import { splitWorkspaceContent } from "./parts";
 
 const key = (userId: string, projectId: string) =>
@@ -22,11 +21,11 @@ export async function latestDesignVersion(userId: string, projectId: string) {
   return row?.version ?? 0;
 }
 
-export async function studentHistoryAvailable(userId: string, projectId: string) {
+export async function groupHistoryAvailable(groupId: string, projectId: string) {
   return Boolean(
-    await db.get(sql`SELECT 1 FROM ${userTable}
-    WHERE ${userTable.id} = ${userId} AND ${userTable.deleted} = 0
-      AND COALESCE(${userTable.role}, 'user') != 'admin' AND ${availableProject(projectId)}`),
+    await db.get(
+      sql`SELECT 1 FROM ${courseGroups} WHERE ${courseGroups.id} = ${groupId} AND ${availableProject(projectId)}`,
+    ),
   );
 }
 

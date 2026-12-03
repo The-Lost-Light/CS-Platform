@@ -63,7 +63,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const shared = useContext(SharedContext) as PageSharedState | null;
   const router = useRouter();
   const path = typeof router?.path === "string" ? router.path : "";
-  const deferCatalog = path.startsWith("/projects/");
+  const deferCatalog = path.startsWith("/projects/") || path === "/groups";
   const requireContent = path === "/admin";
 
   return (

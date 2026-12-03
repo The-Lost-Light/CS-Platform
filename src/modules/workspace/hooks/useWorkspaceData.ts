@@ -1,25 +1,25 @@
 import { useAsyncLoad } from "@shared/useAsyncLoad";
 
-import { loadSnapshot, loadStudentWorkspaces } from "../services/workspaceApi";
+import { loadGroupWorkspaces, loadSnapshot } from "../services/workspaceApi";
 
 export function useWorkspaceSnapshot(
   projectId: string,
   accountId: string,
-  forStudent = false,
   enabled = true,
+  actorId = accountId,
 ) {
-  const key = JSON.stringify([projectId, accountId, forStudent]);
+  const key = JSON.stringify([projectId, accountId, actorId]);
   const { data, error, reload } = useAsyncLoad(
-    (signal) => loadSnapshot(projectId, accountId, signal, forStudent),
+    (signal) => loadSnapshot(projectId, accountId, signal, actorId),
     { key, enabled },
   );
   return { snapshot: data, error, retry: reload };
 }
 
-export function useStudentWorkspaces(projectId: string, enabled: boolean) {
+export function useGroupWorkspaces(projectId: string, enabled: boolean) {
   const { data, loading, error, reload } = useAsyncLoad(
-    (signal) => loadStudentWorkspaces(projectId, signal),
+    (signal) => loadGroupWorkspaces(projectId, signal),
     { key: projectId, enabled },
   );
-  return { students: data ?? [], loading, error, retry: reload };
+  return { groups: data ?? [], loading, error, retry: reload };
 }

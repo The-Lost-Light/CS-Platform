@@ -29,8 +29,10 @@ function SavingUploadIcon({ className }: { className?: string }) {
 export function SaveWorkspace({
   updatedAt,
   status,
+  shared = false,
 }: {
   status: SaveStatus;
+  shared?: boolean;
   updatedAt?: number | null;
 }) {
   const { t } = useI18n();
@@ -40,8 +42,10 @@ export function SaveWorkspace({
   const isError = !saved && !saving && !neutral;
   const message =
     saved && updatedAt != null
-      ? t("draft.savedAt", { time: formatTaipeiDateTime(updatedAt) })
-      : t(status);
+      ? t(shared ? "draft.sharedSavedAt" : "draft.savedAt", {
+          time: formatTaipeiDateTime(updatedAt),
+        })
+      : t(shared && saved ? "draft.sharedSaved" : status);
 
   const badgeColor = saved
     ? "bg-success-container border-success-outline text-on-success-container"

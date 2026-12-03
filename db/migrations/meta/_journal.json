@@ -50,6 +50,27 @@
       "when": 1796140800000,
       "tag": "20261201160000_project_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796271551349,
+      "tag": "20261203041911_large_reavers",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796397214891,
+      "tag": "20261204151334_course_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796557657247,
+      "tag": "20261206114737_awesome_major_mapleleaf",
+      "breakpoints": true
     }
   ]
 }

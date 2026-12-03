@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { rmSync, writeFileSync } from "node:fs";
 const base = "http://127.0.0.1:" + (Number(process.env.AUTH_TEST_PORT) || 5177);
@@ -11,6 +12,7 @@ const createdProjectIds = [];
 let adminCookie = "";
 let preTestOrderIds = null;
 let createdStudentId = null;
+let testGroupId = null;
 
 function futureTaipeiDueDate(daysAhead = 30) {
   const taipei = new Date(Date.now() + 8 * 60 * 60 * 1000 + daysAhead * 24 * 60 * 60 * 1000);
@@ -251,7 +253,17 @@ try {
   assert.equal((await request("/projects/" + project.id, null, studentCookie)).status, 200);
   // Keep a student's work while replacing a handout on the teacher's assignment.
   const projectPath = "/api/projects/" + project.id;
-  const workspacePath = projectPath + "/workspace";
+  const joined = await request(
+    "/api/groups",
+    { name: "Test-" + createdStudentId },
+    studentCookie,
+    "POST",
+    base,
+    { "X-Workspace-Account": createdStudentId },
+  );
+  assert.equal(joined.status, 200);
+  testGroupId = (await joined.json()).myGroupId;
+  const workspacePath = projectPath + "/workspace?groupId=" + encodeURIComponent(testGroupId);
   const initialWorkspace = await (await request(workspacePath, null, studentCookie)).json();
   assert.equal(initialWorkspace.draft, null);
   const draft = {
@@ -281,7 +293,7 @@ try {
     headers: {
       Origin: base,
       Cookie: studentCookie,
-      "X-Workspace-Account": initialWorkspace.accountId,
+      "X-Workspace-Account": createdStudentId,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ revision: null, draft }),
@@ -683,6 +695,19 @@ try {
     "Passed management lists, project edit/delete, account edit/role/delete, duplicate email, self protection, session revocation and disabled bypass endpoints.",
   );
 } finally {
+  if (testGroupId && /^group-[0-9a-f-]{36}$/.test(testGroupId)) {
+    const cleanup = ".void/" + testGroupId + ".sql";
+    writeFileSync(cleanup, `DELETE FROM course_group WHERE id='${testGroupId}'`);
+    try {
+      execFileSync(
+        process.execPath,
+        ["node_modules/void/dist/cli/cli.mjs", "db", "execute", "--file", cleanup],
+        { stdio: "ignore" },
+      );
+    } finally {
+      rmSync(cleanup, { force: true });
+    }
+  }
   rmSync(crudIdsPath, { force: true });
   if (adminCookie) {
     for (const id of createdProjectIds) {

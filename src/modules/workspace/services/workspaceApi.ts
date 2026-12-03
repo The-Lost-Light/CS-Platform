@@ -3,8 +3,8 @@ import {
   type DesignSession,
   type SessionDocument,
   type DesignVersion,
+  type GroupWorkspaceSummary,
   type SaveBatch,
-  type StudentWorkspaceSummary,
   type WorkspaceSnapshot,
 } from "@modules/workspace-model";
 import { isRecord } from "@shared/isRecord";
@@ -27,27 +27,58 @@ export async function loadSnapshot(
   projectId: string,
   accountId: string,
   signal: AbortSignal,
-  forStudent = false,
+  actorId = accountId,
 ) {
-  const query = forStudent ? `?userId=${encodeURIComponent(accountId)}` : "";
-  const snapshot = await loadWorkspaceJson<WorkspaceSnapshot>(projectId, query, signal);
-  if (snapshot.accountId !== accountId) throw new Error("Session changed");
+  const params = new URLSearchParams();
+  if (actorId !== accountId) params.set("groupId", accountId);
+  const query = params.size ? "?" + params.toString() : "";
+  const response = await fetch(workspaceUrl(projectId) + query, {
+    cache: "no-store",
+    signal,
+    headers: { "X-Workspace-Account": actorId },
+  });
+  if (!response.ok) throw new Error("Load failed");
+  const snapshot: WorkspaceSnapshot = await response.json();
+  if (snapshot.accountId !== accountId && snapshot.accountId !== snapshot.groupId)
+    throw new Error("Session changed");
   return snapshot;
 }
 
-export async function loadStudentWorkspaces(
+export async function pollWorkspace(
+  projectId: string,
+  ownerId: string,
+  actorId: string,
+  revision: string | null,
+  signal?: AbortSignal,
+): Promise<WorkspaceSnapshot | "inaccessible" | null> {
+  const params = new URLSearchParams({ since: revision ?? "" });
+  if (ownerId !== actorId) params.set("groupId", ownerId);
+  const response = await fetch(`${workspaceUrl(projectId)}?${params}`, {
+    cache: "no-store",
+    signal,
+    headers: { "X-Workspace-Account": actorId },
+  });
+  if (response.status === 204) return null;
+  if ([401, 403, 404].includes(response.status)) return "inaccessible";
+  if (!response.ok) throw new Error("Load failed");
+  const snapshot: WorkspaceSnapshot = await response.json();
+  return snapshot.accountId === ownerId ? snapshot : "inaccessible";
+}
+
+export async function loadGroupWorkspaces(
   projectId: string,
   signal: AbortSignal,
-): Promise<StudentWorkspaceSummary[]> {
-  const data = await loadWorkspaceJson<{ students: StudentWorkspaceSummary[] }>(
+): Promise<GroupWorkspaceSummary[]> {
+  const data = await loadWorkspaceJson<{ groups: GroupWorkspaceSummary[] }>(
     projectId,
-    "?list=students",
+    "?list=groups",
     signal,
   );
-  return data.students;
+  return data.groups;
 }
 
 export type SaveError =
+  | "draft.accessLost"
   | "draft.conflict"
   | "draft.session"
   | "draft.deadlinePassed"
@@ -61,7 +92,10 @@ async function historyJson<T>(
   query: Record<string, string>,
   signal: AbortSignal,
 ): Promise<T> {
-  const params = new URLSearchParams({ userId: accountId, ...query });
+  const params = new URLSearchParams({
+    groupId: accountId,
+    ...query,
+  });
   const response = await fetch(
     `/api/projects/${encodeURIComponent(projectId)}/design-history?${params}`,
     { cache: "no-store", signal },
@@ -193,6 +227,7 @@ export async function saveDraft(
   revision: string | null,
   batch: SaveBatch,
   options?: { keepalive?: boolean },
+  ownerId = accountId,
 ): Promise<SaveResult> {
   const { draft, editedAt } = batch.edits[batch.edits.length - 1];
   const earlierJson: string[] = [];
@@ -221,7 +256,8 @@ export async function saveDraft(
   const bytes = utf8ByteLength(body);
   if (bytes > 6 * 1024 * 1024) return { ok: false, error: "draft.tooLarge", retry: false };
   const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
-  const response = await fetch(workspaceUrl(projectId), {
+  const target = ownerId === accountId ? "" : `?groupId=${encodeURIComponent(ownerId)}`;
+  const response = await fetch(workspaceUrl(projectId) + target, {
     method: "PUT",
     headers: { "Content-Type": "application/json", "X-Workspace-Account": accountId },
     body,
@@ -233,6 +269,7 @@ export async function saveDraft(
   }
   let error: SaveError = "draft.saveError";
   if (response.status === 409) error = "draft.conflict";
+  else if (response.status === 404) error = "draft.accessLost";
   else if (response.status === 401) error = "draft.session";
   else if (response.status === 403) {
     const body = await response.json().catch(() => null);

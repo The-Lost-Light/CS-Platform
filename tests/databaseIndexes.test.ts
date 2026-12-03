@@ -180,7 +180,7 @@ test("design history migration keeps the original time and ordered parts when th
       .get();
     assert.deepEqual(
       { ...row },
-      { user_id: "s", project_id: "p", version: 1, edited_at: 42, checkpoint: 1 },
+      { user_id: "group-migrated-s", project_id: "p", version: 1, edited_at: 42, checkpoint: 1 },
     );
     const parts = sqlite
       .prepare("SELECT content FROM design_version_part WHERE id='old' ORDER BY part")
@@ -229,8 +229,8 @@ test("workspace migration requires the scoped history head and preserves drafts 
       sqlite.exec("BEGIN; DELETE FROM personal_workspace WHERE revision='old';");
       const insert =
         pointer === null
-          ? "INSERT INTO personal_workspace (revision,project_id,user_id,updated_at) VALUES ('new','p','s',43)"
-          : `INSERT INTO personal_workspace VALUES ('new','p','s',43,${pointer})`;
+          ? "INSERT INTO personal_workspace (revision,project_id,user_id,updated_at) VALUES ('new','p','group-migrated-s',43)"
+          : `INSERT INTO personal_workspace VALUES ('new','p','group-migrated-s',43,${pointer})`;
       assert.throws(() => sqlite.exec(insert), /workspace history version required/);
       sqlite.exec("ROLLBACK");
       assert.equal(
@@ -240,7 +240,7 @@ test("workspace migration requires the scoped history head and preserves drafts 
       );
     }
     sqlite.exec(
-      "DELETE FROM personal_workspace WHERE revision='old'; INSERT INTO personal_workspace VALUES ('new','p','s',43,1)",
+      "DELETE FROM personal_workspace WHERE revision='old'; INSERT INTO personal_workspace VALUES ('new','p','group-migrated-s',43,1)",
     );
     assert.equal(
       sqlite.prepare("SELECT history_version FROM personal_workspace WHERE revision='new'").get()
@@ -364,11 +364,21 @@ test("soft-deleting a user uses user_role_banned_deleted_idx and preserves accou
     insertAccount.run("acc-1", "student-1", "student-1");
     insertAccount.run("acc-2", "student-2", "student-2");
 
+    const insertGroup = sqlite.prepare("INSERT INTO course_group (id, name) VALUES (?, ?)");
+    insertGroup.run("group-1", "Team One");
+    insertGroup.run("group-2", "Team Two");
+
+    const insertMember = sqlite.prepare(
+      "INSERT INTO group_member (user_id, group_id) VALUES (?, ?)",
+    );
+    insertMember.run("student-1", "group-1");
+    insertMember.run("student-2", "group-2");
+
     const insertWorkspace = sqlite.prepare(
       "INSERT INTO personal_workspace (revision, project_id, user_id, updated_at, history_version) VALUES (?, ?, ?, ?, 0)",
     );
-    insertWorkspace.run("rev-s1", "proj-1", "student-1", 1000);
-    insertWorkspace.run("rev-s2", "proj-1", "student-2", 2000);
+    insertWorkspace.run("rev-s1", "proj-1", "group-1", 1000);
+    insertWorkspace.run("rev-s2", "proj-1", "group-2", 2000);
 
     const insertPart = sqlite.prepare(
       "INSERT INTO personal_workspace_part (revision, part, content) VALUES (?, 0, ?)",
@@ -399,7 +409,7 @@ test("soft-deleting a user uses user_role_banned_deleted_idx and preserves accou
       1,
     );
     assert.strictEqual(
-      sqlite.prepare("SELECT * FROM personal_workspace WHERE user_id = 'student-1'").all().length,
+      sqlite.prepare("SELECT * FROM personal_workspace WHERE user_id = 'group-1'").all().length,
       1,
     );
     assert.strictEqual(
@@ -635,6 +645,132 @@ test("cleanupExpiredAuthRecords and cascade delete use expiresAt and user_id ind
 
     assert.deepEqual(sqlite.prepare("SELECT id FROM session").all(), [{ id: "s-active" }]);
     assert.deepEqual(sqlite.prepare("SELECT id FROM verification").all(), [{ id: "v-active" }]);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("group_workspaces_only migration converts legacy student workspaces and drops workspace_editor", () => {
+  const sqlite = createMigratedDb((database, tag) => {
+    if (!tag.startsWith("20261206114737_")) return;
+    database.exec(`
+      INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt,role,deleted) VALUES
+        ('admin-1','Admin','admin@example.com',0,100,100,'admin',0),
+        ('s1','Alice','a1@example.com',0,101,101,'user',0),
+        ('s2','Alice','a2@example.com',0,102,102,'user',0),
+        ('s3','Bob','bob@example.com',0,103,103,'user',0),
+        ('s4','Carol','carol@example.com',0,104,104,'user',0);
+      INSERT INTO course_project (id,project_index,data,created_by,created_at,deleted)
+        VALUES ('proj-1',1,'{}','admin-1',100,0);
+      INSERT INTO course_group (id,name) VALUES ('group-bob','Bob Team');
+      INSERT INTO group_member (user_id,group_id) VALUES ('s3','group-bob');
+      INSERT INTO design_version (id,project_id,user_id,version,edited_at,checkpoint,changed_fields) VALUES
+        ('dv-s1','proj-1','s1',1,1001,1,1),
+        ('dv-s2','proj-1','s2',1,1002,1,1),
+        ('dv-s3','proj-1','s3',1,1003,1,1);
+      INSERT INTO design_version_part (id,part,content) VALUES
+        ('dv-s1',0,'{"designDoc":"s1"}'),
+        ('dv-s2',0,'{"designDoc":"s2"}'),
+        ('dv-s3',0,'{"designDoc":"s3"}');
+      INSERT INTO personal_workspace (revision,project_id,user_id,updated_at,history_version) VALUES
+        ('rev-adm','proj-1','admin-1',1000,0),
+        ('rev-s1','proj-1','s1',1001,1),
+        ('rev-s2','proj-1','s2',1002,1),
+        ('rev-s3','proj-1','s3',1003,1);
+      INSERT INTO personal_workspace_part (revision,part,content) VALUES
+        ('rev-adm',0,'{"designDoc":"admin"}'),
+        ('rev-s1',0,'{"designDoc":"s1"}'),
+        ('rev-s2',0,'{"designDoc":"s2"}'),
+        ('rev-s3',0,'{"designDoc":"s3"}');
+      INSERT INTO workspace_editor (project_id,owner_id,editor_id) VALUES ('proj-1','s1','s2');
+    `);
+  });
+
+  try {
+    assert.deepEqual(sqlite.prepare("PRAGMA foreign_key_check").all(), []);
+    assert.isUndefined(
+      sqlite
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='workspace_editor'")
+        .get(),
+    );
+
+    const groups = sqlite.prepare("SELECT id, name FROM course_group ORDER BY id").all() as Array<{
+      id: string;
+      name: string;
+    }>;
+    assert.deepEqual(
+      groups.map((g) => g.id),
+      ["group-bob", "group-migrated-s1", "group-migrated-s2"],
+    );
+    assert.notStrictEqual(groups[1].name, groups[2].name);
+
+    const memberships = sqlite
+      .prepare("SELECT user_id, group_id FROM group_member ORDER BY user_id")
+      .all() as Array<{ user_id: string; group_id: string }>;
+    assert.deepEqual(
+      memberships.map((m) => ({ ...m })),
+      [
+        { user_id: "s1", group_id: "group-migrated-s1" },
+        { user_id: "s2", group_id: "group-migrated-s2" },
+        { user_id: "s3", group_id: "group-bob" },
+      ],
+    );
+
+    const workspaces = sqlite
+      .prepare(
+        "SELECT revision, user_id, updated_at, history_version FROM personal_workspace ORDER BY revision",
+      )
+      .all() as Array<{
+      revision: string;
+      user_id: string;
+      updated_at: number;
+      history_version: number;
+    }>;
+    assert.deepEqual(
+      workspaces.map((w) => ({ ...w })),
+      [
+        { revision: "rev-adm", user_id: "admin-1", updated_at: 1000, history_version: 0 },
+        { revision: "rev-s1", user_id: "group-migrated-s1", updated_at: 1001, history_version: 1 },
+        { revision: "rev-s2", user_id: "group-migrated-s2", updated_at: 1002, history_version: 1 },
+        { revision: "rev-s3", user_id: "group-bob", updated_at: 1003, history_version: 1 },
+      ],
+    );
+
+    const versions = sqlite
+      .prepare("SELECT id, user_id FROM design_version ORDER BY id")
+      .all() as Array<{ id: string; user_id: string }>;
+    assert.deepEqual(
+      versions.map((v) => ({ ...v })),
+      [
+        { id: "dv-s1", user_id: "group-migrated-s1" },
+        { id: "dv-s2", user_id: "group-migrated-s2" },
+        { id: "dv-s3", user_id: "group-bob" },
+      ],
+    );
+
+    const accountSubjects = sqlite
+      .prepare("SELECT id FROM workspace_subject WHERE account_id IS NOT NULL ORDER BY id")
+      .all() as Array<{ id: string }>;
+    assert.deepEqual(
+      accountSubjects.map((s) => s.id),
+      ["admin-1"],
+    );
+
+    sqlite
+      .prepare(
+        "INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt,role,deleted) VALUES ('s5','Dan','dan@example.com',0,200,200,'user',0)",
+      )
+      .run();
+    assert.isUndefined(sqlite.prepare("SELECT id FROM workspace_subject WHERE id = 's5'").get());
+    sqlite.prepare("UPDATE user SET role = 'admin' WHERE id = 's5'").run();
+    assert.deepEqual(
+      {
+        ...(sqlite
+          .prepare("SELECT id, account_id FROM workspace_subject WHERE id = 's5'")
+          .get() as object),
+      },
+      { id: "s5", account_id: "s5" },
+    );
   } finally {
     sqlite.close();
   }

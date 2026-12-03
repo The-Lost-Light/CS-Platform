@@ -6,18 +6,14 @@ import {
   useC4ModelFile,
 } from "@modules/c4-editor";
 import { useI18n } from "@modules/i18n";
-import {
-  formatTaipeiDateTime,
-  isWorkspaceLate,
-  toTaipeiIsoString,
-  type Project,
-} from "@modules/projects";
+import { formatTaipeiDateTime, type Project } from "@modules/projects";
 import { GitHubRepoDashboard, RepositoryConnection } from "@modules/repository";
-import type { WorkspaceSnapshot } from "@modules/workspace-model";
+import type { PersonalWorkspace, WorkspaceSnapshot } from "@modules/workspace-model";
 import { downloadJson } from "@shared/downloadJson";
 import {
   Chip,
   Button,
+  ButtonLink,
   FeedbackBanner,
   IconButton,
   IconLink,
@@ -28,10 +24,8 @@ import {
   cn,
 } from "@shared/ui";
 import {
-  AlertCircle,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Compass,
   Eye,
   FileText,
@@ -40,9 +34,10 @@ import {
   History,
   LayoutDashboard,
   Lock,
+  Users,
   X,
 } from "lucide-react";
-import { lazy, Suspense, useId, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffectEvent, useId, useState, type ReactNode } from "react";
 
 import { useProjectWorkspace, type WorkspaceTab } from "../hooks/useProjectWorkspace";
 import { useWorkspaceAutosave } from "../hooks/useWorkspaceAutosave";
@@ -56,7 +51,7 @@ const LazyDesignHistory = lazy(() =>
 
 const toolbarRowClass = "mt-4 -mx-5 sm:-mx-6 border-t border-outline-subtle px-5 sm:px-6 pt-4";
 
-export interface StudentNavigation {
+export interface GroupNavigation {
   currentIndex: number;
   total: number;
   previousName?: string;
@@ -68,6 +63,7 @@ export interface StudentNavigation {
 export function ProjectWorkspace({
   project,
   snapshot,
+  actorId = snapshot.accountId,
   initialActiveTab,
   initialDesignTab,
   initialShowHistory = false,
@@ -78,8 +74,8 @@ export function ProjectWorkspace({
   deadlineLocked = false,
   onDeadlineLocked,
   onWorkspaceSaved,
-  studentName,
-  studentNavigation,
+  groupName,
+  groupNavigation,
   closeHref,
   onClose,
   onActiveTabChange,
@@ -88,6 +84,7 @@ export function ProjectWorkspace({
 }: {
   project: Project;
   snapshot: WorkspaceSnapshot;
+  actorId?: string;
   initialActiveTab?: WorkspaceTab;
   initialDesignTab?: DesignTab;
   initialShowHistory?: boolean;
@@ -97,9 +94,9 @@ export function ProjectWorkspace({
   readOnly?: boolean;
   deadlineLocked?: boolean;
   onDeadlineLocked?: () => void;
-  onWorkspaceSaved?: (projectId: string, updatedAt: number) => void;
-  studentName?: string;
-  studentNavigation?: StudentNavigation;
+  onWorkspaceSaved?: (projectId: string, updatedAt: number, groupId?: string) => void;
+  groupName?: string;
+  groupNavigation?: GroupNavigation;
   closeHref?: string;
   onClose?: () => void;
   onActiveTabChange?: (tab: WorkspaceTab) => void;
@@ -111,17 +108,30 @@ export function ProjectWorkspace({
   const [showHistory, setShowHistory] = useState(initialShowHistory);
   const [historyTab, setHistoryTab] = useState<HistoryTab>(initialHistoryTab);
   const historyButtonId = useId();
+  const receive = useEffectEvent(
+    (next: PersonalWorkspace, previous: PersonalWorkspace, time: number): void => {
+      applyRemote(next, previous);
+      setLastSavedAt(time);
+      onWorkspaceSaved?.(project.id, time, snapshot.groupId);
+    },
+  );
   const autosave = useWorkspaceAutosave(
     project.id,
     snapshot,
-    !readOnly && !deadlineLocked,
+    !readOnly && !deadlineLocked && !snapshot.groupRequired,
     (_, time) => setLastSavedAt(time),
     onDeadlineLocked,
-    (_, time) => onWorkspaceSaved?.(project.id, time),
+    (_, time) => onWorkspaceSaved?.(project.id, time, snapshot.groupId),
+    actorId,
+    receive,
   );
-  const conflicted = autosave.status === "draft.conflict";
-  const effectiveReadOnly = readOnly || deadlineLocked || conflicted;
-  const { repository, draft, activeTab, setActiveTab, designTab, setDesignTab } =
+  const conflicted =
+    autosave.status === "draft.conflict" ||
+    autosave.status === "draft.accessLost" ||
+    autosave.status === "draft.session";
+  const effectiveReadOnly =
+    Boolean(snapshot.groupRequired) || readOnly || deadlineLocked || conflicted;
+  const { repository, draft, activeTab, setActiveTab, designTab, setDesignTab, applyRemote } =
     useProjectWorkspace(
       snapshot,
       undefined,
@@ -161,8 +171,7 @@ export function ProjectWorkspace({
     onChangeDesignTab: handleDesignTabChange,
   });
 
-  const backLabel = t(onClose || closeHref ? "workspace.backToStudentList" : "common.backHome");
-  const lateSaved = lastSavedAt !== null && isWorkspaceLate(project.dueDate, lastSavedAt);
+  const backLabel = t(onClose || closeHref ? "workspace.backToGroupList" : "common.backHome");
   const historyButton = (
     <Button
       id={historyButtonId}
@@ -191,56 +200,44 @@ export function ProjectWorkspace({
     />
   );
 
+  const displayGroupName = groupName ?? snapshot.groupName;
   const readOnlyChips = readOnly && (
     <>
       <Chip variant="secondary" icon={Eye} className="shrink-0">
         <span>
-          {studentName
-            ? t("workspace.viewingStudent", { name: studentName })
+          {displayGroupName
+            ? t("workspace.viewingGroup", { name: displayGroupName })
             : t("workspace.readOnlyBadge")}
         </span>
       </Chip>
-      {lastSavedAt !== null && (
-        <Chip
-          variant={lateSaved ? "danger" : "neutral"}
-          icon={lateSaved ? AlertCircle : Clock}
-          className="shrink-0"
-        >
-          <time dateTime={toTaipeiIsoString(lastSavedAt)}>
-            {t(lateSaved ? "workspace.lateSavedAt" : "workspace.lastUpdatedAt", {
-              time: formatTaipeiDateTime(lastSavedAt),
-            })}
-          </time>
-        </Chip>
-      )}
-      {studentNavigation && studentNavigation.total > 1 && (
+      {groupNavigation && groupNavigation.total > 1 && (
         <div className="inline-flex items-center gap-1 rounded-full border border-outline-subtle bg-surface-container px-1.5 py-0.5 shrink-0">
           <IconButton
             icon={ChevronLeft}
             size="sm"
-            disabled={!studentNavigation.onPrevious}
-            onClick={studentNavigation.onPrevious}
+            disabled={!groupNavigation.onPrevious}
+            onClick={groupNavigation.onPrevious}
             label={
-              studentNavigation.previousName
-                ? t("workspace.previousStudentNamed", {
-                    name: studentNavigation.previousName,
+              groupNavigation.previousName
+                ? t("workspace.previousGroupNamed", {
+                    name: groupNavigation.previousName,
                   })
-                : t("workspace.previousStudent")
+                : t("workspace.previousGroup")
             }
             withTitle
           />
           <span className="px-1.5 font-mono text-xs font-semibold text-on-muted tabular-nums">
-            {studentNavigation.currentIndex + 1} / {studentNavigation.total}
+            {groupNavigation.currentIndex + 1} / {groupNavigation.total}
           </span>
           <IconButton
             icon={ChevronRight}
             size="sm"
-            disabled={!studentNavigation.onNext}
-            onClick={studentNavigation.onNext}
+            disabled={!groupNavigation.onNext}
+            onClick={groupNavigation.onNext}
             label={
-              studentNavigation.nextName
-                ? t("workspace.nextStudentNamed", { name: studentNavigation.nextName })
-                : t("workspace.nextStudent")
+              groupNavigation.nextName
+                ? t("workspace.nextGroupNamed", { name: groupNavigation.nextName })
+                : t("workspace.nextGroup")
             }
             withTitle
           />
@@ -347,12 +344,20 @@ export function ProjectWorkspace({
           <>
             {readOnly ? (
               readOnlyChips
+            ) : snapshot.groupRequired ? (
+              <Chip variant="warning" icon={Users} className="shrink-0">
+                <span>{t("groups.statusUngrouped")}</span>
+              </Chip>
             ) : deadlineLocked ? (
               <Chip variant="danger" icon={Lock} className="shrink-0">
                 <span>{t("workspace.deadlineLockedBadge")}</span>
               </Chip>
             ) : (
-              <SaveWorkspace status={autosave.status} updatedAt={lastSavedAt} />
+              <SaveWorkspace
+                status={autosave.status}
+                updatedAt={lastSavedAt}
+                shared={actorId !== snapshot.accountId}
+              />
             )}
             <SegmentedControl
               role="tablist"
@@ -404,12 +409,33 @@ export function ProjectWorkspace({
             repository={repository}
             readOnly={effectiveReadOnly}
             emptyReadOnlyMessage={
-              deadlineLocked && !readOnly ? t("workspace.lockedNoRepo") : undefined
+              snapshot.groupRequired && !readOnly
+                ? t("groups.required")
+                : deadlineLocked && !readOnly
+                  ? t("workspace.lockedNoRepo")
+                  : undefined
             }
           />
         </div>
       </PageHeaderCard>
 
+      {snapshot.groupRequired && !readOnly && (
+        <FeedbackBanner
+          kind="warning"
+          className="mt-4"
+          action={
+            <ButtonLink
+              href={`/groups?project=${encodeURIComponent(project.id)}`}
+              variant="tonal"
+              icon={Users}
+            >
+              {t("groups.goToGroups")}
+            </ButtonLink>
+          }
+        >
+          {t("groups.required")}
+        </FeedbackBanner>
+      )}
       {conflicted && (
         <FeedbackBanner
           kind="error"
@@ -441,10 +467,10 @@ export function ProjectWorkspace({
             </div>
           }
         >
-          {t("draft.conflict")}
+          {t(autosave.status)}
         </FeedbackBanner>
       )}
-      {!readOnly && deadlineLocked && (
+      {!readOnly && !snapshot.groupRequired && deadlineLocked && (
         <FeedbackBanner kind="error" className="mt-4">
           {t("workspace.deadlineLockedNotice", { deadline: project.dueDate })}
           {lastSavedAt !== null &&
@@ -481,7 +507,11 @@ export function ProjectWorkspace({
           importRevision={c4File.importRevision}
           readOnly={effectiveReadOnly}
           emptyReadOnlyMessage={
-            deadlineLocked && !readOnly ? t("workspace.lockedNoReadme") : undefined
+            snapshot.groupRequired && !readOnly
+              ? t("groups.required")
+              : deadlineLocked && !readOnly
+                ? t("workspace.lockedNoReadme")
+                : undefined
           }
         />
       </div>

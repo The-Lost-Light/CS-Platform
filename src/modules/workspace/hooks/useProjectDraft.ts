@@ -2,6 +2,8 @@ import { createC4History, reduceC4History, type C4HistoryAction } from "@modules
 import type { PersonalWorkspace } from "@modules/workspace-model";
 import { useRef, useState } from "react";
 
+import { sameWorkspaceValue } from "../model/mergeWorkspace";
+
 export function useProjectDraft(
   initialDraft: PersonalWorkspace | null,
   record?: (change: Partial<PersonalWorkspace>, group?: symbol) => void,
@@ -40,5 +42,16 @@ export function useProjectDraft(
     );
     setHistory(next);
   }
-  return { history, dispatchModel, designDoc, setDesignDoc };
+  function applyRemote(next: PersonalWorkspace, previous: PersonalWorkspace) {
+    if (next.designDoc !== previous.designDoc) {
+      docLength.current = next.designDoc.length;
+      docGroup.current = null;
+      setDoc(next.designDoc);
+    }
+    if (!sameWorkspaceValue(next.model, previous.model)) {
+      current.current = createC4History(next.model);
+      setHistory(current.current);
+    }
+  }
+  return { history, dispatchModel, designDoc, setDesignDoc, applyRemote };
 }

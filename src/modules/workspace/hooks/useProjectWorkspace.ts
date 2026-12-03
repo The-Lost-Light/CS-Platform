@@ -31,8 +31,10 @@ export function useProjectWorkspace(
   record?: (change: Partial<PersonalWorkspace>, group?: symbol) => void,
   suspendRepoSync = false,
 ) {
-  const initialRepoUrl = snapshot.draft?.repoUrl ?? "";
-  const repository = useRepository(initialRepoUrl, loadRepository);
+  const [initialRepoUrl, setInitialRepoUrl] = useState(snapshot.draft?.repoUrl ?? "");
+  const repository = useRepository(initialRepoUrl, loadRepository, null, undefined, (repoUrl) =>
+    record?.({ repoUrl }),
+  );
   const draft = useProjectDraft(snapshot.draft, record);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialActiveTab);
   const [designTab, setDesignTab] = useState<DesignTab>(initialDesignTab);
@@ -41,9 +43,6 @@ export function useProjectWorkspace(
     void repository.handleLoadRepo(repoUrl);
   });
   useEffect(() => {
-    record?.({ repoUrl: repository.repoUrl.trim() });
-  }, [record, repository.repoUrl]);
-  useEffect(() => {
     if (shouldAutoSyncRepo(activeTab, suspendRepoSync, initialRepoUrl, autoSynced.current)) {
       autoSynced.current = true;
       triggerInitialSync(initialRepoUrl);
@@ -51,6 +50,14 @@ export function useProjectWorkspace(
   }, [activeTab, initialRepoUrl, suspendRepoSync]);
   return {
     repository,
+    applyRemote(this: void, next: PersonalWorkspace, previous: PersonalWorkspace) {
+      draft.applyRemote(next, previous);
+      if (previous.repoUrl !== next.repoUrl) {
+        repository.replaceRemoteUrl(next.repoUrl);
+        autoSynced.current = false;
+        setInitialRepoUrl(next.repoUrl);
+      }
+    },
     draft,
     activeTab,
     setActiveTab,

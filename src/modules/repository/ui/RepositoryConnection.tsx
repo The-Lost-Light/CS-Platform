@@ -11,7 +11,7 @@ export function RepositoryConnection({
   readOnly = false,
   emptyReadOnlyMessage,
 }: {
-  repository: ReturnType<typeof useRepository>;
+  repository: Omit<ReturnType<typeof useRepository>, "replaceRemoteUrl">;
   readOnly?: boolean;
   emptyReadOnlyMessage?: string;
 }) {
@@ -64,7 +64,7 @@ export function RepositoryConnection({
           </div>
         ) : (
           <p className="text-xs sm:text-sm text-on-muted">
-            {emptyReadOnlyMessage ?? t("workspace.studentNoRepo")}
+            {emptyReadOnlyMessage ?? t("workspace.groupNoRepo")}
           </p>
         )
       ) : (

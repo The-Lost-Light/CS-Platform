@@ -203,7 +203,7 @@ function VersionRangeBar({
         </span>
         {leftMeta.isLate && (
           <Chip size="sm" variant="danger">
-            {t("workspace.studentLate")}
+            {t("workspace.groupLate")}
           </Chip>
         )}
       </div>
@@ -337,7 +337,7 @@ function VersionRangeBar({
         >
           {rightMeta.isLate && (
             <Chip size="sm" variant="danger">
-              {t("workspace.studentLate")}
+              {t("workspace.groupLate")}
             </Chip>
           )}
           <span className="font-mono text-xs sm:text-sm font-semibold text-on-surface tabular-nums">
@@ -613,7 +613,7 @@ function CompareVersions({
     const endText = formatTaipeiDateTime(endTs);
     const timeRange = startText === endText ? startText : `${startText} – ${endText}`;
     const base = `${t("history.version", { version: versionNumber })} · ${timeRange} (UTC+8)`;
-    return isLate ? `${base} · ${t("workspace.studentLate")}` : base;
+    return isLate ? `${base} · ${t("workspace.groupLate")}` : base;
   }
 
   const sharedScope = diagramScopes.right || diagramScopes.left;

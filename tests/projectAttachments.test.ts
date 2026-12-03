@@ -533,20 +533,24 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
       "INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt, role, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .run("student-1", "Student One", "s1@example.com", 0, 1000, 1000, "user", 0);
+  sqlite.exec(
+    "INSERT INTO course_group VALUES ('group-a', 'Team A'); INSERT INTO group_member VALUES ('student-1', 'group-a');",
+  );
   sqlite
     .prepare(
       "INSERT INTO personal_workspace (revision, project_id, user_id, updated_at, history_version) VALUES (?, ?, ?, ?, ?)",
     )
-    .run("rev-1", "proj-a", "student-1", 9999, 0);
+    .run("rev-1", "proj-a", "group-a", 9999, 0);
 
   const capturedSummarySql: SqlQuery[] = [];
   dbState.batch.mockImplementationOnce(async (statements) => {
-    assert.strictEqual(statements.length, 3);
+    assert.strictEqual(statements.length, 4);
     assert.ok(statements.every(isSelectStatement));
-    const [projectsStmt, attachmentsStmt, workspacesStmt] = statements;
+    const [projectsStmt, attachmentsStmt, workspacesStmt, groupSummaryStmt] = statements;
     const pSql = projectsStmt.toSQL();
     const aSql = attachmentsStmt.toSQL();
     const wSql = workspacesStmt.toSQL();
+    const gSql = groupSummaryStmt.toSQL();
     capturedSummarySql.push({ ...pSql, params: toSqliteParams(pSql.params) });
 
     const projectRows = sqlite
@@ -576,10 +580,24 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
       .prepare(wSql.sql)
       .all(...toSqliteParams(wSql.params))
       .map((row) => ({
+        groupId: row.group_id,
         projectId: String(row.project_id),
         updatedAt: Number(row.updated_at),
       }));
-    return [projectRows, attachmentRows, workspaceRows];
+    const groupSummaryRows = sqlite
+      .prepare(gSql.sql)
+      .all(...toSqliteParams(gSql.params))
+      .map((row) => {
+        const [groupCount, memberCount, myGroupId, myGroupName, membersJson] = Object.values(row);
+        return {
+          groupCount: Number(groupCount),
+          memberCount: Number(memberCount),
+          myGroupId: myGroupId === null ? null : String(myGroupId),
+          myGroupName: myGroupName === null ? null : String(myGroupName),
+          membersJson: membersJson === null ? null : String(membersJson),
+        };
+      });
+    return [projectRows, attachmentRows, workspaceRows, groupSummaryRows];
   });
 
   dbState.batch.mockImplementation(async (statements) => {
@@ -613,6 +631,16 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
 
   try {
     const summary = await listCatalogSummary("student-1");
+    assert.equal(summary.groupId, "group-a");
+    assert.deepEqual(summary.groupSummary, {
+      groupCount: 1,
+      memberCount: 1,
+      myGroup: {
+        id: "group-a",
+        name: "Team A",
+        members: [{ id: "student-1", name: "Student One" }],
+      },
+    });
     assert.strictEqual(summary.projects[0].revision, 1);
     assert.strictEqual(summary.projects[1].revision, 0);
     assert.include(capturedSummarySql[0]?.sql, "json_extract");

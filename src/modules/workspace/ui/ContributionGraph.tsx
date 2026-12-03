@@ -30,7 +30,7 @@ export function ContributionGraph({
         t("history.contribution.dayActive", { date: day.date, count: day.edits, targets }),
       ];
       if (day.isDeadline) parts.push(t("history.contribution.deadlineTag"));
-      if (day.late) parts.push(t("workspace.studentLate"));
+      if (day.late) parts.push(t("workspace.groupLate"));
       return parts.join(" · ");
     }
     const base = t("history.contribution.dayIdle", { date: day.date });

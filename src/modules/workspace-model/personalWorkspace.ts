@@ -8,6 +8,9 @@ export interface PersonalWorkspace {
 
 export interface WorkspaceSnapshot {
   accountId: string;
+  groupId?: string;
+  groupName?: string;
+  groupRequired?: boolean;
   revision: string | null;
   updatedAt: number | null;
   draft: PersonalWorkspace | null;
@@ -26,10 +29,10 @@ export const emptyModel = (): PersonalWorkspace["model"] => ({
   relationships: [],
 });
 
-export interface StudentWorkspaceSummary {
+export interface GroupWorkspaceSummary {
   id: string;
   name: string;
-  email: string;
+  members: { id: string; name: string }[];
   hasWorkspace: boolean;
   updatedAt: number | null;
 }

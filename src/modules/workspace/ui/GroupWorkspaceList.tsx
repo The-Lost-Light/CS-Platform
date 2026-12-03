@@ -7,15 +7,15 @@ import {
   useLiveNow,
   type Project,
 } from "@modules/projects";
-import type { StudentWorkspaceSummary } from "@modules/workspace-model";
+import type { GroupWorkspaceSummary } from "@modules/workspace-model";
 import {
-  AvatarBadge,
   Card,
   CardHeader,
   CardList,
   ChevronIndicator,
   Chip,
   FeedbackBanner,
+  IconBadge,
   IconLink,
   isPlainLeftClick,
   LoadingPanel,
@@ -38,16 +38,16 @@ import {
 import { useState } from "react";
 
 import {
-  filterStudentWorkspaces,
-  isStudentOverdue,
-  sortStudentWorkspaces,
-  type StudentStatusFilter,
-} from "../model/studentList";
+  filterGroupWorkspaces,
+  isGroupOverdue,
+  sortGroupWorkspaces,
+  type GroupStatusFilter,
+} from "../model/groupList";
 
-export function StudentWorkspaceList({
+export function GroupWorkspaceList({
   project,
-  students,
-  onSelectStudent,
+  groups,
+  onSelectGroup,
   loading = false,
   error = false,
   onRetry,
@@ -58,34 +58,34 @@ export function StudentWorkspaceList({
   now,
 }: {
   project: Project;
-  students: StudentWorkspaceSummary[];
-  onSelectStudent: (studentId: string) => void;
+  groups: GroupWorkspaceSummary[];
+  onSelectGroup: (groupId: string) => void;
   loading?: boolean;
   error?: boolean;
   onRetry?: () => void;
   search?: string;
   onSearchChange?: (value: string) => void;
-  statusFilter?: StudentStatusFilter;
-  onStatusFilterChange?: (value: StudentStatusFilter) => void;
+  statusFilter?: GroupStatusFilter;
+  onStatusFilterChange?: (value: GroupStatusFilter) => void;
   now?: number;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const currentNow = useLiveNow([project.dueDate], now);
   const [localSearch, setLocalSearch] = useState("");
-  const [localFilter, setLocalFilter] = useState<StudentStatusFilter>("all");
+  const [localFilter, setLocalFilter] = useState<GroupStatusFilter>("all");
   const activeSearch = search ?? localSearch;
   const setSearch = onSearchChange ?? setLocalSearch;
   const activeFilter = statusFilter ?? localFilter;
   const setStatusFilter = onStatusFilterChange ?? setLocalFilter;
 
   const overdue = isProjectOverdue(project.dueDate, currentNow);
-  const sortedStudents = sortStudentWorkspaces(students);
-  const submittedCount = students.filter((student) => student.hasWorkspace).length;
-  const emptyCount = students.length - submittedCount;
-  const lateCount = students.filter((student) =>
-    isStudentOverdue(student, project.dueDate, currentNow),
+  const sortedGroups = sortGroupWorkspaces(groups);
+  const submittedCount = groups.filter((group) => group.hasWorkspace).length;
+  const emptyCount = groups.length - submittedCount;
+  const lateCount = groups.filter((group) =>
+    isGroupOverdue(group, project.dueDate, currentNow),
   ).length;
-  const visibleStudents = filterStudentWorkspaces(sortedStudents, {
+  const visibleGroups = filterGroupWorkspaces(sortedGroups, {
     search: activeSearch,
     status: activeFilter,
     dueDate: project.dueDate,
@@ -93,7 +93,7 @@ export function StudentWorkspaceList({
   });
 
   const filterOptions = [
-    { value: "all" as const, label: t("workspace.filter.all", { count: students.length }) },
+    { value: "all" as const, label: t("workspace.filter.all", { count: groups.length }) },
     {
       value: "submitted" as const,
       label: t("workspace.filter.submitted", { count: submittedCount }),
@@ -111,7 +111,7 @@ export function StudentWorkspaceList({
         icon={FolderGit2}
         title={project.title}
         titleAttr={project.title}
-        description={t("home.viewStudentProjects")}
+        description={t("home.viewGroupProjects")}
         actions={
           <>
             {project.dueDate && (
@@ -131,14 +131,14 @@ export function StudentWorkspaceList({
         <CardHeader
           as="header"
           icon={Users}
-          title={t("workspace.studentListTitle", { count: students.length })}
+          title={t("workspace.groupListTitle", { count: groups.length })}
           actions={
             !loading &&
             !error && (
               <Chip variant="primary" mono>
-                {t("workspace.studentSubmittedCount", {
+                {t("workspace.groupSubmittedCount", {
                   submitted: submittedCount,
-                  total: students.length,
+                  total: groups.length,
                 })}
               </Chip>
             )
@@ -148,7 +148,7 @@ export function StudentWorkspaceList({
         {error ? (
           <div className="p-5 sm:p-6">
             <FeedbackBanner kind="error" onRetry={onRetry} retryLabel={t("auth.retry")}>
-              {t("workspace.studentListError")}
+              {t("workspace.groupListError")}
             </FeedbackBanner>
           </div>
         ) : loading ? (
@@ -162,15 +162,15 @@ export function StudentWorkspaceList({
                 icon={Search}
                 type="search"
                 compact
-                aria-label={t("workspace.studentSearch")}
-                placeholder={t("workspace.studentSearchPlaceholder")}
+                aria-label={t("workspace.groupSearch")}
+                placeholder={t("workspace.groupSearchPlaceholder")}
                 wrapperClassName="flex-1 min-w-0"
                 value={activeSearch}
                 onChange={(event) => setSearch(event.target.value)}
               />
               <SegmentedControl
                 size="sm"
-                ariaLabel={t("workspace.studentFilterLabel")}
+                ariaLabel={t("workspace.groupFilterLabel")}
                 value={activeFilter}
                 onChange={setStatusFilter}
                 options={filterOptions}
@@ -178,58 +178,62 @@ export function StudentWorkspaceList({
               />
             </div>
 
-            <CardList isEmpty={visibleStudents.length === 0} emptyMessage={t("admin.empty")}>
-              {visibleStudents.map((student) => {
+            <CardList isEmpty={visibleGroups.length === 0} emptyMessage={t("admin.empty")}>
+              {visibleGroups.map((group) => {
                 const lateSave =
-                  student.hasWorkspace && isWorkspaceLate(project.dueDate, student.updatedAt);
-                const missingOverdue = !student.hasWorkspace && overdue;
+                  group.hasWorkspace && isWorkspaceLate(project.dueDate, group.updatedAt);
+                const missingOverdue = !group.hasWorkspace && overdue;
+                const memberText =
+                  group.members.length > 0
+                    ? `${t("groups.count", { count: group.members.length })} · ${group.members
+                        .map((member) => member.name)
+                        .join(locale === "en" ? ", " : "、")}`
+                    : t("groups.noMembers");
                 return (
                   <Link
-                    key={student.id}
-                    href={`/projects/${encodeURIComponent(project.id)}?student=${encodeURIComponent(student.id)}`}
+                    key={group.id}
+                    href={`/projects/${encodeURIComponent(project.id)}?group=${encodeURIComponent(group.id)}`}
                     onClick={(event) => {
                       if (isPlainLeftClick(event)) {
                         event.preventDefault();
-                        onSelectStudent(student.id);
+                        onSelectGroup(group.id);
                       }
                     }}
                     className="ui-list-row group w-full text-left bg-transparent gap-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-primary"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <AvatarBadge name={student.name} size="md" />
+                      <IconBadge
+                        icon={Users}
+                        tone={group.hasWorkspace ? "primary" : "tonal"}
+                        size="md"
+                      />
                       <div className="min-w-0">
                         <div className="font-semibold text-on-surface group-hover:text-primary truncate transition-colors">
-                          {student.name}
+                          {group.name}
                         </div>
-                        <div className="font-mono text-xs text-on-muted truncate">
-                          {student.email}
-                        </div>
+                        <div className="text-xs text-on-muted truncate">{memberText}</div>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-end gap-2.5 shrink-0">
-                      {student.hasWorkspace && student.updatedAt !== null && (
+                      {group.hasWorkspace && group.updatedAt !== null && (
                         <span className="inline-flex items-center gap-1 font-mono text-xs text-on-muted">
                           <Clock aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                          <time dateTime={toTaipeiIsoString(student.updatedAt)}>
-                            {formatTaipeiDateTime(student.updatedAt)}
+                          <time dateTime={toTaipeiIsoString(group.updatedAt)}>
+                            {formatTaipeiDateTime(group.updatedAt)}
                           </time>
                         </span>
                       )}
                       <Chip
-                        variant={student.hasWorkspace ? "success" : "neutral"}
-                        icon={student.hasWorkspace ? CheckCircle2 : undefined}
+                        variant={group.hasWorkspace ? "success" : "neutral"}
+                        icon={group.hasWorkspace ? CheckCircle2 : undefined}
                       >
                         <span>
-                          {t(
-                            student.hasWorkspace
-                              ? "workspace.studentSaved"
-                              : "workspace.studentEmpty",
-                          )}
+                          {t(group.hasWorkspace ? "workspace.groupSaved" : "workspace.groupEmpty")}
                         </span>
                       </Chip>
                       {lateSave && (
                         <Chip variant="danger" size="sm" icon={AlertCircle}>
-                          <span>{t("workspace.studentLate")}</span>
+                          <span>{t("workspace.groupLate")}</span>
                         </Chip>
                       )}
                       {missingOverdue && (

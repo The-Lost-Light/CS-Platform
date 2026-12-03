@@ -30,7 +30,11 @@ function executeLocal(sql) {
     unlinkSync(sqlFile);
   }
 }
+const groupIds = new Map();
+const groupName = (account) => "Test-" + account.id;
 function request(path, cookie, method = "GET", body, accountId) {
+  if (method === "PUT" && path.endsWith("/workspace") && groupIds.has(accountId))
+    path += "?groupId=" + groupIds.get(accountId);
   const headers = { Origin: base, Cookie: cookie, "Content-Type": "application/json" };
   if (accountId) headers["X-Workspace-Account"] = accountId;
   return fetch(base + path, { method, headers, body: JSON.stringify(body) });
@@ -78,8 +82,26 @@ try {
   const [path, otherProject] = testProjectIds.map(
     (id) => "/api/projects/" + encodeURIComponent(id) + "/workspace",
   );
+  assert.equal((await read(path, firstCookie)).groupRequired, true);
+  assert.equal((await request(path, firstCookie, "PUT", {}, first.id)).status, 403);
+  for (const [student, cookie] of [
+    [first, firstCookie],
+    [second, secondCookie],
+  ]) {
+    const response = await request(
+      "/api/groups",
+      cookie,
+      "POST",
+      { name: groupName(student) },
+      student.id,
+    );
+    assert.equal(response.status, 200);
+    groupIds.set(student.id, (await response.json()).myGroupId);
+  }
   assert.deepEqual(await read(path, firstCookie), {
-    accountId: first.id,
+    accountId: groupIds.get(first.id),
+    groupId: groupIds.get(first.id),
+    groupName: groupName(first),
     revision: null,
     updatedAt: null,
     draft: null,
@@ -171,8 +193,11 @@ try {
   assert.deepEqual((await read(path, secondCookie)).draft, empty);
   const adminCookie = await login(accounts[2]);
   const history = (workspace, account) =>
-    workspace.replace(/workspace$/, "design-history") + "?userId=" + account.id;
+    workspace.replace(/workspace$/, "design-history") +
+    "?groupId=" +
+    (groupIds.get(account.id) ?? account.id);
   const url = history(path, first);
+  assert.equal((await request(workspaceUrlUserId(path, first.id), adminCookie)).status, 400);
   assert.equal((await request(url, restored)).status, 403);
   assert.equal((await request(url + "&version=1", secondCookie)).status, 403);
   assert.equal((await request(url + "&changesAfter=0", restored)).status, 403);
@@ -291,7 +316,7 @@ try {
   assert.deepEqual(await changes(0), { ...expected, next: null });
   // Exercise old full checkpoints without change flags, including a C4-only checkpoint.
   executeLocal(
-    `UPDATE design_version SET changed_fields=NULL WHERE project_id='${testProjectIds[0]}' AND user_id='${first.id}' AND checkpoint=1;`,
+    `UPDATE design_version SET changed_fields=NULL WHERE project_id='${testProjectIds[0]}' AND user_id='${groupIds.get(first.id)}' AND checkpoint=1;`,
   );
   const paged = { readme: [], diagram: [] };
   let after = 0;
@@ -325,10 +350,10 @@ try {
   executeLocal(`
     INSERT INTO design_version (id,project_id,user_id,version,edited_at,checkpoint)
       SELECT revision,project_id,user_id,1,updated_at,1 FROM personal_workspace
-      WHERE user_id='${second.id}' AND project_id='${testProjectIds[0]}';
+      WHERE user_id='${groupIds.get(second.id)}' AND project_id='${testProjectIds[0]}';
     INSERT INTO design_version_part (id,part,content)
       SELECT p.revision,p.part,p.content FROM personal_workspace_part p JOIN design_version v
-      ON v.id=p.revision WHERE v.user_id='${second.id}' AND v.project_id='${testProjectIds[0]}';
+      ON v.id=p.revision WHERE v.user_id='${groupIds.get(second.id)}' AND v.project_id='${testProjectIds[0]}';
   `);
   assert.deepEqual(await read(history(path, second) + "&changesAfter=0", adminCookie), {
     readme: [],
@@ -381,7 +406,7 @@ try {
   // A damaged historical model must not be used as the base of the next splice.
   executeLocal(`UPDATE design_version_part SET content='{"model":[0,1,"!"]}'
     WHERE id=(SELECT id FROM design_version WHERE project_id='${testProjectIds[0]}'
-      AND user_id='${first.id}' AND version=45) AND part=0;`);
+      AND user_id='${groupIds.get(first.id)}' AND version=45) AND part=0;`);
   const intact = await read(path, restored);
   const repoOnly = { ...moved, repoUrl: "owner/recovered" };
   const reanchored = await save(restored, first, intact.revision, repoOnly);
@@ -502,13 +527,145 @@ try {
     ).status,
     400,
   );
+  await checkGroups(otherProject, path, restored, secondCookie, adminCookie);
   executeLocal(`UPDATE course_project SET deleted=1 WHERE id='${testProjectIds[0]}';`);
   assert.equal((await request(url, adminCookie)).status, 404);
   console.log(
-    "Passed workspace isolation, exact recovery across 46 versions, and session comparisons over five individually readable edits.",
+    "Passed course group membership, shared workspaces, isolation after leaving, recovery across 46 versions, and session comparisons over five individually readable edits.",
   );
 } finally {
+  const groupCleanupIds = [...groupIds.values()]
+    .filter((id) => /^group-[0-9a-f-]{36}$/.test(id))
+    .map((id) => `'${id}'`)
+    .join(",");
   executeLocal(
-    `DELETE FROM course_project WHERE id IN ('${testProjectIds[0]}', '${testProjectIds[1]}');\nDELETE FROM user WHERE id IN ('${accounts[0].id}', '${accounts[1].id}', '${accounts[2].id}');`,
+    `${groupCleanupIds ? `DELETE FROM course_group WHERE id IN (${groupCleanupIds});\n` : ""}DELETE FROM course_project WHERE id IN ('${testProjectIds[0]}', '${testProjectIds[1]}');\nDELETE FROM user WHERE id IN ('${accounts[0].id}', '${accounts[1].id}', '${accounts[2].id}');`,
   );
+}
+
+function workspaceUrlUserId(workspace, userId) {
+  return workspace.replace(/workspace$/, "design-history") + "?userId=" + userId;
+}
+
+async function checkGroups(workspace, other, firstCookie, secondCookie, adminCookie) {
+  const [first, second, admin] = accounts;
+  const groupId = groupIds.get(first.id);
+  const oldGroup = groupIds.get(second.id);
+  const target = workspace + "?groupId=" + groupId;
+  const join = () => request("/api/groups", secondCookie, "POST", { groupId }, second.id);
+  const leave = (id) => request("/api/groups", secondCookie, "DELETE", { groupId: id }, second.id);
+  assert.equal((await request("/groups", secondCookie)).status, 200);
+  assert.equal((await request("/groups?project=" + testProjectIds[1], adminCookie)).status, 200);
+  assert.equal((await request(target, secondCookie)).status, 404);
+  assert.equal((await join()).status, 409);
+  assert.equal(
+    (await request("/api/groups", secondCookie, "POST", { name: groupName(first) }, second.id))
+      .status,
+    409,
+  );
+  assert.equal((await leave(oldGroup)).status, 200);
+  assert.equal(
+    (await request("/api/groups", secondCookie, "POST", { name: groupName(first) }, second.id))
+      .status,
+    409,
+  );
+  const joined = await Promise.all([join(), join()]);
+  assert.deepEqual(new Set(joined.map((response) => response.status)), new Set([200, 409]));
+  assert.equal((await read(other, secondCookie)).groupId, groupId);
+  const snapshot = await read(workspace, secondCookie);
+  assert.deepEqual(snapshot, await read(workspace, firstCookie));
+  assert.equal(
+    (
+      await request(
+        target + "&since=" + snapshot.revision,
+        secondCookie,
+        "GET",
+        undefined,
+        second.id,
+      )
+    ).status,
+    204,
+  );
+  const update = {
+    revision: snapshot.revision,
+    draft: { ...snapshot.draft, designDoc: "小組共同編輯" },
+    writeId: randomUUID(),
+  };
+  const put = () => request(target, secondCookie, "PUT", update, second.id);
+  const accepted = await put();
+  assert.equal(accepted.status, 200);
+  assert.deepEqual(await (await put()).json(), await accepted.json());
+  assert.equal((await read(workspace, firstCookie)).draft.designDoc, update.draft.designDoc);
+  const catalog = await read("/api/projects?summary=1", secondCookie);
+  assert.equal(catalog.groupId, groupId);
+  assert.equal(catalog.groupSummary.myGroup.id, groupId);
+  assert.equal(catalog.workspaceStatuses[testProjectIds[1]].hasWorkspace, true);
+  assert.equal((await request(workspace + "?userId=" + second.id, adminCookie)).status, 400);
+  assert.equal((await request(workspace + "?list=students", adminCookie)).status, 400);
+  const groupList = await read(workspace + "?list=groups", adminCookie);
+  assert.equal(groupList.groups.find((entry) => entry.id === groupId)?.hasWorkspace, true);
+  assert.deepEqual(await read(target, adminCookie), await read(target, firstCookie));
+  assert.equal((await request(workspace + "?archive=1", secondCookie)).status, 400);
+  assert.equal(
+    (await request(workspace + "?ownerId=" + first.id, secondCookie, "PUT", update, second.id))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await request("/api/groups", adminCookie, "POST", { groupId }, admin.id)).status,
+    403,
+  );
+  assert.equal(
+    (
+      await request(
+        "/api/groups",
+        secondCookie,
+        "PATCH",
+        { groupId: oldGroup, name: "Blocked" },
+        second.id,
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await request(
+        "/api/groups",
+        adminCookie,
+        "PATCH",
+        { groupId: oldGroup, name: groupName(first) },
+        admin.id,
+      )
+    ).status,
+    409,
+  );
+  const renamedName = "Renamed-" + second.id;
+  const renamedRes = await request(
+    "/api/groups",
+    adminCookie,
+    "PATCH",
+    { groupId: oldGroup, name: renamedName },
+    admin.id,
+  );
+  assert.equal(renamedRes.status, 200);
+  assert.equal(
+    (await renamedRes.json()).groups.some((g) => g.id === oldGroup && g.name === renamedName),
+    true,
+  );
+  assert.equal(
+    (await request("/api/groups", adminCookie, "DELETE", { groupId: oldGroup }, admin.id)).status,
+    200,
+  );
+  assert.equal(
+    (await request("/api/groups", adminCookie, "DELETE", { groupId: oldGroup }, admin.id)).status,
+    404,
+  );
+  executeLocal(
+    `UPDATE course_project SET data=json_set(data, '$.revision', COALESCE(json_extract(data, '$.revision'),0)+1, '$.dueDate','2000-01-01 00:00') WHERE id='${testProjectIds[1]}'`,
+  );
+  assert.equal((await put()).status, 403);
+  assert.equal((await leave(groupId)).status, 200);
+  assert.equal((await put()).status, 404);
+  assert.equal((await request(target, secondCookie)).status, 404);
+  assert.equal((await read(workspace, firstCookie)).draft.designDoc, update.draft.designDoc);
 }

@@ -2,6 +2,7 @@ import vm from "node:vm";
 
 import { AuthProvider, AuthGate, LoginView, type User } from "@modules/auth";
 import { HomeDashboard } from "@modules/catalog";
+import { GroupsPage } from "@modules/groups";
 import {
   I18nProvider,
   createTranslator,
@@ -22,7 +23,7 @@ import {
   isThemePalette,
   resolveTheme,
 } from "@modules/theme";
-import { ProjectWorkspace } from "@modules/workspace";
+import { GroupWorkspaceList, ProjectWorkspace } from "@modules/workspace";
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, expect, test } from "vite-plus/test";
 
@@ -162,8 +163,10 @@ test("dashboard lists every project and uses project-only navigation in both lan
     ]) {
       assert.ok(!visibleText.includes(removedText));
     }
+    assert.match(html, /<a[^>]*href="\/groups"/);
+    assert.ok(visibleText.includes(locale === "en" ? "Groups" : "小組專區"));
     assert.ok(
-      visibleText.includes(
+      !visibleText.includes(
         locale === "en" ? `Projects: ${projects.length}` : `專案數：${projects.length}`,
       ),
     );
@@ -257,6 +260,32 @@ const screens = {
       <SettingsDialog />
     </SettingsProvider>
   ),
+  groups: (
+    <GroupsPage
+      accountId="student-1"
+      initial={{
+        myGroupId: "group-1",
+        groups: [
+          { id: "group-1", name: "Alpha", members: [{ id: "student-1", name: "Alex Chen" }] },
+        ],
+      }}
+    />
+  ),
+  groupList: (
+    <GroupWorkspaceList
+      project={sampleProjects[0]}
+      groups={[
+        {
+          id: "group-1",
+          name: "Alpha",
+          members: [{ id: "student-1", name: "Alex Chen" }],
+          hasWorkspace: true,
+          updatedAt: 1_790_000_000_000,
+        },
+      ]}
+      onSelectGroup={noop}
+    />
+  ),
 };
 
 for (const [name, screen] of Object.entries(screens)) {
@@ -306,6 +335,9 @@ test("HomeDashboard displays deadlines beneath titles and student status without
     </I18nProvider>,
   );
   const renderedDueSoonTitle = renderToStaticMarkup(<>{dueSoonProject.title}</>);
+  assert.match(studentHtml, /<a[^>]*href="\/groups"/);
+  assert.ok(studentHtml.includes("小組專區"));
+  assert.ok(!studentHtml.includes("專案數："));
   assert.match(studentHtml, /<a[^>]*href="\/projects\/[^"]+"[^>]*flex items-center gap-3\.5/);
   assert.ok(!studentHtml.includes(`<button type="button" aria-label="${dueSoonProject.title}"`));
   assert.ok(studentHtml.includes(renderedDueSoonTitle));
@@ -340,8 +372,11 @@ test("HomeDashboard displays deadlines beneath titles and student status without
     </I18nProvider>,
   );
   assert.ok(!adminHtml.includes("ui-code-badge"));
+  assert.match(adminHtml, /<a[^>]*href="\/groups"/);
+  assert.ok(adminHtml.includes("Groups"));
+  assert.ok(!adminHtml.includes("Projects:"));
   assert.ok(adminHtml.includes("Due soon"));
-  assert.ok(adminHtml.includes("Student projects"));
+  assert.ok(adminHtml.includes("Group submissions"));
   assert.ok(!adminHtml.includes("Points"));
   assert.ok(!adminHtml.includes(">Saved<"));
   assert.ok(!adminHtml.includes(">Not started<"));

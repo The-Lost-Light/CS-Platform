@@ -48,9 +48,11 @@ test("only administrators have a management navigation entry on the home dashboa
       </I18nProvider>,
     );
     assert.strictEqual(html.includes('href="/admin"'), role === "admin");
+    assert.ok(html.includes('href="/groups"'));
     assert.ok(html.includes(">Settings<"));
     assert.ok(html.includes(">Sign out<"));
     assert.ok(html.indexOf(">Settings<") < html.indexOf(">Sign out<"));
+    assert.ok(html.indexOf(">Sign out<") < html.indexOf('href="/groups"'));
     if (role === "admin") {
       assert.ok(html.indexOf('href="/admin"') < html.indexOf(">Settings<"));
     }
@@ -346,7 +348,7 @@ test("account editor has a password action in the header and role controls for a
   }
 });
 
-test("only administrators see the Student projects entry for each project on HomeDashboard", () => {
+test("only administrators see the Group submissions entry for each project on HomeDashboard", () => {
   const project = sampleProjects[0];
   for (const role of ["admin", "user"]) {
     const html = renderToStaticMarkup(
@@ -361,12 +363,18 @@ test("only administrators see the Student projects entry for each project on Hom
       </I18nProvider>,
     );
     assert.strictEqual(
-      html.includes(`href="/projects/${encodeURIComponent(project.id)}?students=1"`),
+      html.includes(`href="/projects/${encodeURIComponent(project.id)}?groups=1"`),
       role === "admin",
     );
-    assert.strictEqual(html.includes(">Student projects<"), role === "admin");
+    assert.ok(!html.includes(`href="/groups?project=${encodeURIComponent(project.id)}"`));
+    assert.strictEqual(html.includes(">Group submissions<"), role === "admin");
     if (role === "admin") {
-      assert.ok(html.indexOf(">Student projects<") < html.indexOf("lucide-chevron-right"));
+      const projectRow = html.slice(
+        html.indexOf(`href="/projects/${encodeURIComponent(project.id)}"`),
+      );
+      assert.ok(
+        projectRow.indexOf(">Group submissions<") < projectRow.indexOf("lucide-chevron-right"),
+      );
     }
   }
 });

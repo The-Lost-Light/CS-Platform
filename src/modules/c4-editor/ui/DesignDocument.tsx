@@ -64,7 +64,7 @@ export function DesignDocument({
         ) : (
           <MarkdownContent
             emptyMessage={
-              readOnly ? (emptyReadOnlyMessage ?? t("workspace.studentNoReadme")) : undefined
+              readOnly ? (emptyReadOnlyMessage ?? t("workspace.groupNoReadme")) : undefined
             }
           >
             {designDoc}

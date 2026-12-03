@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+
 import { AdminPage } from "@modules/admin";
 import { useC4ModelFile } from "@modules/c4-editor";
 import { HomeDashboard, ProjectCatalogProvider, useProjectCatalog } from "@modules/catalog";
+import { GroupsPage } from "@modules/groups";
 import { I18nProvider } from "@modules/i18n";
 import { type Project } from "@modules/projects";
 import { GitHubRepoDashboard } from "@modules/repository";
@@ -74,7 +76,8 @@ test("unmounting ProjectWorkspace flushes pending changes via keepalive and upda
   const student = { name: "Ada", studentId: "ada@example.com", role: "user" as const };
   const project = sampleProjects[0];
   const emptySnapshot: WorkspaceSnapshot = {
-    accountId: "acc-1",
+    accountId: "group-a",
+    groupId: "group-a",
     revision: null,
     updatedAt: null,
     draft: null,
@@ -87,6 +90,7 @@ test("unmounting ProjectWorkspace flushes pending changes via keepalive and upda
       <ProjectWorkspace
         project={activeProject}
         snapshot={emptySnapshot}
+        actorId="acc-1"
         initialActiveTab="design"
         initialDesignTab="readme"
         now={1_790_000_000_000}
@@ -105,13 +109,14 @@ test("unmounting ProjectWorkspace flushes pending changes via keepalive and upda
     );
   }
 
-  const { host } = mount(
+  const page = (groupId: string) => (
     <I18nProvider initialLanguage="en">
       <SettingsProvider>
         <ProjectCatalogProvider
           userId="acc-1"
           initialCatalog={{
             userId: "acc-1",
+            groupId,
             hasContent: true,
             projects: sampleProjects,
             workspaceStatuses: {},
@@ -120,10 +125,13 @@ test("unmounting ProjectWorkspace flushes pending changes via keepalive and upda
           <Harness />
         </ProjectCatalogProvider>
       </SettingsProvider>
-    </I18nProvider>,
+    </I18nProvider>
   );
+  const { host, rerender } = mount(page("group-a"));
 
-  const initialRows = Array.from(host.querySelectorAll(".ui-list-row"));
+  const initialRows = Array.from(host.querySelectorAll(".ui-list-row")).filter((row) =>
+    row.querySelector('a[href^="/projects/"]'),
+  );
   assert.strictEqual(initialRows.length, 2);
   for (const row of initialRows) {
     assert.ok(row.textContent?.includes("Not started"));
@@ -153,7 +161,10 @@ test("unmounting ProjectWorkspace flushes pending changes via keepalive and upda
 
   assert.strictEqual(fetchMock.mock.calls.length, 1);
   const [requestUrl, requestInit] = fetchMock.mock.calls[0];
-  assert.strictEqual(requestUrl, `/api/projects/${encodeURIComponent(project.id)}/workspace`);
+  assert.strictEqual(
+    requestUrl,
+    `/api/projects/${encodeURIComponent(project.id)}/workspace?groupId=group-a`,
+  );
   assert.strictEqual(requestInit?.method, "PUT");
   assert.strictEqual(requestInit?.keepalive, true);
   if (typeof requestInit?.body !== "string") throw new Error("Expected JSON string body");
@@ -164,12 +175,19 @@ test("unmounting ProjectWorkspace flushes pending changes via keepalive and upda
   assert.strictEqual(payload.revision, null);
   assert.strictEqual(payload.draft.designDoc, "# Architecture notes");
 
-  const updatedRows = Array.from(host.querySelectorAll(".ui-list-row"));
+  const updatedRows = Array.from(host.querySelectorAll(".ui-list-row")).filter((row) =>
+    row.querySelector('a[href^="/projects/"]'),
+  );
   assert.strictEqual(updatedRows.length, 2);
   assert.ok(updatedRows[0].textContent?.includes("Saved"));
   assert.ok(!updatedRows[0].textContent?.includes("Not started"));
   assert.ok(updatedRows[1].textContent?.includes("Not started"));
   assert.ok(!updatedRows[1].textContent?.includes("Saved"));
+  rerender(page("group-b"));
+  const switchedRows = Array.from(host.querySelectorAll(".ui-list-row")).filter((row) =>
+    row.querySelector('a[href^="/projects/"]'),
+  );
+  assert.ok(switchedRows[0]?.textContent?.includes("Not started"));
 });
 
 test("SegmentedControl supports roving keyboard navigation across tabs", () => {
@@ -453,6 +471,14 @@ test("a workspace conflict freezes editing and exports the latest local draft be
     assert.strictEqual(fetchMock.mock.calls.length, 1);
     setTextareaValue(textarea, "latest local change");
     await act(async () => {
+      fetchMock.mockResolvedValueOnce(
+        Response.json({
+          accountId: "student",
+          revision: "remote",
+          updatedAt: 2,
+          draft: { designDoc: "overlapping edit", model, repoUrl: "owner/repo" },
+        }),
+      );
       respond(Response.json({ error: "conflict" }, { status: 409 }));
     });
     assert.isTrue(textarea.readOnly);
@@ -480,7 +506,7 @@ test("a workspace conflict freezes editing and exports the latest local draft be
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6000);
     });
-    assert.strictEqual(fetchMock.mock.calls.length, 1);
+    assert.strictEqual(fetchMock.mock.calls.length, 2);
   } finally {
     vi.useRealTimers();
   }
@@ -770,4 +796,216 @@ test("numbered editors highlight Markdown fences while preserving form values, s
   rerender(<TextArea readOnly value={'{"count": 12}'} language="json" />);
   assert.isTrue(host.querySelector("textarea")!.readOnly);
   assert.equal(host.querySelector(".hljs-number")?.textContent, "12");
+});
+
+test("group workspace shows another member's edits without echoing them and saves as the signed-in student", async () => {
+  vi.useFakeTimers();
+  try {
+    const model = emptyModel();
+    const snapshot = {
+      accountId: "group-a",
+      groupId: "group-a",
+      groupName: "Team Ada",
+      revision: "r1",
+      updatedAt: 1,
+      draft: { designDoc: "old", repoUrl: "", model },
+    };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({
+          ...snapshot,
+          revision: "r2",
+          updatedAt: 2,
+          draft: { ...snapshot.draft, designDoc: "from Ada" },
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ revision: "r3", updatedAt: 3 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { host } = mount(
+      <I18nProvider initialLanguage="en">
+        <ProjectWorkspace
+          project={sampleProjects[0]}
+          actorId="editor"
+          snapshot={snapshot}
+          initialActiveTab="design"
+        />
+      </I18nProvider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    assert.include(host.querySelector("#design-panel-readme")?.textContent, "from Ada");
+    const source = Array.from(host.querySelectorAll("button")).find(
+      (button) => button.textContent === "Source",
+    )!;
+    act(() => source.click());
+    const field = host.querySelector("textarea")!;
+    assert.equal(field.value, "from Ada");
+    assert.notInclude(host.textContent, "Team Ada");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1600);
+    });
+    assert.lengthOf(fetchMock.mock.calls, 1);
+    setTextareaValue(field, "from both");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    const [url, options] = fetchMock.mock.calls[1];
+    assert.equal(url, "/api/projects/sample-project-1/workspace?groupId=group-a");
+    assert.equal(new Headers(options?.headers).get("X-Workspace-Account"), "editor");
+    const saved = JSON.parse(await new Response(options?.body).text());
+    assert.equal(saved.revision, "r2");
+    assert.equal(saved.draft.designDoc, "from both");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("students join, create, and leave groups and admins rename and delete groups", async () => {
+  const group = { id: "group-1", name: "Alpha", members: [] };
+  const initial = { myGroupId: null, groups: [group] };
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({
+        myGroupId: group.id,
+        groups: [{ ...group, members: [{ id: "student", name: "Ada" }] }],
+      }),
+    )
+    .mockResolvedValueOnce(Response.json(initial))
+    .mockResolvedValueOnce(
+      Response.json({
+        myGroupId: null,
+        groups: [{ ...group, name: "Alpha 2" }],
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ myGroupId: null, groups: [] }));
+  vi.stubGlobal("fetch", fetchMock);
+  const onDirectoryChange = vi.fn();
+  const { host, rerender } = mount(
+    <I18nProvider initialLanguage="en">
+      <GroupsPage
+        accountId="student"
+        initial={initial}
+        projectId="assignment"
+        onDirectoryChange={onDirectoryChange}
+      />
+    </I18nProvider>,
+  );
+  const button = (name: string) =>
+    Array.from(host.querySelectorAll("button")).find((b) => b.textContent === name)!;
+  act(() => {
+    button("Create group").click();
+  });
+  const createForm = host.querySelector("dialog form") as HTMLFormElement;
+  assert.ok(createForm);
+  const createInput = createForm.querySelector('input:not([type="search"])') as HTMLInputElement;
+  assert.ok(createInput);
+  act(() => {
+    (host.querySelector('dialog button[aria-label="Close"]') as HTMLButtonElement).click();
+  });
+  await act(async () => {
+    button("Join group").click();
+  });
+  assert.include(host.textContent, "My group");
+  assert.include(host.textContent, "Ada");
+  assert.ok(host.querySelector('a[href="/projects/assignment"]'));
+  assert.equal(button("Create group"), undefined);
+  act(() => {
+    button("Leave group").click();
+  });
+  const leaveDialog = host.querySelector('dialog[role="alertdialog"]');
+  assert.ok(leaveDialog);
+  const confirmLeave = Array.from(leaveDialog.querySelectorAll("button")).find(
+    (b) => b.textContent === "Leave group",
+  )!;
+  await act(async () => {
+    confirmLeave.click();
+  });
+  assert.ok(button("Join group"));
+  assert.equal(onDirectoryChange.mock.calls.length, 2);
+
+  rerender(
+    <I18nProvider initialLanguage="en">
+      <GroupsPage accountId="admin-1" isAdmin initial={initial} />
+    </I18nProvider>,
+  );
+  act(() => {
+    button("Edit").click();
+  });
+  const renameForm = host.querySelector("dialog form") as HTMLFormElement;
+  const renameInput = renameForm.querySelector('input:not([type="search"])') as HTMLInputElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      renameInput,
+      "Alpha 2",
+    );
+    renameInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    renameForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  assert.include(host.textContent, "Alpha 2");
+  act(() => {
+    button("Delete").click();
+  });
+  const deleteDialog = host.querySelector('dialog[role="alertdialog"]');
+  assert.ok(deleteDialog);
+  const confirmDelete = Array.from(deleteDialog.querySelectorAll("button")).find(
+    (b) => b.textContent === "Delete",
+  )!;
+  await act(async () => {
+    confirmDelete.click();
+  });
+  assert.include(host.textContent, "There are no groups yet.");
+  assert.deepEqual(
+    fetchMock.mock.calls.map(([url, options]) => [url, options?.method, options?.body]),
+    [
+      ["/api/groups", "POST", JSON.stringify({ groupId: group.id })],
+      ["/api/groups", "DELETE", JSON.stringify({ groupId: group.id })],
+      ["/api/groups", "PATCH", JSON.stringify({ groupId: group.id, name: "Alpha 2" })],
+      ["/api/groups", "DELETE", JSON.stringify({ groupId: group.id })],
+    ],
+  );
+});
+
+test("students without a group see group-required prompt and cannot edit or schedule writes", async () => {
+  vi.useFakeTimers();
+  try {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+    const { host } = mount(
+      <I18nProvider initialLanguage="en">
+        <ProjectWorkspace
+          project={sampleProjects[0]}
+          initialActiveTab="design"
+          snapshot={{
+            accountId: "student",
+            groupRequired: true,
+            revision: null,
+            updatedAt: null,
+            draft: null,
+          }}
+        />
+      </I18nProvider>,
+    );
+    assert.ok(host.querySelector(`a[href="/groups?project=${sampleProjects[0].id}"]`));
+    assert.include(
+      host.textContent,
+      "Create or join a group in Groups first to edit this assignment together.",
+    );
+    const source = Array.from(host.querySelectorAll("button")).find(
+      (b) => b.textContent === "Source",
+    )!;
+    act(() => source.click());
+    assert.isTrue(host.querySelector("textarea")!.readOnly);
+    assert.equal(host.querySelector("textarea")!.value, "");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+    assert.isEmpty(fetchMock.mock.calls);
+  } finally {
+    vi.useRealTimers();
+  }
 });

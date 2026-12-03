@@ -113,7 +113,7 @@ vi.mock("@shared/useAsyncLoad", () => ({
   },
 }));
 
-async function renderHistory(tab: HistoryTab, account = "student", dueDate?: string) {
+async function renderHistory(tab: HistoryTab, account = "group-1", dueDate?: string) {
   const stream = await renderToReadableStream(
     <I18nProvider initialLanguage="zh-TW">
       <DesignHistory projectId="project" accountId={account} tab={tab} dueDate={dueDate} />
@@ -178,7 +178,7 @@ test("history embeds two distinct read-only C4 canvases alongside their change s
   assert.notMatch(html, /id="design-panel-diagram"|type="file"/);
 });
 
-test("README history stays empty when the student has only edited C4", async () => {
+test("README history stays empty when the group has only edited C4", async () => {
   const html = await renderHistory("readme", "diagram-only");
   assert.include(html, "尚無 README.md 修改紀錄");
   assert.notMatch(html, /type="range"|ui-markdown/);
@@ -229,7 +229,7 @@ test("session history merges page fragments and splits on ten minutes or a new w
   vi.stubGlobal("fetch", request);
   try {
     const signal = new AbortController().signal;
-    const loaded = await loadDesignSessions("project", "student", signal);
+    const loaded = await loadDesignSessions("project", "group-1", signal);
     assert.equal(loaded.sessions.length, 3);
     assert.deepEqual(loaded.readme, [
       {
@@ -266,7 +266,7 @@ test("session history merges page fragments and splits on ten minutes or a new w
     assert.deepEqual(
       request.mock.calls,
       [0, 7].map((after) => [
-        `/api/projects/project/design-history?userId=student&sessionsAfter=${after}`,
+        `/api/projects/project/design-history?groupId=group-1&sessionsAfter=${after}`,
         { cache: "no-store", signal },
       ]),
     );
@@ -652,7 +652,7 @@ test("progressMetrics computes README structure, C4 depth and completeness, cade
 });
 
 test("DesignHistory renders dashboard with contribution graph and keeps comparison tabs concise", async () => {
-  const dashHtml = await renderHistory("dashboard", "student", "2026-11-20 23:59");
+  const dashHtml = await renderHistory("dashboard", "group-1", "2026-11-20 23:59");
   assert.include(dashHtml, "活躍紀錄");
   assert.include(dashHtml, "活躍天數");
   assert.include(dashHtml, "編輯階段");
@@ -679,9 +679,9 @@ test("DesignHistory renders dashboard with contribution graph and keeps comparis
       />
     </I18nProvider>,
   );
-  assert.include(emptyDashHtml, "這位學生尚無設計修改紀錄");
+  assert.include(emptyDashHtml, "此小組尚無設計修改紀錄");
 
-  const readmeCompareHtml = await renderHistory("readme", "student", "2026-11-19 00:00");
+  const readmeCompareHtml = await renderHistory("readme", "group-1", "2026-11-19 00:00");
   assert.notInclude(readmeCompareHtml, "修改歷程");
   assert.include(readmeCompareHtml, 'aria-label="比較版本區間"');
   assert.equal(readmeCompareHtml.match(/type="range"/g)?.length, 2);
@@ -695,7 +695,7 @@ test("DesignHistory renders dashboard with contribution graph and keeps comparis
   assert.notInclude(readmeCompareHtml, "活躍紀錄");
   assert.notInclude(readmeCompareHtml, 'aria-label="設計活躍度熱力圖"');
 
-  const diagramCompareHtml = await renderHistory("diagram", "student");
+  const diagramCompareHtml = await renderHistory("diagram", "group-1");
   assert.include(diagramCompareHtml, 'aria-label="比較版本區間"');
   assert.equal(diagramCompareHtml.match(/type="range"/g)?.length, 2);
   assert.include(diagramCompareHtml, 'value="3"');

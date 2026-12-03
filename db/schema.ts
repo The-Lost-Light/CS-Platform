@@ -76,6 +76,35 @@ export const projectAttachmentParts = sqliteTable(
   ],
 );
 
+export const courseGroups = sqliteTable("course_group", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().unique(),
+});
+
+export const groupMembers = sqliteTable(
+  "group_member",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => courseGroups.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("group_member_group_idx").on(t.groupId)],
+);
+
+// A stable subject owns a draft and its history independently of changes to the roster.
+export const workspaceSubjects = sqliteTable("workspace_subject", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id")
+    .unique()
+    .references(() => userTable.id, { onDelete: "cascade" }),
+  groupId: text("group_id")
+    .unique()
+    .references(() => courseGroups.id, { onDelete: "cascade" }),
+});
+
 export const workspaces = sqliteTable(
   "personal_workspace",
   {
@@ -83,7 +112,7 @@ export const workspaces = sqliteTable(
     projectId: text("project_id").notNull(),
     userId: text("user_id")
       .notNull()
-      .references(() => userTable.id, { onDelete: "cascade" }),
+      .references(() => workspaceSubjects.id, { onDelete: "cascade" }),
     updatedAt: integer("updated_at").notNull(),
     historyVersion: integer("history_version"),
   },
@@ -115,7 +144,7 @@ export const designVersions = sqliteTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     userId: text("user_id")
       .notNull()
-      .references(() => userTable.id, { onDelete: "cascade" }),
+      .references(() => workspaceSubjects.id, { onDelete: "cascade" }),
     version: integer("version").notNull(),
     editedAt: integer("edited_at").notNull(),
     checkpoint: integer("checkpoint", { mode: "boolean" }).notNull(),

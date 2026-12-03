@@ -39,7 +39,7 @@ export function HomeDashboard({
   projects,
   workspaceStatuses,
   onOpenProject,
-  onOpenStudentProjects,
+  onOpenGroupProjects,
   currentUser,
   onLogout,
   now,
@@ -47,7 +47,7 @@ export function HomeDashboard({
   projects: Project[];
   workspaceStatuses?: Record<string, ProjectWorkspaceStatus>;
   onOpenProject: (project: Project) => void;
-  onOpenStudentProjects?: (project: Project) => void;
+  onOpenGroupProjects?: (project: Project) => void;
   currentUser: User;
   onLogout?: () => void | Promise<void>;
   now?: number;
@@ -105,9 +105,9 @@ export function HomeDashboard({
           icon={FolderGit2}
           title={t("home.projectsTitle")}
           actions={
-            <Chip variant="outline" mono>
-              {t("home.projectCount", { count: projects.length })}
-            </Chip>
+            <ButtonLink href="/groups" variant="tonal" icon={Users} iconClassName="w-3.5 h-3.5">
+              <span>{t("groups.title")}</span>
+            </ButtonLink>
           }
         />
 
@@ -144,7 +144,7 @@ export function HomeDashboard({
                             </Chip>
                             {lateSaved && (
                               <Chip variant="danger" size="sm" icon={AlertCircle}>
-                                <span>{t("workspace.studentLate")}</span>
+                                <span>{t("workspace.groupLate")}</span>
                               </Chip>
                             )}
                           </>
@@ -200,22 +200,22 @@ export function HomeDashboard({
                   </div>
                 </Link>
 
-                <div className="flex items-center gap-2.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                   {isAdmin && (
                     <ButtonLink
-                      href={`/projects/${encodeURIComponent(proj.id)}?students=1`}
+                      href={`/projects/${encodeURIComponent(proj.id)}?groups=1`}
                       variant="tonal"
                       icon={Users}
                       iconClassName="w-3.5 h-3.5"
                       className="px-3.5 py-2 shrink-0"
                       onClick={(event) => {
-                        if (onOpenStudentProjects && isPlainLeftClick(event)) {
+                        if (onOpenGroupProjects && isPlainLeftClick(event)) {
                           event.preventDefault();
-                          onOpenStudentProjects(proj);
+                          onOpenGroupProjects(proj);
                         }
                       }}
                     >
-                      <span>{t("home.viewStudentProjects")}</span>
+                      <span>{t("home.viewGroupProjects")}</span>
                     </ButtonLink>
                   )}
                   <ChevronIndicator />

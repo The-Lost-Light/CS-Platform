@@ -1,7 +1,7 @@
 import { useI18n } from "@modules/i18n";
-import { Chip, cn, IconButton } from "@shared/ui";
+import { Chip, cn } from "@shared/ui";
 import { Link } from "@void/react";
-import { ArrowDown, ArrowUp, FolderGit2, GripVertical, User, Users } from "lucide-react";
+import { FolderGit2, GripVertical, User, Users } from "lucide-react";
 import { useState, type DragEvent, type Ref } from "react";
 
 import { useProjectList, type ProjectListNotice } from "../hooks/useProjectList";
@@ -88,7 +88,6 @@ export function ProjectList({
       errorMessage={error ? t("admin.operationFailed") : null}
       pending={pending}
       headers={[
-        t("admin.projects.index"),
         t("admin.projects.name"),
         t("admin.projects.mode"),
         t("admin.projects.dueDate"),
@@ -168,40 +167,19 @@ export function ProjectList({
             )}
           >
             <td>
-              <div className="inline-flex items-center gap-1.5">
+              <div className="inline-flex items-center gap-2">
                 <GripVertical
                   aria-hidden="true"
                   className={cn("w-4 h-4 text-on-subtle shrink-0", !canReorder && "opacity-35")}
                 />
-                <Chip variant="code">{project.index}</Chip>
-                <IconButton
-                  icon={ArrowUp}
-                  size="sm"
-                  variant="surface"
-                  disabled={!canReorder || index === 0}
-                  label={t("admin.projects.moveUp", { name: project.title })}
-                  withTitle
-                  onClick={() => moveProject(index, index - 1)}
-                />
-                <IconButton
-                  icon={ArrowDown}
-                  size="sm"
-                  variant="surface"
-                  disabled={!canReorder || index === visible.length - 1}
-                  label={t("admin.projects.moveDown", { name: project.title })}
-                  withTitle
-                  onClick={() => moveProject(index, index + 1)}
-                />
+                <Link
+                  href={`/projects/${project.id}`}
+                  draggable={false}
+                  className="font-semibold text-on-surface hover:text-primary underline decoration-outline underline-offset-4 transition-colors"
+                >
+                  {project.title}
+                </Link>
               </div>
-            </td>
-            <td>
-              <Link
-                href={`/projects/${project.id}`}
-                draggable={false}
-                className="font-semibold text-on-surface hover:text-primary underline decoration-outline underline-offset-4 transition-colors"
-              >
-                {project.title}
-              </Link>
             </td>
             <td className="whitespace-nowrap">
               <Chip

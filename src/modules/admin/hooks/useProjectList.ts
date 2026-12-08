@@ -67,7 +67,7 @@ export function useProjectList(initialNotice: ProjectListNotice | null = null) {
   }
 
   const visible = projects.filter((project) =>
-    `${project.index} ${project.title}`.toLowerCase().includes(dialogs.search.toLowerCase()),
+    project.title.toLowerCase().includes(dialogs.search.toLowerCase()),
   );
 
   return {

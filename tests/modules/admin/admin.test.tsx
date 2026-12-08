@@ -139,7 +139,7 @@ test("project editor prepopulates the selected project and preserves its identif
   assert.ok(!html.includes('name="index"'));
   assert.ok(!html.includes('name="tags"'));
 });
-test("ProjectList renders the Index header, drag handles, and sequential index badges", () => {
+test("ProjectList renders drag handles and project rows without index badges or arrow buttons", () => {
   catalogMock.projects = [
     { ...sampleProjects[0], index: 1, title: "Zeta Project" },
     { ...sampleProjects[1], index: 2, title: "Alpha Project" },
@@ -150,21 +150,19 @@ test("ProjectList renders the Index header, drag handles, and sequential index b
         <ProjectList ref={null} />
       </I18nProvider>,
     );
-    assert.ok(html.includes(">Index<"));
+    assert.ok(html.includes(">Project name<"));
     assert.ok(html.includes(">Project type<"));
     assert.ok(html.includes(">Group<"));
     assert.ok(html.includes(">Personal<"));
-    assert.ok(html.includes('class="ui-code-badge">1</span>'));
-    assert.ok(html.includes('class="ui-code-badge">2</span>'));
     assert.ok(html.includes("lucide-grip-vertical"));
     assert.ok(html.includes('draggable="true"'));
     assert.ok(html.includes('title="Drag to reorder projects"'));
-    assert.ok(html.includes('aria-label="Move “Zeta Project” up"'));
-    assert.ok(html.includes('aria-label="Move “Zeta Project” down"'));
-    assert.match(html, /aria-label="Move “Zeta Project” up"[^>]*disabled=""/);
-    assert.notMatch(html, /aria-label="Move “Zeta Project” down"[^>]*disabled=""/);
-    assert.notMatch(html, /aria-label="Move “Alpha Project” up"[^>]*disabled=""/);
-    assert.match(html, /aria-label="Move “Alpha Project” down"[^>]*disabled=""/);
+    assert.ok(!html.includes(">Index<"));
+    assert.ok(!html.includes("ui-code-badge"));
+    assert.ok(!html.includes("lucide-arrow-up"));
+    assert.ok(!html.includes("lucide-arrow-down"));
+    assert.ok(!html.includes('aria-label="Move “Zeta Project” up"'));
+    assert.ok(!html.includes('aria-label="Move “Zeta Project” down"'));
     assert.ok(html.indexOf("Zeta Project") < html.indexOf("Alpha Project"));
 
     catalogMock.projects = [{ ...sampleProjects[0], index: 1, title: "Single Project" }];
@@ -173,10 +171,13 @@ test("ProjectList renders the Index header, drag handles, and sequential index b
         <ProjectList ref={null} />
       </I18nProvider>,
     );
-    assert.ok(singleHtml.includes('draggable="false"'));
+    assert.match(singleHtml, /<tr[^>]*draggable="false"/);
     assert.ok(!singleHtml.includes('draggable="true"'));
-    assert.match(singleHtml, /aria-label="Move “Single Project” up"[^>]*disabled=""/);
-    assert.match(singleHtml, /aria-label="Move “Single Project” down"[^>]*disabled=""/);
+    assert.ok(!singleHtml.includes('title="Drag to reorder projects"'));
+    assert.ok(singleHtml.includes("opacity-35"));
+    assert.ok(!singleHtml.includes("ui-code-badge"));
+    assert.ok(!singleHtml.includes("lucide-arrow-up"));
+    assert.ok(!singleHtml.includes("lucide-arrow-down"));
   } finally {
     catalogMock.projects = [];
   }

@@ -371,25 +371,54 @@ test("AdminPage ProjectList performs optimistic reorder with 409 rollback and 20
     </I18nProvider>,
   );
 
-  const getRowSummary = () =>
-    Array.from(host.querySelectorAll("tbody tr")).map((row) => ({
-      index: row.querySelector("td:nth-child(1)")?.textContent?.trim(),
-      title: row.querySelector("td:nth-child(2)")?.textContent?.trim(),
-      moveUpButton: row.querySelectorAll<HTMLButtonElement>("td:first-child button")[0],
-    }));
+  const getRows = () => Array.from(host.querySelectorAll("tbody tr"));
+  const getRowTitles = () =>
+    getRows().map((row) => row.querySelector("td:nth-child(1)")?.textContent?.trim());
 
-  assert.deepStrictEqual(
-    getRowSummary().map((row) => [row.index, row.title]),
-    [
-      ["1", sampleProjects[0].title],
-      ["2", sampleProjects[1].title],
-    ],
-  );
+  const createDragTransfer = () => {
+    const store = new Map<string, string>();
+    return {
+      effectAllowed: "none",
+      dropEffect: "none",
+      setData: (format: string, data: string) => {
+        store.set(format, data);
+      },
+      getData: (format: string) => store.get(format) ?? "",
+    } as unknown as DataTransfer;
+  };
 
-  // Move second row up: immediately shows optimistic reordered state while PUT is in flight.
-  act(() => {
-    getRowSummary()[1].moveUpButton.click();
-  });
+  const dispatchDragEvent = (target: Element, type: string, dataTransfer: DataTransfer) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.assign(event, { dataTransfer });
+    target.dispatchEvent(event);
+    return event;
+  };
+
+  const dragRowTo = (fromIndex: number, toIndex: number) => {
+    const dataTransfer = createDragTransfer();
+    act(() => {
+      dispatchDragEvent(getRows()[fromIndex], "dragstart", dataTransfer);
+    });
+    let dragOverEvent!: Event;
+    act(() => {
+      dragOverEvent = dispatchDragEvent(getRows()[toIndex], "dragover", dataTransfer);
+    });
+    assert.strictEqual(dragOverEvent.defaultPrevented, true);
+    assert.ok(
+      getRows()[toIndex].className.includes("shadow-[inset_0_2px_0_0_var(--color-primary)]"),
+    );
+    act(() => {
+      dispatchDragEvent(getRows()[toIndex], "drop", dataTransfer);
+      dispatchDragEvent(getRows()[fromIndex], "dragend", dataTransfer);
+    });
+  };
+
+  assert.strictEqual(host.querySelectorAll("tbody tr td:first-child button").length, 0);
+  assert.strictEqual(host.querySelectorAll(".ui-code-badge").length, 0);
+  assert.deepStrictEqual(getRowTitles(), [sampleProjects[0].title, sampleProjects[1].title]);
+
+  // Drag second row onto first row: immediately shows optimistic reordered state while PUT is in flight.
+  dragRowTo(1, 0);
 
   assert.strictEqual(fetchMock.mock.calls.length, 1);
   assert.strictEqual(fetchMock.mock.calls[0][0], "/api/projects");
@@ -399,13 +428,7 @@ test("AdminPage ProjectList performs optimistic reorder with 409 rollback and 20
   assert.deepStrictEqual(JSON.parse(putBody), {
     orderedIds: [sampleProjects[1].id, sampleProjects[0].id],
   });
-  assert.deepStrictEqual(
-    getRowSummary().map((row) => [row.index, row.title]),
-    [
-      ["1", sampleProjects[1].title],
-      ["2", sampleProjects[0].title],
-    ],
-  );
+  assert.deepStrictEqual(getRowTitles(), [sampleProjects[1].title, sampleProjects[0].title]);
 
   // Conflict response rolls back to previous order and raises an error alert.
   await act(async () => {
@@ -413,19 +436,11 @@ test("AdminPage ProjectList performs optimistic reorder with 409 rollback and 20
     await Promise.resolve();
   });
 
-  assert.deepStrictEqual(
-    getRowSummary().map((row) => [row.index, row.title]),
-    [
-      ["1", sampleProjects[0].title],
-      ["2", sampleProjects[1].title],
-    ],
-  );
+  assert.deepStrictEqual(getRowTitles(), [sampleProjects[0].title, sampleProjects[1].title]);
   assert.ok(host.querySelector('[role="alert"]'));
 
-  // Retry succeeds with 200 and commits server ordering without error alert.
-  act(() => {
-    getRowSummary()[1].moveUpButton.click();
-  });
+  // Retry drag succeeds with 200 and commits server ordering without error alert.
+  dragRowTo(1, 0);
   assert.strictEqual(fetchMock.mock.calls.length, 2);
 
   await act(async () => {
@@ -443,13 +458,7 @@ test("AdminPage ProjectList performs optimistic reorder with 409 rollback and 20
     await Promise.resolve();
   });
 
-  assert.deepStrictEqual(
-    getRowSummary().map((row) => [row.index, row.title]),
-    [
-      ["1", sampleProjects[1].title],
-      ["2", sampleProjects[0].title],
-    ],
-  );
+  assert.deepStrictEqual(getRowTitles(), [sampleProjects[1].title, sampleProjects[0].title]);
   assert.strictEqual(host.querySelector('[role="alert"]'), null);
 });
 

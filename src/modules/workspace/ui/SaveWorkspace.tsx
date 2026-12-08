@@ -30,10 +30,12 @@ export function SaveWorkspace({
   updatedAt,
   status,
   shared = false,
+  onClick,
 }: {
   status: SaveStatus;
   shared?: boolean;
   updatedAt?: number | null;
+  onClick?: () => void;
 }) {
   const { t } = useI18n();
   const saved = status === "draft.saved";
@@ -55,6 +57,16 @@ export function SaveWorkspace({
         ? "bg-surface-container border-outline-subtle text-on-muted"
         : "bg-danger-container border-danger-outline text-on-danger-container";
 
+  const icon = saved ? (
+    <CloudCheck aria-hidden="true" className="w-4.5 h-4.5 shrink-0" />
+  ) : saving ? (
+    <SavingUploadIcon className="w-4.5 h-4.5 shrink-0" />
+  ) : neutral ? (
+    <Cloud aria-hidden="true" className="w-4.5 h-4.5 shrink-0" />
+  ) : (
+    <CloudAlert aria-hidden="true" className="w-4.5 h-4.5 shrink-0" />
+  );
+
   return (
     <Tooltip
       as="div"
@@ -63,26 +75,34 @@ export function SaveWorkspace({
       role={null}
       label={message}
     >
-      <div
-        role={isError ? "alert" : "status"}
-        tabIndex={0}
-        aria-label={message}
-        className={cn(
-          "inline-flex items-center justify-center w-9.5 h-9.5 rounded-full border transition-colors cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-          badgeColor,
-        )}
-      >
-        {saved ? (
-          <CloudCheck aria-hidden="true" className="w-4.5 h-4.5 shrink-0" />
-        ) : saving ? (
-          <SavingUploadIcon className="w-4.5 h-4.5 shrink-0" />
-        ) : neutral ? (
-          <Cloud aria-hidden="true" className="w-4.5 h-4.5 shrink-0" />
-        ) : (
-          <CloudAlert aria-hidden="true" className="w-4.5 h-4.5 shrink-0" />
-        )}
-        <span className="sr-only">{message}</span>
-      </div>
+      {onClick ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={message}
+          onClick={onClick}
+          className={cn(
+            "inline-flex items-center justify-center w-9.5 h-9.5 rounded-full border transition-colors cursor-pointer hover:bg-danger-container-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+            badgeColor,
+          )}
+        >
+          {icon}
+          <span className="sr-only">{message}</span>
+        </button>
+      ) : (
+        <div
+          role={isError ? "alert" : "status"}
+          tabIndex={0}
+          aria-label={message}
+          className={cn(
+            "inline-flex items-center justify-center w-9.5 h-9.5 rounded-full border transition-colors cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+            badgeColor,
+          )}
+        >
+          {icon}
+          <span className="sr-only">{message}</span>
+        </div>
+      )}
     </Tooltip>
   );
 }

@@ -1,6 +1,6 @@
 # 課程作業平台架構設計
 
-**最近同步**　2026-12-08 已核對管理模式專案清單隱藏專案編號、移除上下排序箭頭按鈕並僅保留整列拖移重排與名稱搜尋，清理未使用語系鍵，以及 `vp check`／`vp build`／`vp test run`（29 檔共 237 案）全部通過。[工作區架構](#workspaces) · [測試清冊](Test.md#local)
+**最近同步**　2026-12-08 已核對工作區版本衝突、失去存取權與登入狀態變更警告改由共用浮動 `Dialog`（`role="alertdialog"`）呈現，並可透過頁首 `SaveWorkspace` 錯誤按鈕重新開啟；同步核對 `Architecture.md` 與 `Test.md` 之連結與內容。[工作區衝突](#architecture-review) · [多人編輯與 CRDT](#workspace-crdt) · [DOM 互動驗證](Test.md#group-6)
 
 教師發佈題目、類型（個人專案或小組專案，建立後不可變）、教材與截止時間。個人專案由每位學生獨立讀寫本人帳號工作區；小組專案則由學生在小組專區自由分組，之後每個小組專案擁有一份全組共用的 README、C4 模型與 GitHub 倉庫設定。首頁和教師名單以最近一次成功儲存判定繳交狀態，配分屬於題目。
 
@@ -149,7 +149,7 @@ flowchart TD
 - **首頁導覽。** 專案列與「查看小組作業」連結已有目的網址，一般點擊又透過頁面回呼組出相同網址。建議讓現有連結直接導覽，沿用鍵盤與開新分頁行為。教師在工作區內切換小組另有保留分頁和捲動位置的需求。[首頁連結](src/modules/catalog/ui/HomeDashboard.tsx) · [頁面導覽](src/app/usePageNavigation.ts)
 - **小組與學生名單篩選。** 工作區已保存搜尋字串與繳交狀態篩選，名單元件也各自備有預設狀態。目前由 `PersonalProject` 統一持有篩選條件與清單排序結果，交給 `GroupWorkspaceList`／`StudentWorkspaceList` 及上一筆／下一筆導覽共用；直接開啟指定對象網址且該對象不在篩選結果時，則沿用完整名單切換。[工作區](src/modules/workspace/ui/PersonalProject.tsx) · [小組名單](src/modules/workspace/ui/GroupWorkspaceList.tsx) · [學生名單](src/modules/workspace/ui/StudentWorkspaceList.tsx)
 
-- **工作區衝突。** 回應 409 後讀取最新版，無法安全合併時才凍結此分頁的 README、C4 編輯與 Repo 輸入，保留送出後繼續輸入的內容。使用者可以複製文字、匯出 C4，或下載含 README、模型和目前輸入網址的 `workspace-draft.json`，再按「載入最新版本」。[工作區介面](src/modules/workspace/ui/ProjectWorkspace.tsx)
+- **工作區衝突。** 回應 409 後讀取最新版，無法安全合併時才凍結此分頁的 README、C4 編輯與 Repo 輸入，保留送出後繼續輸入的內容，並改以共用浮動 `Dialog`（`role="alertdialog"`）呈現警告與操作按鈕（不因點擊下載草稿而關閉）。使用者可於彈窗下載含 README、模型和目前輸入網址的 `workspace-draft.json` 後按「載入最新版本」，或先關閉彈窗以複製頁面文字與匯出 C4，再點擊頁首 `SaveWorkspace` 警示圖示按鈕重新開啟彈窗。[工作區介面](src/modules/workspace/ui/ProjectWorkspace.tsx#L469) · [儲存狀態按鈕](src/modules/workspace/ui/SaveWorkspace.tsx)
 - **題目與教材的並行編修。** 管理表單送出開啟時的專案版號。API 先驗版本，D1 在整批寫入時再次核對。兩位管理員從同版編輯時，只有先提交者能更新題目與附件，另一人的輸入保留在表單供複製。[管理表單](src/modules/admin/hooks/useProjectForm.ts) · [D1 版本觸發器](db/migrations/20261201160000_project_revision.sql)
 - **專案排序。** D1 以 `json_each` 讀取整份順序，綁定參數數量固定。集合核對、重排與回讀在同一交易內完成。回歸測試以 33、34 與 1,000 筆實際執行排序與刪除，逐句檢查 100 個綁定參數上限。[排序與刪除](server/projects/index.ts) · [回歸案例](tests/projectWrites.test.ts)
 - **共用模型。** 工作區 UI 與伺服器各自依賴 `@modules/workspace-model`。原有 `@modules/workspace` 公開入口繼續提供既有匯出。架構測試會走訪純模型的依賴圖，並檢查工作區伺服器的直接匯入。[模型入口](src/modules/workspace-model/index.ts) · [依賴圖檢查](tests/architecture.test.tsx)
@@ -184,6 +184,15 @@ flowchart TD
 個人專案對所有登入學生直接開放本人工作區，與是否加入課程小組無關。針對小組專案，學生可從首頁專案卡片標題列右側的「小組專區」按鈕進入，用唯一組名建組並自動加入，或加入現有小組。每人同時限一組，資格適用於所有小組專案。離組需經對話框確認，離組後即失去原組在小組專案的讀寫權，已儲存的作業、歷程及空組都保留，新加入者可接續原組作業。進入工作區時學生頁首維持精簡；未分組者開啟小組專案時取得 `groupRequired: true` 的唯讀視圖與前往 `/groups?project=<id>` 的警告橫幅，可閱讀教材但無法編輯且不排程輪詢或寫入。管理員可在小組專區檢視全班名單、修改組名或確認刪除小組（級聯刪除成員關係與該組小組工作區及歷程）。[小組專區](src/modules/groups/ui/GroupsPage.tsx) · [成員服務](server/groups/index.ts)
 
 可編輯分頁在前景每四秒查詢版本，切回分頁時也會查詢。版號相同只回 204。有新版時，儲存佇列依已確認的共同基準，逐筆合併尚未送出的修改，再從新版號儲存。README 可合併不重疊的文字，C4 依節點與關係 ID 合併後重新驗證全圖。相同位置的不同修改、不相容的倉庫網址或無法安全重建的圖會保留本機草稿供下載。套用遠端模型後清除該頁舊的 C4 復原堆疊。[三方合併](src/modules/workspace/model/mergeWorkspace.ts) · [儲存佇列](src/modules/workspace/services/saveQueue.ts)
+
+<a id="workspace-crdt"></a>
+
+**多人編輯與 CRDT。** 現行協定採樂觀並行控制。同組兩人從同一個 `revision` 送出不同草稿時，D1 只接受一筆，另一筆收到 HTTP 409，由瀏覽器讀取新版並嘗試三方合併。CRDT 要求各副本能獨立接受更新，收到同一組更新後自動得到等價狀態。現行合併有兩個可直接觀察的反例。[CRDT 定義](https://arxiv.org/abs/1805.06358) · [競寫整合腳本](tests/integration/test-personal-workspace.mjs#L193)
+
+- **README 同位置插入。** 兩人從 `ab` 分別改為 `aXb`、`aYb`。合併函式回傳 `null`，落後分頁停止寫入，於共用浮動 `Dialog`（`role="alertdialog"`）提供下載本機草稿與載入最新版的選項。使用者要自行整合兩份文字，亦可先關閉彈窗檢視或複製本頁內容後由頁首 `SaveWorkspace` 重開彈窗。[文字合併](src/modules/workspace/model/mergeWorkspace.ts#L29) · [衝突畫面](src/modules/workspace/ui/ProjectWorkspace.tsx#L469)
+- **C4 節點順序。** 兩人從空圖各新增 A、B。以 A 為本機時得到 `[B, A]`，交換兩端則得到 `[A, B]`。兩個結果都保留全部節點，但平台按位置比較陣列，且匯出 JSON 保留此順序。其他分頁可以透過輪詢讀到同一個已提交版本；合併函式本身無法保證兩端獨立計算出相同模型。[元素合併與相等判定](src/modules/workspace/model/mergeWorkspace.ts#L52) · [C4 匯出](src/modules/c4-model/c4File.ts#L28) · [驗證紀錄](Test.md#collaboration)
+
+**小組分工的適用範圍。** 一人移動節點、另一人替不同節點改名時，兩筆變更可以一併儲存。如果移動與改名都作用於同一節點，現行規則會比較整個節點物件，因此即使座標與名稱可分別保留，也會中止合併。該分頁的整份工作區隨即進入唯讀，連 README 也暫時不能編輯。這使頁內解決衝突、恢復儲存成為分工協作時優先值得改善的操作。[節點比較](src/modules/workspace/model/mergeWorkspace.ts#L85) · [分頁唯讀條件](src/modules/workspace/ui/ProjectWorkspace.tsx#L134) · [案例核對](Test.md#collaboration)
 
 ```mermaid
 sequenceDiagram

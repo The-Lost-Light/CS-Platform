@@ -577,10 +577,19 @@ test("a workspace conflict freezes editing and exports the latest local draft be
     assert.isTrue(textarea.readOnly);
     assert.strictEqual(textarea.value, "latest local change");
     setTextareaValue(textarea, "ignored edit");
-    const backup = Array.from(host.querySelectorAll("button")).find(
-      (b) => b.textContent === "Download my draft",
+    assert.isNull(host.querySelector(".ui-banner-danger"));
+    const conflictDialog = host.querySelector('dialog[role="alertdialog"]');
+    assert.ok(conflictDialog instanceof HTMLDialogElement);
+    assert.include(conflictDialog.textContent ?? "", "Workspace version conflict");
+    assert.include(
+      conflictDialog.textContent ?? "",
+      "These edits overlap with a newer version. Download your local draft before loading the latest version.",
     );
+    const dialogButtons = Array.from(conflictDialog.querySelectorAll("button"));
+    const backup = dialogButtons.find((b) => b.textContent === "Download my draft");
     assert.ok(backup);
+    const reloadButton = dialogButtons.find((b) => b.textContent === "Load latest version");
+    assert.ok(reloadButton);
     const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:backup");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
@@ -591,11 +600,25 @@ test("a workspace conflict freezes editing and exports the latest local draft be
       model,
       repoUrl: "owner/repo",
     });
-    assert.ok(
-      Array.from(host.querySelectorAll("button")).some(
-        (b) => b.textContent === "Load latest version",
-      ),
+    assert.ok(host.querySelector('dialog[role="alertdialog"]'));
+
+    const closeButton = conflictDialog.querySelector<HTMLButtonElement>(
+      'button[aria-label="Close"]',
     );
+    assert.ok(closeButton);
+    act(() => closeButton.click());
+    assert.isNull(host.querySelector("dialog"));
+    assert.isTrue(textarea.readOnly);
+
+    const statusTrigger = host.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+    assert.ok(statusTrigger);
+    act(() => statusTrigger.click());
+    const reopenedDialog = host.querySelector('dialog[role="alertdialog"]');
+    assert.ok(reopenedDialog instanceof HTMLDialogElement);
+    const reopenedButtons = Array.from(reopenedDialog.querySelectorAll("button"));
+    assert.ok(reopenedButtons.some((b) => b.textContent === "Download my draft"));
+    assert.ok(reopenedButtons.some((b) => b.textContent === "Load latest version"));
+
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6000);
     });

@@ -14,6 +14,7 @@ import {
   Chip,
   Button,
   ButtonLink,
+  Dialog,
   FeedbackBanner,
   IconButton,
   IconLink,
@@ -24,9 +25,11 @@ import {
   cn,
 } from "@shared/ui";
 import {
+  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   Compass,
+  Download,
   Eye,
   FileText,
   FolderGit2,
@@ -34,6 +37,7 @@ import {
   History,
   LayoutDashboard,
   Lock,
+  RefreshCw,
   Users,
   X,
 } from "lucide-react";
@@ -108,6 +112,8 @@ export function ProjectWorkspace({
   const [showHistory, setShowHistory] = useState(initialShowHistory);
   const [historyTab, setHistoryTab] = useState<HistoryTab>(initialHistoryTab);
   const historyButtonId = useId();
+  const conflictDescriptionId = useId();
+  const [dismissedConflict, setDismissedConflict] = useState<typeof autosave.status | null>(null);
   const receive = useEffectEvent(
     (next: PersonalWorkspace, previous: PersonalWorkspace, time: number): void => {
       applyRemote(next, previous);
@@ -129,6 +135,12 @@ export function ProjectWorkspace({
     autosave.status === "draft.conflict" ||
     autosave.status === "draft.accessLost" ||
     autosave.status === "draft.session";
+  const conflictTitleKey =
+    autosave.status === "draft.accessLost"
+      ? "draft.accessLostTitle"
+      : autosave.status === "draft.session"
+        ? "draft.sessionTitle"
+        : "draft.conflictTitle";
   const effectiveReadOnly =
     Boolean(snapshot.groupRequired) || readOnly || deadlineLocked || conflicted;
   const { repository, draft, activeTab, setActiveTab, designTab, setDesignTab, applyRemote } =
@@ -372,6 +384,7 @@ export function ProjectWorkspace({
                 status={autosave.status}
                 updatedAt={lastSavedAt}
                 shared={actorId !== snapshot.accountId}
+                onClick={conflicted ? () => setDismissedConflict(null) : undefined}
               />
             )}
             <SegmentedControl
@@ -453,39 +466,46 @@ export function ProjectWorkspace({
           {t("groups.required")}
         </FeedbackBanner>
       )}
-      {conflicted && (
-        <FeedbackBanner
-          kind="error"
-          className="mt-4"
-          action={
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outlined"
-                onClick={() =>
-                  downloadJson(
-                    "workspace-draft.json",
-                    JSON.stringify(
-                      {
-                        designDoc,
-                        model: { format: "cap-c4", version: 1, ...history.present },
-                        repoUrl: repository.repoUrlInput,
-                      },
-                      null,
-                      2,
-                    ),
-                  )
-                }
-              >
-                {t("draft.downloadCopy")}
-              </Button>
-              <Button variant="outlined" onClick={() => window.location.reload()}>
-                {t("draft.reloadLatest")}
-              </Button>
-            </div>
-          }
+      {conflicted && dismissedConflict !== autosave.status && (
+        <Dialog
+          role="alertdialog"
+          describedBy={conflictDescriptionId}
+          title={t(conflictTitleKey)}
+          icon={AlertTriangle}
+          iconTone="danger"
+          closeLabel={t("common.close")}
+          onDismiss={() => setDismissedConflict(autosave.status)}
         >
-          {t(autosave.status)}
-        </FeedbackBanner>
+          <p id={conflictDescriptionId} className="text-sm leading-relaxed text-on-muted">
+            {t(autosave.status)}
+          </p>
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+            <Button
+              variant="outlined"
+              icon={Download}
+              className="py-2.5 sm:text-sm"
+              onClick={() =>
+                downloadJson(
+                  "workspace-draft.json",
+                  JSON.stringify(
+                    {
+                      designDoc,
+                      model: { format: "cap-c4", version: 1, ...history.present },
+                      repoUrl: repository.repoUrlInput,
+                    },
+                    null,
+                    2,
+                  ),
+                )
+              }
+            >
+              {t("draft.downloadCopy")}
+            </Button>
+            <Button variant="primary" icon={RefreshCw} onClick={() => window.location.reload()}>
+              {t("draft.reloadLatest")}
+            </Button>
+          </div>
+        </Dialog>
       )}
       {!readOnly && !snapshot.groupRequired && deadlineLocked && (
         <FeedbackBanner kind="error" className="mt-4">

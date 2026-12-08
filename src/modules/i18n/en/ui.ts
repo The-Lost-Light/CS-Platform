@@ -124,6 +124,9 @@ export default {
   "draft.saveError": "Could not save. Your edits are still on this page.",
   "draft.reloadLatest": "Load latest version",
   "draft.downloadCopy": "Download my draft",
+  "draft.conflictTitle": "Workspace version conflict",
+  "draft.accessLostTitle": "Workspace access changed",
+  "draft.sessionTitle": "Sign-in status changed",
   "draft.conflict":
     "These edits overlap with a newer version. Download your local draft before loading the latest version.",
   "draft.invalidRepo": "Enter a GitHub repository URL or owner/repository, or leave it empty.",

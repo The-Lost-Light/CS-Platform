@@ -50,6 +50,11 @@ export {
 export { FeedbackBanner, type FeedbackBannerProps, type FeedbackKind } from "./FeedbackBanner";
 export { Dialog, FormDialog, type DialogProps, type FormDialogProps } from "./Dialog";
 export {
+  DropdownSelect,
+  type DropdownSelectOption,
+  type DropdownSelectProps,
+} from "./DropdownSelect";
+export {
   FormField,
   SelectField,
   TextInput,

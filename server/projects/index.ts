@@ -7,7 +7,12 @@ import {
   workspaceSubjects,
   type StoredProjectData,
 } from "@db/schema";
-import type { Project, ProjectAttachment, ProjectWorkspaceStatus } from "@modules/projects";
+import type {
+  Project,
+  ProjectAttachment,
+  ProjectMode,
+  ProjectWorkspaceStatus,
+} from "@modules/projects";
 import { hasDatabaseError, isUniqueViolation } from "@server/errors";
 import { membershipGroup } from "@server/groups";
 import { EMPTY_GROUP_SUMMARY, type GroupSummary } from "@shared/courseGroups";
@@ -21,7 +26,6 @@ export { downloadProjectAttachment } from "./attachments";
 export { readProjectInput } from "./input";
 
 function catalogWorkspaces(userId: string) {
-  const subject = sql`(SELECT CASE WHEN ${userTable.role} = 'admin' THEN ${userTable.id} ELSE ${membershipGroup(userId)} END FROM ${userTable} WHERE ${userTable.id} = ${userId})`;
   return db
     .select({
       groupId: workspaceSubjects.groupId,
@@ -29,8 +33,17 @@ function catalogWorkspaces(userId: string) {
       updatedAt: workspaces.updatedAt,
     })
     .from(workspaceSubjects)
-    .leftJoin(workspaces, eq(workspaces.userId, workspaceSubjects.id))
-    .where(eq(workspaceSubjects.id, subject));
+    .innerJoin(workspaces, eq(workspaces.userId, workspaceSubjects.id))
+    .where(
+      sql`(${workspaceSubjects.id} = ${userId} AND (
+        EXISTS (SELECT 1 FROM ${userTable} WHERE ${userTable.id} = ${userId} AND ${userTable.role} = 'admin')
+        OR EXISTS (SELECT 1 FROM ${projects} WHERE ${projects.id} = ${workspaces.projectId} AND json_extract(${projects.data}, '$.mode') = 'personal')
+      )) OR (${workspaceSubjects.id} = ${membershipGroup(userId)} AND NOT EXISTS (
+        SELECT 1 FROM ${userTable} WHERE ${userTable.id} = ${userId} AND ${userTable.role} = 'admin'
+      ) AND EXISTS (
+        SELECT 1 FROM ${projects} WHERE ${projects.id} = ${workspaces.projectId} AND json_extract(${projects.data}, '$.mode') = 'group'
+      ))`,
+    );
 }
 
 function groupSummaryQuery(userId: string) {
@@ -89,6 +102,7 @@ function toStoredProjectData(project: Omit<Project, "index" | "attachments">) {
   return {
     id: project.id,
     revision: project.revision,
+    mode: project.mode,
     title: project.title,
     dueDate: project.dueDate,
     points: project.points,
@@ -138,6 +152,7 @@ function assembleCatalog(
     id,
     index: idx + 1,
     revision: data.revision ?? 0,
+    mode: data.mode,
     title: data.title,
     dueDate: data.dueDate,
     points: data.points,
@@ -184,7 +199,7 @@ export async function listCatalog(userId?: string) {
   const groupSummary = assembleGroupSummary(summaryRows);
   return {
     projects: catalog,
-    groupId: groupSummary.myGroup?.id ?? userWorkspaces[0]?.groupId ?? null,
+    groupId: groupSummary.myGroup?.id ?? null,
     groupSummary,
     workspaceStatuses: collectWorkspaceStatuses(catalog, userWorkspaces),
   };
@@ -197,6 +212,7 @@ function catalogSummaryQueries() {
         id: projects.id,
         index: projects.index,
         revision: sql<number>`COALESCE(json_extract(${projects.data}, '$.revision'), 0)`,
+        mode: sql<ProjectMode>`json_extract(${projects.data}, '$.mode')`,
         title: sql<string>`json_extract(${projects.data}, '$.title')`,
         dueDate: sql<string>`json_extract(${projects.data}, '$.dueDate')`,
         points: sql<number>`json_extract(${projects.data}, '$.points')`,
@@ -229,6 +245,7 @@ export async function listCatalogSummary(userId?: string) {
     id: row.id,
     index: idx + 1,
     revision: row.revision,
+    mode: row.mode,
     title: row.title ?? "",
     dueDate: row.dueDate ?? "",
     points: Number(row.points ?? 0),
@@ -238,7 +255,7 @@ export async function listCatalogSummary(userId?: string) {
   const groupSummary = userId ? assembleGroupSummary(summaryRows) : EMPTY_GROUP_SUMMARY;
   return {
     projects: catalog,
-    groupId: groupSummary.myGroup?.id ?? userWorkspaces[0]?.groupId ?? null,
+    groupId: groupSummary.myGroup?.id ?? null,
     groupSummary,
     workspaceStatuses: userId ? collectWorkspaceStatuses(catalog, userWorkspaces) : {},
   };
@@ -268,12 +285,23 @@ export async function getProjectById(id: string): Promise<Project | null> {
     id: row.id,
     index: row.index,
     revision: row.data.revision ?? 0,
+    mode: row.data.mode,
     title: row.data.title,
     dueDate: row.data.dueDate,
     points: row.data.points,
     content: row.data.content,
     attachments: files,
   };
+}
+
+export async function getProjectMode(id: string): Promise<ProjectMode | null> {
+  if (!id) return null;
+  const [row] = await db
+    .select({ mode: sql<ProjectMode>`json_extract(${projects.data}, '$.mode')` })
+    .from(projects)
+    .where(and(eq(projects.id, id), eq(projects.deleted, false)))
+    .limit(1);
+  return row ? row.mode : null;
 }
 
 export async function getProjectDeadline(id: string): Promise<{ dueDate: string } | null> {

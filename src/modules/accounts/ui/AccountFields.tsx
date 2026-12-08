@@ -34,14 +34,19 @@ export function AccountRoleField({
   isSelf?: boolean;
 }) {
   const { t } = useI18n();
+  const fieldId = useId();
   return (
-    <FormField label={t("auth.roleLabel")}>
-      <SelectField name="role" defaultValue={role ?? "user"}>
-        <option value="user" disabled={isSelf}>
-          {t("auth.roles.student")}
-        </option>
-        <option value="admin">{t("admin.role")}</option>
-      </SelectField>
+    <FormField label={t("auth.roleLabel")} htmlFor={fieldId}>
+      <SelectField
+        id={fieldId}
+        name="role"
+        defaultValue={role === "admin" ? "admin" : "user"}
+        menuAriaLabel={t("auth.roleLabel")}
+        options={[
+          { value: "user", label: t("auth.roles.student"), disabled: isSelf },
+          { value: "admin", label: t("admin.role") },
+        ]}
+      />
     </FormField>
   );
 }

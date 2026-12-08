@@ -60,7 +60,11 @@ function seedProjects(count: number) {
   );
   return Array.from({ length: count }, (_, i) => {
     const id = "p" + (i + 1);
-    insert.run(id, i + 1, JSON.stringify({ id, title: id, dueDate: "", points: 1, content: "" }));
+    insert.run(
+      id,
+      i + 1,
+      JSON.stringify({ id, mode: "personal", title: id, dueDate: "", points: 1, content: "" }),
+    );
     return id;
   });
 }
@@ -97,6 +101,15 @@ test("concurrent project edits preserve the winning fields, attachments and chun
   assert.ok(next && next !== "conflict");
   assert.strictEqual(next.revision, 2);
   assert.deepEqual(next.attachments, winner.attachments);
+  assert.strictEqual(
+    await saveProject(
+      { project: { ...next, mode: "group" }, retained: next.attachments, uploads: [] },
+      "teacher",
+      next,
+    ),
+    "conflict",
+  );
+  assert.strictEqual((await getProjectById(id))?.mode, "personal");
   assert.isTrue(await deleteProject(id));
   assert.isUndefined(await saveProject(edits[0], "teacher", next));
   assert.strictEqual(sqlite.prepare("SELECT count(*) AS n FROM project_attachment").get()?.n, 1);

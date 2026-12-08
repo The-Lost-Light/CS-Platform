@@ -1,6 +1,6 @@
 import type { DesignTab } from "@modules/c4-editor";
 import { useI18n } from "@modules/i18n";
-import { formatTaipeiDateTime } from "@modules/projects";
+import { formatTaipeiDateTime, type ProjectMode } from "@modules/projects";
 import type { DesignSession, SessionDocument, DesignVersion } from "@modules/workspace-model";
 import { Button, Card, Chip, EmptyState, IconBadge, LoadingPanel, Panel } from "@shared/ui";
 import { ArrowRight, CalendarClock, FileText, Network } from "lucide-react";
@@ -41,6 +41,7 @@ export function HistoryDashboard({
   firstDiagram,
   loading,
   dueDate,
+  projectMode = "group",
   onOpenTab,
 }: {
   sessions: DesignSession[];
@@ -51,13 +52,17 @@ export function HistoryDashboard({
   firstDiagram: DesignVersion | null;
   loading: boolean;
   dueDate?: string;
+  projectMode?: ProjectMode;
   onOpenTab?: (tab: DesignTab) => void;
 }) {
   const { t } = useI18n();
+  const isPersonal = projectMode === "personal";
   if (!sessions.length) {
     return (
       <Card as="section" className="p-6">
-        <EmptyState>{t("history.dashboard.empty")}</EmptyState>
+        <EmptyState>
+          {t(isPersonal ? "history.dashboard.studentEmpty" : "history.dashboard.empty")}
+        </EmptyState>
       </Card>
     );
   }
@@ -155,7 +160,9 @@ export function HistoryDashboard({
           </div>
 
           {!readmeEntries.length ? (
-            <p className="text-sm text-on-muted">{t("history.empty", { document: "README.md" })}</p>
+            <p className="text-sm text-on-muted">
+              {t(isPersonal ? "history.studentEmpty" : "history.empty", { document: "README.md" })}
+            </p>
           ) : loading || !latestReadme ? (
             <LoadingPanel label={t("common.loading")} />
           ) : (
@@ -220,7 +227,9 @@ export function HistoryDashboard({
           </div>
 
           {!diagramEntries.length ? (
-            <p className="text-sm text-on-muted">{t("history.empty", { document: "C4 Model" })}</p>
+            <p className="text-sm text-on-muted">
+              {t(isPersonal ? "history.studentEmpty" : "history.empty", { document: "C4 Model" })}
+            </p>
           ) : loading || !latestC4 ? (
             <LoadingPanel label={t("common.loading")} />
           ) : (

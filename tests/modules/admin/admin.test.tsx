@@ -95,6 +95,16 @@ test("project creation opens in a cancellable dialog and constrains inputs", () 
   assert.match(html, /<dialog\b[^>]*aria-labelledby=/);
   assert.ok(html.includes("Cancel"));
   assert.match(html, /<input(?=[^>]*name="title")(?=[^>]*required)[^>]*>/);
+  assert.ok(!html.includes("<select"));
+  assert.match(
+    html,
+    /<input(?=[^>]*type="hidden")(?=[^>]*name="mode")(?=[^>]*value="personal")[^>]*>/,
+  );
+  assert.match(
+    html,
+    /<button(?=[^>]*aria-haspopup="menu")(?=[^>]*aria-required="true")[^>]*>[\s\S]*?Personal[\s\S]*?lucide-chevron-down/,
+  );
+  assert.ok(html.includes("Project type cannot be changed after creation."));
   assert.ok(!html.includes('name="codeName"'));
   assert.ok(!html.includes('name="index"'));
   assert.match(html, /type="datetime-local"/);
@@ -117,6 +127,11 @@ test("project editor prepopulates the selected project and preserves its identif
   assert.ok(html.includes("Edit project"));
   assert.match(html, /<dialog\b[^>]*aria-labelledby=/);
   assert.ok(html.includes('value="Editable example"'));
+  assert.ok(html.includes("Project type"));
+  assert.ok(html.includes("Group"));
+  assert.ok(html.includes("Project type cannot be changed after creation."));
+  assert.ok(!html.includes('name="mode"'));
+  assert.ok(!html.includes("<select"));
   assert.ok(html.includes("Save changes"));
   assert.ok(html.includes("Cancel"));
   assert.ok(!html.includes('name="id"'));
@@ -136,6 +151,9 @@ test("ProjectList renders the Index header, drag handles, and sequential index b
       </I18nProvider>,
     );
     assert.ok(html.includes(">Index<"));
+    assert.ok(html.includes(">Project type<"));
+    assert.ok(html.includes(">Group<"));
+    assert.ok(html.includes(">Personal<"));
     assert.ok(html.includes('class="ui-code-badge">1</span>'));
     assert.ok(html.includes('class="ui-code-badge">2</span>'));
     assert.ok(html.includes("lucide-grip-vertical"));
@@ -339,23 +357,35 @@ test("account editor has a password action in the header and role controls for a
     const header = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1] ?? "";
     assert.ok(header.includes("Edit account"));
     assert.ok(header.includes("Change password"));
+    assert.ok(!html.includes("<select"));
     assert.strictEqual(html.includes('name="role"'), Boolean(management));
+    assert.strictEqual(html.includes('aria-haspopup="menu"'), Boolean(management));
     if (management) {
-      const studentOption = html.match(/<option[^>]*value="user"[^>]*>/)?.[0];
-      assert.ok(studentOption);
-      assert.strictEqual(studentOption.includes("disabled"), management.isSelf);
+      const expectedValue = management.role === "admin" ? "admin" : "user";
+      const expectedLabel = management.role === "admin" ? "Administrator" : "Student";
+      assert.match(
+        html,
+        new RegExp(
+          `<input(?=[^>]*type="hidden")(?=[^>]*name="role")(?=[^>]*value="${expectedValue}")[^>]*>`,
+        ),
+      );
+      const roleButton = html.match(
+        /<button\b[^>]*aria-haspopup="menu"[^>]*>[\s\S]*?<\/button>/,
+      )?.[0];
+      assert.ok(roleButton);
+      assert.ok(roleButton.includes(expectedLabel));
     }
   }
 });
 
-test("only administrators see the Group submissions entry for each project on HomeDashboard", () => {
-  const project = sampleProjects[0];
+test("only administrators see the Group and Student submissions entry for each project on HomeDashboard", () => {
+  const [groupProject, personalProject] = sampleProjects;
   for (const role of ["admin", "user"]) {
     const html = renderToStaticMarkup(
       <I18nProvider initialLanguage="en">
         <SettingsProvider>
           <HomeDashboard
-            projects={[project]}
+            projects={[groupProject, personalProject]}
             onOpenProject={() => {}}
             currentUser={{ name: "Test", studentId: "test@example.com", role }}
           />
@@ -363,17 +393,29 @@ test("only administrators see the Group submissions entry for each project on Ho
       </I18nProvider>,
     );
     assert.strictEqual(
-      html.includes(`href="/projects/${encodeURIComponent(project.id)}?groups=1"`),
+      html.includes(`href="/projects/${encodeURIComponent(groupProject.id)}?groups=1"`),
       role === "admin",
     );
-    assert.ok(!html.includes(`href="/groups?project=${encodeURIComponent(project.id)}"`));
+    assert.strictEqual(
+      html.includes(`href="/projects/${encodeURIComponent(personalProject.id)}?students=1"`),
+      role === "admin",
+    );
+    assert.ok(!html.includes(`href="/groups?project=${encodeURIComponent(groupProject.id)}"`));
     assert.strictEqual(html.includes(">Group submissions<"), role === "admin");
+    assert.strictEqual(html.includes(">Student submissions<"), role === "admin");
+    const groupRow = html.slice(
+      html.indexOf(`href="/projects/${encodeURIComponent(groupProject.id)}"`),
+      html.indexOf(`href="/projects/${encodeURIComponent(personalProject.id)}"`),
+    );
+    assert.ok(groupRow.includes(">Group<"));
+    const personalRow = html.slice(
+      html.indexOf(`href="/projects/${encodeURIComponent(personalProject.id)}"`),
+    );
+    assert.ok(!personalRow.includes(">Personal<"));
     if (role === "admin") {
-      const projectRow = html.slice(
-        html.indexOf(`href="/projects/${encodeURIComponent(project.id)}"`),
-      );
+      assert.ok(groupRow.indexOf(">Group submissions<") < groupRow.indexOf("lucide-chevron-right"));
       assert.ok(
-        projectRow.indexOf(">Group submissions<") < projectRow.indexOf("lucide-chevron-right"),
+        personalRow.indexOf(">Student submissions<") < personalRow.indexOf("lucide-chevron-right"),
       );
     }
   }

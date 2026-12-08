@@ -1,13 +1,16 @@
 export {
   type Project,
   type ProjectAttachment,
+  type ProjectMode,
   type ProjectWorkspaceStatus,
+  PROJECT_MODES,
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_BYTES,
   MAX_CONTENT_LENGTH,
   PROJECT_FIELD_LIMITS,
   MAX_PROJECT_POINTS,
   attachmentsWithinLimit,
+  isProjectMode,
 } from "./model/project";
 export {
   DUE_SOON_WINDOW_MS,

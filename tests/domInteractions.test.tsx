@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { EditAccountDialog } from "@modules/accounts";
 import { AdminPage } from "@modules/admin";
 import { useC4ModelFile } from "@modules/c4-editor";
 import { HomeDashboard, ProjectCatalogProvider, useProjectCatalog } from "@modules/catalog";
@@ -188,6 +189,89 @@ test("unmounting ProjectWorkspace flushes pending changes via keepalive and upda
     row.querySelector('a[href^="/projects/"]'),
   );
   assert.ok(switchedRows[0]?.textContent?.includes("Not started"));
+
+  const personalProject = sampleProjects[1];
+  const emptyPersonalSnapshot: WorkspaceSnapshot = {
+    accountId: "acc-1",
+    revision: null,
+    updatedAt: null,
+    draft: null,
+  };
+  function PersonalHarness() {
+    const [activeProject, setActiveProject] = useState<Project | null>(null);
+    const { projects, workspaceStatuses, markWorkspaceSaved } = useProjectCatalog();
+    return activeProject ? (
+      <ProjectWorkspace
+        project={activeProject}
+        snapshot={emptyPersonalSnapshot}
+        actorId="acc-1"
+        initialActiveTab="design"
+        initialDesignTab="readme"
+        now={1_790_000_000_000}
+        closeHref="/"
+        onClose={() => setActiveProject(null)}
+        onWorkspaceSaved={markWorkspaceSaved}
+      />
+    ) : (
+      <HomeDashboard
+        projects={projects}
+        workspaceStatuses={workspaceStatuses}
+        currentUser={student}
+        now={1_790_000_000_000}
+        onOpenProject={(selected) => setActiveProject(selected)}
+      />
+    );
+  }
+  const personalPage = (groupId: string) => (
+    <I18nProvider initialLanguage="en">
+      <SettingsProvider>
+        <ProjectCatalogProvider
+          userId="acc-1"
+          initialCatalog={{
+            userId: "acc-1",
+            groupId,
+            hasContent: true,
+            projects: sampleProjects,
+            workspaceStatuses: {},
+          }}
+        >
+          <PersonalHarness />
+        </ProjectCatalogProvider>
+      </SettingsProvider>
+    </I18nProvider>
+  );
+  const personalMounted = mount(personalPage("group-a"));
+  const personalLink = personalMounted.host.querySelector(
+    `a[href="/projects/${encodeURIComponent(personalProject.id)}"]`,
+  );
+  assert.ok(personalLink instanceof HTMLAnchorElement);
+  act(() => {
+    personalLink.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+  });
+  const personalTextarea = personalMounted.host.querySelector("textarea");
+  assert.ok(personalTextarea instanceof HTMLTextAreaElement);
+  setTextareaValue(personalTextarea, "# Personal notes");
+  const personalCloseLink = personalMounted.host.querySelector('a[href="/"]');
+  assert.ok(personalCloseLink instanceof HTMLAnchorElement);
+  await act(async () => {
+    personalCloseLink.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    await Promise.resolve();
+  });
+  assert.strictEqual(fetchMock.mock.calls.length, 2);
+  const [personalReqUrl] = fetchMock.mock.calls[1];
+  assert.strictEqual(
+    personalReqUrl,
+    `/api/projects/${encodeURIComponent(personalProject.id)}/workspace`,
+  );
+  personalMounted.rerender(personalPage("group-b"));
+  const personalRowsAfterGroupChange = Array.from(
+    personalMounted.host.querySelectorAll(".ui-list-row"),
+  ).filter((row) => row.querySelector('a[href^="/projects/"]'));
+  assert.ok(personalRowsAfterGroupChange[1]?.textContent?.includes("Saved"));
 });
 
 test("SegmentedControl supports roving keyboard navigation across tabs", () => {
@@ -1007,5 +1091,225 @@ test("students without a group see group-required prompt and cannot edit or sche
     assert.isEmpty(fetchMock.mock.calls);
   } finally {
     vi.useRealTimers();
+  }
+});
+
+test("SelectField and AccountRoleField support keyboard navigation, disabled items, FormData submission, and Escape inside FormDialog", () => {
+  const onDismiss = vi.fn();
+  const { host, rerender } = mount(
+    <I18nProvider initialLanguage="en">
+      <EditAccountDialog
+        account={{ name: "Ada", email: "ada@example.com" }}
+        management={{ id: "1", role: "admin", isSelf: true }}
+        onDismiss={onDismiss}
+        onSaved={() => {}}
+      />
+    </I18nProvider>,
+  );
+
+  const dialog = host.querySelector("dialog")!;
+  const trigger = dialog.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+  const hiddenInput = dialog.querySelector<HTMLInputElement>('input[type="hidden"][name="role"]')!;
+  const form = dialog.querySelector("form")!;
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(hiddenInput.value, "admin");
+  assert.equal(new FormData(form).get("role"), "admin");
+
+  trigger.focus();
+  act(() => {
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+  });
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+
+  const menu = dialog.querySelector<HTMLElement>('[role="menu"]')!;
+  const options = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+  assert.equal(options.length, 2);
+  assert.isTrue(options[0].disabled);
+  assert.isFalse(options[1].disabled);
+  assert.equal(options[1].getAttribute("aria-checked"), "true");
+  assert.equal(document.activeElement, options[1]);
+
+  act(() => {
+    options[1].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+  });
+  assert.equal(document.activeElement, options[1]);
+
+  act(() => {
+    options[0].click();
+  });
+  assert.ok(dialog.querySelector('[role="menu"]'));
+  assert.equal(hiddenInput.value, "admin");
+
+  const escapeEvent = new KeyboardEvent("keydown", {
+    key: "Escape",
+    bubbles: true,
+    cancelable: true,
+  });
+  act(() => {
+    menu.dispatchEvent(escapeEvent);
+  });
+  assert.isTrue(escapeEvent.defaultPrevented);
+  assert.isNull(dialog.querySelector('[role="menu"]'));
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(document.activeElement, trigger);
+  assert.equal(onDismiss.mock.calls.length, 0);
+
+  act(() => {
+    trigger.click();
+  });
+  assert.ok(dialog.querySelector('[role="menu"]'));
+  act(() => {
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  });
+  assert.isNull(dialog.querySelector('[role="menu"]'));
+
+  rerender(
+    <I18nProvider initialLanguage="en">
+      <EditAccountDialog
+        key="bob"
+        account={{ name: "Bob", email: "bob@example.com" }}
+        management={{ id: "2", role: "user", isSelf: false }}
+        onDismiss={onDismiss}
+        onSaved={() => {}}
+      />
+    </I18nProvider>,
+  );
+
+  const nextDialog = host.querySelector("dialog")!;
+  const nextTrigger = nextDialog.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+  const nextHiddenInput = nextDialog.querySelector<HTMLInputElement>(
+    'input[type="hidden"][name="role"]',
+  )!;
+  const nextForm = nextDialog.querySelector("form")!;
+
+  act(() => {
+    nextTrigger.click();
+  });
+  const nextOptions = Array.from(
+    nextDialog.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
+  );
+  assert.isFalse(nextOptions[0].disabled);
+  assert.isFalse(nextOptions[1].disabled);
+  assert.equal(document.activeElement, nextOptions[0]);
+
+  act(() => {
+    nextOptions[0].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+  });
+  assert.equal(document.activeElement, nextOptions[1]);
+
+  act(() => {
+    nextOptions[1].click();
+  });
+  assert.isNull(nextDialog.querySelector('[role="menu"]'));
+  assert.equal(document.activeElement, nextTrigger);
+  assert.include(nextTrigger.textContent, "Administrator");
+  assert.equal(nextHiddenInput.value, "admin");
+  assert.equal(new FormData(nextForm).get("role"), "admin");
+
+  const origShowPopover = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "showPopover");
+  const origHidePopover = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "hidePopover");
+  const showPopoverSpy = vi.fn();
+  const hidePopoverSpy = vi.fn();
+  Object.defineProperty(HTMLElement.prototype, "showPopover", {
+    configurable: true,
+    writable: true,
+    value: showPopoverSpy,
+  });
+  Object.defineProperty(HTMLElement.prototype, "hidePopover", {
+    configurable: true,
+    writable: true,
+    value: hidePopoverSpy,
+  });
+
+  try {
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this === nextDialog) {
+          return {
+            top: 100,
+            bottom: 520,
+            left: 200,
+            right: 640,
+            width: 440,
+            height: 420,
+            x: 200,
+            y: 100,
+            toJSON: () => ({}),
+          };
+        }
+        if (this === nextTrigger) {
+          return {
+            top: 430,
+            bottom: 472,
+            left: 224,
+            right: 616,
+            width: 392,
+            height: 42,
+            x: 224,
+            y: 430,
+            toJSON: () => ({}),
+          };
+        }
+        if (this.getAttribute("role") === "menu") {
+          return {
+            top: 0,
+            bottom: 96,
+            left: 0,
+            right: 392,
+            width: 392,
+            height: 96,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+          };
+        }
+        return {
+          top: 0,
+          bottom: 0,
+          left: 0,
+          right: 0,
+          width: 0,
+          height: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        };
+      });
+
+    act(() => {
+      nextTrigger.click();
+    });
+
+    const popoverMenu = nextDialog.querySelector<HTMLElement>('[role="menu"]')!;
+    assert.equal(showPopoverSpy.mock.calls.length, 1);
+    assert.equal(popoverMenu.getAttribute("popover"), "manual");
+    assert.equal(popoverMenu.style.position, "fixed");
+    assert.equal(popoverMenu.style.top, "480px");
+    assert.equal(popoverMenu.style.left, "224px");
+    assert.equal(popoverMenu.style.width, "392px");
+
+    act(() => {
+      nextTrigger.click();
+    });
+    assert.equal(hidePopoverSpy.mock.calls.length, 1);
+    rectSpy.mockRestore();
+  } finally {
+    if (origShowPopover) {
+      Object.defineProperty(HTMLElement.prototype, "showPopover", origShowPopover);
+    } else {
+      delete (HTMLElement.prototype as { showPopover?: unknown }).showPopover;
+    }
+    if (origHidePopover) {
+      Object.defineProperty(HTMLElement.prototype, "hidePopover", origHidePopover);
+    } else {
+      delete (HTMLElement.prototype as { hidePopover?: unknown }).hidePopover;
+    }
   }
 });

@@ -1,10 +1,12 @@
-import { ChevronDown, type LucideIcon } from "lucide-react";
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import type { LucideIcon } from "lucide-react";
+import type { InputHTMLAttributes, ReactNode } from "react";
 
 import { cn } from "./cn";
+import { DropdownSelect, type DropdownSelectOption } from "./DropdownSelect";
 
 export interface FormFieldProps {
   label: ReactNode;
+  htmlFor?: string;
   help?: ReactNode;
   helpId?: string;
   externalHelp?: boolean;
@@ -14,21 +16,32 @@ export interface FormFieldProps {
 
 export function FormField({
   label,
+  htmlFor,
   help,
   helpId,
   externalHelp = false,
   className,
   children,
 }: FormFieldProps) {
-  const field = (
-    <label className={cn("ui-field-label space-y-1.5", !(help && externalHelp) && className)}>
+  const helpNode = help && !externalHelp && (
+    <span id={helpId} className="ui-field-help">
+      {help}
+    </span>
+  );
+  const labelWrapClass = cn("ui-field-label space-y-1.5", !(help && externalHelp) && className);
+  const field = htmlFor ? (
+    <div className={labelWrapClass}>
+      <label htmlFor={htmlFor} className="block">
+        {label}
+      </label>
+      {children}
+      {helpNode}
+    </div>
+  ) : (
+    <label className={labelWrapClass}>
       <span>{label}</span>
       {children}
-      {help && !externalHelp && (
-        <span id={helpId} className="ui-field-help">
-          {help}
-        </span>
-      )}
+      {helpNode}
     </label>
   );
 
@@ -100,26 +113,40 @@ export function TextInput({
   );
 }
 
-export interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
+export interface SelectFieldProps<T extends string = string> {
+  id?: string;
+  name?: string;
+  value?: T;
+  defaultValue?: T;
+  onChange?: (value: T) => void;
+  options: readonly DropdownSelectOption<T>[];
+  disabled?: boolean;
+  required?: boolean;
+  initialOpen?: boolean;
+  ariaLabel?: string;
+  menuAriaLabel?: string;
   wrapperClassName?: string;
+  className?: string;
+  menuClassName?: string;
 }
 
-export function SelectField({ wrapperClassName, className, children, ...props }: SelectFieldProps) {
+export function SelectField<T extends string = string>({
+  wrapperClassName,
+  className,
+  menuClassName,
+  ...props
+}: SelectFieldProps<T>) {
   return (
-    <div className={cn("relative", wrapperClassName)}>
-      <select
-        className={cn(
-          "peer ui-input appearance-none pr-10 cursor-pointer disabled:cursor-default",
-          className,
-        )}
-        {...props}
-      >
-        {children}
-      </select>
-      <ChevronDown
-        aria-hidden="true"
-        className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-on-subtle peer-disabled:opacity-55"
-      />
-    </div>
+    <DropdownSelect
+      {...props}
+      matchTriggerWidth
+      wrapperClassName={wrapperClassName}
+      triggerClassName={cn(
+        "ui-input flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-default",
+        className,
+      )}
+      triggerOpenClassName="bg-surface-elevated border-primary ring-2 ring-primary/25"
+      menuClassName={cn("w-full", menuClassName)}
+    />
   );
 }

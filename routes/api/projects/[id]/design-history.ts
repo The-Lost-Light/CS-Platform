@@ -1,10 +1,12 @@
 import { isAdmin, isInactiveUser } from "@server/access";
+import { getProjectMode } from "@server/projects";
 import {
   groupHistoryAvailable,
   latestDesignVersion,
   listDesignChanges,
   listDesignSessions,
   readDesignVersion,
+  studentHistoryAvailable,
 } from "@server/workspaces";
 import { defineHandler } from "void";
 import { requireAuth } from "void/auth";
@@ -16,9 +18,25 @@ export const GET = defineHandler(async (c) => {
   if (!isAdmin(user)) return c.json({ error: "forbidden" }, 403);
   const projectId = c.req.param("id") ?? "";
   const group = c.req.query("groupId");
-  if (c.req.query("userId") !== undefined || !group) return c.json({ error: "invalid" }, 400);
-  if (!group.startsWith("group-") || !(await groupHistoryAvailable(group, projectId))) {
-    return c.notFound();
+  const accountId = c.req.query("userId");
+  if ((group !== undefined && accountId !== undefined) || (!group && !accountId)) {
+    return c.json({ error: "invalid" }, 400);
+  }
+  const mode = await getProjectMode(projectId);
+  if (!mode) return c.notFound();
+  let subjectId: string;
+  if (mode === "group") {
+    if (!group) return c.json({ error: "invalid" }, 400);
+    if (!group.startsWith("group-") || !(await groupHistoryAvailable(group, projectId))) {
+      return c.notFound();
+    }
+    subjectId = group;
+  } else {
+    if (!accountId) return c.json({ error: "invalid" }, 400);
+    if (accountId.startsWith("group-") || !(await studentHistoryAvailable(accountId, projectId))) {
+      return c.notFound();
+    }
+    subjectId = accountId;
   }
   const requested = c.req.query("version");
   const changesAfter = c.req.query("changesAfter");
@@ -33,14 +51,14 @@ export const GET = defineHandler(async (c) => {
     )
       return c.json({ error: "invalid" }, 400);
     return sessionsAfter !== undefined
-      ? c.json(await listDesignSessions(group, projectId, Number(after)))
-      : c.json(await listDesignChanges(group, projectId, Number(after)));
+      ? c.json(await listDesignSessions(subjectId, projectId, Number(after)))
+      : c.json(await listDesignChanges(subjectId, projectId, Number(after)));
   }
   if (requested === undefined)
-    return c.json({ total: await latestDesignVersion(group, projectId) });
+    return c.json({ total: await latestDesignVersion(subjectId, projectId) });
   const version = Number(requested);
   if (!/^[1-9]\d*$/.test(requested) || !Number.isSafeInteger(version))
     return c.json({ error: "invalid" }, 400);
-  const content = await readDesignVersion(group, projectId, version);
+  const content = await readDesignVersion(subjectId, projectId, version);
   return content ? c.json(content) : c.notFound();
 });

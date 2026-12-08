@@ -1,6 +1,7 @@
 export {
   commitWorkspace,
   listGroupWorkspaces,
+  listStudentWorkspaces,
   loadWorkspace,
   readWorkspaceHead,
   loadWorkspaceWriteContext,
@@ -14,5 +15,6 @@ export {
   listDesignSessions,
   readDesignVersion,
   groupHistoryAvailable,
+  studentHistoryAvailable,
 } from "./history";
 export { readWorkspaceInput } from "./input";

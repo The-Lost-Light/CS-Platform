@@ -116,7 +116,7 @@ function seedProjects(sqlite: ReturnType<typeof createMigratedDb>) {
   insertProject.run(
     "proj-a",
     3,
-    JSON.stringify({ id: "proj-a", title: "Project A", ...baseProject }),
+    JSON.stringify({ id: "proj-a", mode: "group", title: "Project A", ...baseProject }),
     "admin-1",
     2000,
     0,
@@ -124,7 +124,7 @@ function seedProjects(sqlite: ReturnType<typeof createMigratedDb>) {
   insertProject.run(
     "proj-b",
     4,
-    JSON.stringify({ id: "proj-b", title: "Project B", ...baseProject }),
+    JSON.stringify({ id: "proj-b", mode: "personal", title: "Project B", ...baseProject }),
     "admin-1",
     1000,
     0,
@@ -134,6 +134,7 @@ function seedProjects(sqlite: ReturnType<typeof createMigratedDb>) {
     5,
     JSON.stringify({
       id: "proj-empty",
+      mode: "personal",
       title: "Project Empty",
       ...baseProject,
     }),
@@ -146,6 +147,7 @@ function seedProjects(sqlite: ReturnType<typeof createMigratedDb>) {
     6,
     JSON.stringify({
       id: "proj-deleted",
+      mode: "personal",
       title: "Project Deleted",
       ...baseProject,
     }),
@@ -378,6 +380,7 @@ test("saveProject soft-deletes omitted attachments, writes chunks separately, an
     const saved = await saveProject(
       {
         project: {
+          mode: "personal",
           title: "Project Empty",
           dueDate: "2026-12-31 23:59",
           points: 100,
@@ -520,6 +523,7 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
   sqlite.prepare("UPDATE course_project SET data = ? WHERE id = ?").run(
     JSON.stringify({
       id: "proj-a",
+      mode: "group",
       title: "Project A",
       dueDate: "2026-12-31 23:59",
       points: 100,
@@ -538,9 +542,9 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
   );
   sqlite
     .prepare(
-      "INSERT INTO personal_workspace (revision, project_id, user_id, updated_at, history_version) VALUES (?, ?, ?, ?, ?)",
+      "INSERT INTO personal_workspace (revision, project_id, user_id, updated_at, history_version) VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)",
     )
-    .run("rev-1", "proj-a", "group-a", 9999, 0);
+    .run("rev-1", "proj-a", "group-a", 9999, 0, "rev-2", "proj-b", "student-1", 8888, 0);
 
   const capturedSummarySql: SqlQuery[] = [];
   dbState.batch.mockImplementationOnce(async (statements) => {
@@ -557,11 +561,12 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
       .prepare(pSql.sql)
       .all(...toSqliteParams(pSql.params))
       .map((row) => {
-        const [id, index, revision, title, dueDate, points] = Object.values(row);
+        const [id, index, revision, mode, title, dueDate, points] = Object.values(row);
         return {
           id: String(id),
           index: Number(index),
           revision: Number(revision),
+          mode: String(mode),
           title: String(title),
           dueDate: String(dueDate),
           points: Number(points),
@@ -649,6 +654,7 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
       summary.projects.map((p) => ({
         id: p.id,
         index: p.index,
+        mode: p.mode,
         title: p.title,
         dueDate: p.dueDate,
         points: p.points,
@@ -659,6 +665,7 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
         {
           id: "proj-a",
           index: 1,
+          mode: "group",
           title: "Project A",
           dueDate: "2026-12-31 23:59",
           points: 100,
@@ -668,6 +675,7 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
         {
           id: "proj-b",
           index: 2,
+          mode: "personal",
           title: "Project B",
           dueDate: "2026-12-31 23:59",
           points: 100,
@@ -677,6 +685,7 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
         {
           id: "proj-empty",
           index: 3,
+          mode: "personal",
           title: "Project Empty",
           dueDate: "2026-12-31 23:59",
           points: 100,
@@ -687,6 +696,7 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
     );
     assert.deepEqual(summary.workspaceStatuses, {
       "proj-a": { hasWorkspace: true, updatedAt: 9999 },
+      "proj-b": { hasWorkspace: true, updatedAt: 8888 },
     });
 
     const projectA = await getProjectById("proj-a");

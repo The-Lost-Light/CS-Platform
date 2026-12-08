@@ -4,14 +4,14 @@ import { HomeDashboard } from "@modules/catalog";
 
 export default function HomePage() {
   const { currentUser, logout } = useAuth();
-  const { projects, workspaceStatuses, openProject, openGroupProjects } = usePageNavigation();
+  const { projects, workspaceStatuses, openProject, openSubmissions } = usePageNavigation();
   return (
     currentUser && (
       <HomeDashboard
         projects={projects}
         workspaceStatuses={workspaceStatuses}
         onOpenProject={openProject}
-        onOpenGroupProjects={openGroupProjects}
+        onOpenSubmissions={openSubmissions}
         currentUser={currentUser}
         onLogout={logout}
       />

@@ -1,3 +1,10 @@
+export const PROJECT_MODES = ["personal", "group"] as const;
+export type ProjectMode = (typeof PROJECT_MODES)[number];
+
+export function isProjectMode(value: unknown): value is ProjectMode {
+  return value === "personal" || value === "group";
+}
+
 export interface ProjectAttachment {
   id: string;
   name: string;
@@ -13,6 +20,7 @@ export interface Project {
   revision: number;
   id: string;
   index: number;
+  mode: ProjectMode;
   title: string;
   dueDate: string;
   points: number;

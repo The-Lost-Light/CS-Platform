@@ -23,7 +23,7 @@ import {
   isThemePalette,
   resolveTheme,
 } from "@modules/theme";
-import { GroupWorkspaceList, ProjectWorkspace } from "@modules/workspace";
+import { GroupWorkspaceList, ProjectWorkspace, StudentWorkspaceList } from "@modules/workspace";
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, expect, test } from "vite-plus/test";
 
@@ -286,6 +286,21 @@ const screens = {
       onSelectGroup={noop}
     />
   ),
+  studentList: (
+    <StudentWorkspaceList
+      project={sampleProjects[1]}
+      students={[
+        {
+          id: "student-1",
+          name: "Alex Chen",
+          email: "alex@example.com",
+          hasWorkspace: true,
+          updatedAt: 1_790_000_000_000,
+        },
+      ]}
+      onSelectStudent={noop}
+    />
+  ),
 };
 
 for (const [name, screen] of Object.entries(screens)) {
@@ -351,6 +366,8 @@ test("HomeDashboard displays deadlines beneath titles and student status without
   assert.ok(studentHtml.includes("最後更新 2026-11-24 18:30"));
   assert.ok(studentHtml.includes("已逾期"));
   assert.ok(studentHtml.includes("尚未開始"));
+  assert.ok(studentHtml.includes("小組專案"));
+  assert.ok(!studentHtml.includes("個人專案"));
   assert.ok(!studentHtml.includes("配分"));
   assert.ok(!studentHtml.includes(">200<"));
   assert.ok(!studentHtml.includes(">150<"));
@@ -377,6 +394,8 @@ test("HomeDashboard displays deadlines beneath titles and student status without
   assert.ok(!adminHtml.includes("Projects:"));
   assert.ok(adminHtml.includes("Due soon"));
   assert.ok(adminHtml.includes("Group submissions"));
+  assert.ok(adminHtml.includes("Group"));
+  assert.ok(!adminHtml.includes("Personal"));
   assert.ok(!adminHtml.includes("Points"));
   assert.ok(!adminHtml.includes(">Saved<"));
   assert.ok(!adminHtml.includes(">Not started<"));

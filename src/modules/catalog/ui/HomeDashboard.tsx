@@ -32,6 +32,7 @@ import {
   FolderGit2,
   LogOut,
   ShieldCheck,
+  User as UserIcon,
   Users,
 } from "lucide-react";
 
@@ -39,6 +40,7 @@ export function HomeDashboard({
   projects,
   workspaceStatuses,
   onOpenProject,
+  onOpenSubmissions,
   onOpenGroupProjects,
   currentUser,
   onLogout,
@@ -47,6 +49,7 @@ export function HomeDashboard({
   projects: Project[];
   workspaceStatuses?: Record<string, ProjectWorkspaceStatus>;
   onOpenProject: (project: Project) => void;
+  onOpenSubmissions?: (project: Project) => void;
   onOpenGroupProjects?: (project: Project) => void;
   currentUser: User;
   onLogout?: () => void | Promise<void>;
@@ -136,6 +139,11 @@ export function HomeDashboard({
                       <span className="text-base sm:text-lg font-semibold text-on-surface group-hover:text-primary truncate transition-colors">
                         {proj.title}
                       </span>
+                      {proj.mode === "group" && (
+                        <Chip variant="secondary" size="sm" icon={Users}>
+                          <span>{t("project.mode.group")}</span>
+                        </Chip>
+                      )}
                       {!isAdmin &&
                         (status?.hasWorkspace ? (
                           <>
@@ -203,19 +211,26 @@ export function HomeDashboard({
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                   {isAdmin && (
                     <ButtonLink
-                      href={`/projects/${encodeURIComponent(proj.id)}?groups=1`}
+                      href={`/projects/${encodeURIComponent(proj.id)}?${proj.mode === "group" ? "groups=1" : "students=1"}`}
                       variant="tonal"
-                      icon={Users}
+                      icon={proj.mode === "group" ? Users : UserIcon}
                       iconClassName="w-3.5 h-3.5"
                       className="px-3.5 py-2 shrink-0"
                       onClick={(event) => {
-                        if (onOpenGroupProjects && isPlainLeftClick(event)) {
+                        const openSubmissions = onOpenSubmissions ?? onOpenGroupProjects;
+                        if (openSubmissions && isPlainLeftClick(event)) {
                           event.preventDefault();
-                          onOpenGroupProjects(proj);
+                          openSubmissions(proj);
                         }
                       }}
                     >
-                      <span>{t("home.viewGroupProjects")}</span>
+                      <span>
+                        {t(
+                          proj.mode === "group"
+                            ? "home.viewGroupProjects"
+                            : "home.viewStudentProjects",
+                        )}
+                      </span>
                     </ButtonLink>
                   )}
                   <ChevronIndicator />

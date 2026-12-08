@@ -1,3 +1,4 @@
+import type { ProjectMode } from "@modules/projects";
 import {
   appendDesignSession,
   type DesignSession,
@@ -5,6 +6,7 @@ import {
   type DesignVersion,
   type GroupWorkspaceSummary,
   type SaveBatch,
+  type StudentWorkspaceSummary,
   type WorkspaceSnapshot,
 } from "@modules/workspace-model";
 import { isRecord } from "@shared/isRecord";
@@ -28,9 +30,12 @@ export async function loadSnapshot(
   accountId: string,
   signal: AbortSignal,
   actorId = accountId,
+  mode: ProjectMode = "group",
 ) {
   const params = new URLSearchParams();
-  if (actorId !== accountId) params.set("groupId", accountId);
+  if (actorId !== accountId) {
+    params.set(mode === "group" ? "groupId" : "userId", accountId);
+  }
   const query = params.size ? "?" + params.toString() : "";
   const response = await fetch(workspaceUrl(projectId) + query, {
     cache: "no-store",
@@ -77,6 +82,18 @@ export async function loadGroupWorkspaces(
   return data.groups;
 }
 
+export async function loadStudentWorkspaces(
+  projectId: string,
+  signal: AbortSignal,
+): Promise<StudentWorkspaceSummary[]> {
+  const data = await loadWorkspaceJson<{ students: StudentWorkspaceSummary[] }>(
+    projectId,
+    "?list=students",
+    signal,
+  );
+  return data.students;
+}
+
 export type SaveError =
   | "draft.accessLost"
   | "draft.conflict"
@@ -91,9 +108,11 @@ async function historyJson<T>(
   accountId: string,
   query: Record<string, string>,
   signal: AbortSignal,
+  mode?: ProjectMode,
 ): Promise<T> {
+  const isGroup = mode ? mode === "group" : accountId.startsWith("group-");
   const params = new URLSearchParams({
-    groupId: accountId,
+    [isGroup ? "groupId" : "userId"]: accountId,
     ...query,
   });
   const response = await fetch(
@@ -151,6 +170,7 @@ export async function loadDesignVersion(
   accountId: string,
   version: number,
   signal: AbortSignal,
+  mode?: ProjectMode,
 ): Promise<DesignVersion> {
   const cached = getCachedDesignVersion(projectId, accountId, version);
   if (cached) return cached;
@@ -159,6 +179,7 @@ export async function loadDesignVersion(
     accountId,
     { version: String(version) },
     signal,
+    mode,
   );
   setCachedDesignVersion(projectId, accountId, version, loaded);
   return loaded;
@@ -174,6 +195,7 @@ export async function loadDesignSessions(
   projectId: string,
   accountId: string,
   signal: AbortSignal,
+  mode?: ProjectMode,
 ): Promise<DesignHistorySessions> {
   const sessions: DesignSession[] = [];
   let after: number | null = 0;
@@ -183,6 +205,7 @@ export async function loadDesignSessions(
       accountId,
       { sessionsAfter: String(after) },
       signal,
+      mode,
     );
     for (const session of page.sessions) appendDesignSession(sessions, session);
     after = page.next;

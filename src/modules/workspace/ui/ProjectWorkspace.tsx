@@ -171,7 +171,14 @@ export function ProjectWorkspace({
     onChangeDesignTab: handleDesignTabChange,
   });
 
-  const backLabel = t(onClose || closeHref ? "workspace.backToGroupList" : "common.backHome");
+  const isGroupProject = project.mode === "group";
+  const backLabel = t(
+    onClose || closeHref
+      ? isGroupProject
+        ? "workspace.backToGroupList"
+        : "workspace.backToStudentList"
+      : "common.backHome",
+  );
   const historyButton = (
     <Button
       id={historyButtonId}
@@ -219,10 +226,15 @@ export function ProjectWorkspace({
             onClick={groupNavigation.onPrevious}
             label={
               groupNavigation.previousName
-                ? t("workspace.previousGroupNamed", {
-                    name: groupNavigation.previousName,
-                  })
-                : t("workspace.previousGroup")
+                ? t(
+                    isGroupProject
+                      ? "workspace.previousGroupNamed"
+                      : "workspace.previousStudentNamed",
+                    {
+                      name: groupNavigation.previousName,
+                    },
+                  )
+                : t(isGroupProject ? "workspace.previousGroup" : "workspace.previousStudent")
             }
             withTitle
           />
@@ -236,8 +248,10 @@ export function ProjectWorkspace({
             onClick={groupNavigation.onNext}
             label={
               groupNavigation.nextName
-                ? t("workspace.nextGroupNamed", { name: groupNavigation.nextName })
-                : t("workspace.nextGroup")
+                ? t(isGroupProject ? "workspace.nextGroupNamed" : "workspace.nextStudentNamed", {
+                    name: groupNavigation.nextName,
+                  })
+                : t(isGroupProject ? "workspace.nextGroup" : "workspace.nextStudent")
             }
             withTitle
           />
@@ -321,6 +335,7 @@ export function ProjectWorkspace({
           <LazyDesignHistory
             projectId={project.id}
             accountId={snapshot.accountId}
+            projectMode={project.mode}
             tab={historyTab}
             dueDate={project.dueDate}
             onSelectTab={handleHistoryTabChange}
@@ -413,7 +428,9 @@ export function ProjectWorkspace({
                 ? t("groups.required")
                 : deadlineLocked && !readOnly
                   ? t("workspace.lockedNoRepo")
-                  : undefined
+                  : readOnly
+                    ? t(isGroupProject ? "workspace.groupNoRepo" : "workspace.studentNoRepo")
+                    : undefined
             }
           />
         </div>
@@ -511,7 +528,9 @@ export function ProjectWorkspace({
               ? t("groups.required")
               : deadlineLocked && !readOnly
                 ? t("workspace.lockedNoReadme")
-                : undefined
+                : readOnly
+                  ? t(isGroupProject ? "workspace.groupNoReadme" : "workspace.studentNoReadme")
+                  : undefined
           }
         />
       </div>

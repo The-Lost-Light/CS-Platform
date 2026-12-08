@@ -5,20 +5,29 @@ import { Button, Card, FeedbackBanner, LoadingPanel, PageContainer } from "@shar
 import { useState } from "react";
 
 import type { WorkspaceTab } from "../hooks/useProjectWorkspace";
-import { useGroupWorkspaces, useWorkspaceSnapshot } from "../hooks/useWorkspaceData";
+import {
+  useGroupWorkspaces,
+  useStudentWorkspaces,
+  useWorkspaceSnapshot,
+} from "../hooks/useWorkspaceData";
 import {
   filterGroupWorkspaces,
   sortGroupWorkspaces,
   type GroupStatusFilter,
 } from "../model/groupList";
+import { filterStudentWorkspaces, sortStudentWorkspaces } from "../model/studentList";
 import type { HistoryTab } from "./DesignHistory";
 import { GroupWorkspaceList } from "./GroupWorkspaceList";
 import { ProjectWorkspace, type GroupNavigation } from "./ProjectWorkspace";
+import { StudentWorkspaceList } from "./StudentWorkspaceList";
 
 export function PersonalProject({
   project,
   accountId,
   isAdmin = false,
+  initialShowList,
+  initialSubjectId,
+  onSubjectChange,
   initialShowGroupList = false,
   initialGroupId = "",
   onGroupChange,
@@ -27,116 +36,174 @@ export function PersonalProject({
   project: Project;
   accountId: string;
   isAdmin?: boolean;
+  initialShowList?: boolean;
+  initialSubjectId?: string;
+  onSubjectChange?: (subjectId: string) => void;
   initialShowGroupList?: boolean;
   initialGroupId?: string;
   onGroupChange?: (groupId: string) => void;
   onWorkspaceSaved?: (projectId: string, updatedAt: number, groupId?: string) => void;
 }) {
   const { t } = useI18n();
-  const urlKey = `${initialShowGroupList}:${initialGroupId}`;
+  const isGroupProject = project.mode === "group";
+  const showList = initialShowList ?? initialShowGroupList;
+  const initialTargetId = initialSubjectId ?? initialGroupId;
+  const notifyTargetChange = onSubjectChange ?? onGroupChange;
+
+  const urlKey = `${showList}:${initialTargetId}`;
   const [viewOverride, setViewOverride] = useState<{
     base: string;
-    mode: "self" | "list" | "group";
-    groupId: string;
+    mode: "self" | "list" | "target";
+    subjectId: string;
   } | null>(null);
-  const defaultMode: "self" | "list" | "group" = !isAdmin
+  const defaultMode: "self" | "list" | "target" = !isAdmin
     ? "self"
-    : initialGroupId
-      ? "group"
-      : initialShowGroupList
+    : initialTargetId
+      ? "target"
+      : showList
         ? "list"
         : "self";
   const activeView =
     isAdmin && viewOverride && viewOverride.base === urlKey
       ? viewOverride
-      : { mode: defaultMode, groupId: isAdmin ? initialGroupId : "" };
+      : { mode: defaultMode, subjectId: isAdmin ? initialTargetId : "" };
 
   const [selfTab, setSelfTab] = useState<WorkspaceTab>("assignment");
-  const [groupTab, setGroupTab] = useState<WorkspaceTab>("design");
+  const [targetTab, setTargetTab] = useState<WorkspaceTab>("design");
   const [designTab, setDesignTab] = useState<DesignTab>("readme");
-  const [groupSearch, setGroupSearch] = useState("");
-  const [groupStatusFilter, setGroupStatusFilter] = useState<GroupStatusFilter>("all");
+  const [listSearch, setListSearch] = useState("");
+  const [listStatusFilter, setListStatusFilter] = useState<GroupStatusFilter>("all");
   const [showHistory, setShowHistory] = useState(false);
   const [historyTab, setHistoryTab] = useState<HistoryTab>("dashboard");
   const now = useLiveNow([project.dueDate]);
   const [serverDeadlineLocked, setServerDeadlineLocked] = useState(false);
 
-  const viewingGroup = activeView.mode === "group" && Boolean(activeView.groupId);
+  const viewingTarget = activeView.mode === "target" && Boolean(activeView.subjectId);
   const showingList = isAdmin && activeView.mode === "list";
-  const targetAccountId = viewingGroup ? activeView.groupId : accountId;
+  const targetAccountId = viewingTarget ? activeView.subjectId : accountId;
 
   const { snapshot, error, retry } = useWorkspaceSnapshot(
     project.id,
     targetAccountId,
     !showingList,
     accountId,
+    project.mode,
   );
-  const groupList = useGroupWorkspaces(project.id, isAdmin && (showingList || viewingGroup));
+  const groupList = useGroupWorkspaces(
+    project.id,
+    isAdmin && isGroupProject && (showingList || viewingTarget),
+  );
+  const studentList = useStudentWorkspaces(
+    project.id,
+    isAdmin && !isGroupProject && (showingList || viewingTarget),
+  );
 
-  function handleSelectGroup(nextGroupId: string) {
-    if (!nextGroupId) {
+  function handleSelectSubject(nextSubjectId: string) {
+    if (!nextSubjectId) {
       setShowHistory(false);
       setHistoryTab("dashboard");
     }
     setViewOverride({
       base: urlKey,
-      mode: nextGroupId ? "group" : "list",
-      groupId: nextGroupId,
+      mode: nextSubjectId ? "target" : "list",
+      subjectId: nextSubjectId,
     });
-    onGroupChange?.(nextGroupId);
+    notifyTargetChange?.(nextSubjectId);
   }
 
   if (showingList) {
-    return (
+    return isGroupProject ? (
       <GroupWorkspaceList
         project={project}
         groups={groupList.groups}
-        onSelectGroup={handleSelectGroup}
+        onSelectGroup={handleSelectSubject}
         loading={groupList.loading}
         error={groupList.error}
         onRetry={groupList.retry}
-        search={groupSearch}
-        onSearchChange={setGroupSearch}
-        statusFilter={groupStatusFilter}
-        onStatusFilterChange={setGroupStatusFilter}
+        search={listSearch}
+        onSearchChange={setListSearch}
+        statusFilter={listStatusFilter}
+        onStatusFilterChange={setListStatusFilter}
+        now={now}
+      />
+    ) : (
+      <StudentWorkspaceList
+        project={project}
+        students={studentList.students}
+        onSelectStudent={handleSelectSubject}
+        loading={studentList.loading}
+        error={studentList.error}
+        onRetry={studentList.retry}
+        search={listSearch}
+        onSearchChange={setListSearch}
+        statusFilter={listStatusFilter}
+        onStatusFilterChange={setListStatusFilter}
         now={now}
       />
     );
   }
 
-  const sortedGroups = sortGroupWorkspaces(groupList.groups);
-  const selectedGroup = viewingGroup
-    ? sortedGroups.find((group) => group.id === activeView.groupId)
-    : undefined;
-  const filteredGroups = filterGroupWorkspaces(sortedGroups, {
-    search: groupSearch,
-    status: groupStatusFilter,
-    dueDate: project.dueDate,
-    now,
-  });
-
+  let subjectDisplayName: string | undefined;
   let groupNavigation: GroupNavigation | undefined;
-  if (viewingGroup) {
-    const navList = filteredGroups.some((group) => group.id === activeView.groupId)
-      ? filteredGroups
-      : sortedGroups;
-    const currentIndex = navList.findIndex((group) => group.id === activeView.groupId);
-    if (currentIndex >= 0) {
-      const prevGroup = currentIndex > 0 ? navList[currentIndex - 1] : undefined;
-      const nextGroup = currentIndex < navList.length - 1 ? navList[currentIndex + 1] : undefined;
-      groupNavigation = {
-        currentIndex,
-        total: navList.length,
-        previousName: prevGroup?.name,
-        nextName: nextGroup?.name,
-        onPrevious: prevGroup ? () => handleSelectGroup(prevGroup.id) : undefined,
-        onNext: nextGroup ? () => handleSelectGroup(nextGroup.id) : undefined,
-      };
+  if (viewingTarget) {
+    if (isGroupProject) {
+      const sortedGroups = sortGroupWorkspaces(groupList.groups);
+      subjectDisplayName = sortedGroups.find((group) => group.id === activeView.subjectId)?.name;
+      const filteredGroups = filterGroupWorkspaces(sortedGroups, {
+        search: listSearch,
+        status: listStatusFilter,
+        dueDate: project.dueDate,
+        now,
+      });
+      const navList = filteredGroups.some((group) => group.id === activeView.subjectId)
+        ? filteredGroups
+        : sortedGroups;
+      const currentIndex = navList.findIndex((group) => group.id === activeView.subjectId);
+      if (currentIndex >= 0) {
+        const prevGroup = currentIndex > 0 ? navList[currentIndex - 1] : undefined;
+        const nextGroup = currentIndex < navList.length - 1 ? navList[currentIndex + 1] : undefined;
+        groupNavigation = {
+          currentIndex,
+          total: navList.length,
+          previousName: prevGroup?.name,
+          nextName: nextGroup?.name,
+          onPrevious: prevGroup ? () => handleSelectSubject(prevGroup.id) : undefined,
+          onNext: nextGroup ? () => handleSelectSubject(nextGroup.id) : undefined,
+        };
+      }
+    } else {
+      const sortedStudents = sortStudentWorkspaces(studentList.students);
+      subjectDisplayName = sortedStudents.find(
+        (student) => student.id === activeView.subjectId,
+      )?.name;
+      const filteredStudents = filterStudentWorkspaces(sortedStudents, {
+        search: listSearch,
+        status: listStatusFilter,
+        dueDate: project.dueDate,
+        now,
+      });
+      const navList = filteredStudents.some((student) => student.id === activeView.subjectId)
+        ? filteredStudents
+        : sortedStudents;
+      const currentIndex = navList.findIndex((student) => student.id === activeView.subjectId);
+      if (currentIndex >= 0) {
+        const prevStudent = currentIndex > 0 ? navList[currentIndex - 1] : undefined;
+        const nextStudent =
+          currentIndex < navList.length - 1 ? navList[currentIndex + 1] : undefined;
+        groupNavigation = {
+          currentIndex,
+          total: navList.length,
+          previousName: prevStudent?.name,
+          nextName: nextStudent?.name,
+          onPrevious: prevStudent ? () => handleSelectSubject(prevStudent.id) : undefined,
+          onNext: nextStudent ? () => handleSelectSubject(nextStudent.id) : undefined,
+        };
+      }
     }
   }
 
   const deadlineLocked =
-    !isAdmin && !viewingGroup && (serverDeadlineLocked || isProjectOverdue(project.dueDate, now));
+    !isAdmin && !viewingTarget && (serverDeadlineLocked || isProjectOverdue(project.dueDate, now));
 
   if (error)
     return (
@@ -149,9 +216,11 @@ export function PersonalProject({
                 <Button variant="outlined" onClick={retry}>
                   {t("auth.retry")}
                 </Button>
-                {viewingGroup && (
-                  <Button variant="outlined" onClick={() => handleSelectGroup("")}>
-                    {t("workspace.backToGroupList")}
+                {viewingTarget && (
+                  <Button variant="outlined" onClick={() => handleSelectSubject("")}>
+                    {t(
+                      isGroupProject ? "workspace.backToGroupList" : "workspace.backToStudentList",
+                    )}
                   </Button>
                 )}
               </div>
@@ -170,25 +239,33 @@ export function PersonalProject({
     );
   return (
     <ProjectWorkspace
-      key={JSON.stringify([project.id, snapshot.accountId, viewingGroup])}
+      key={JSON.stringify([project.id, snapshot.accountId, viewingTarget])}
       project={project}
       snapshot={snapshot}
       actorId={accountId}
-      initialActiveTab={viewingGroup ? groupTab : selfTab}
+      initialActiveTab={viewingTarget ? targetTab : selfTab}
       initialDesignTab={designTab}
-      initialShowHistory={viewingGroup && showHistory}
-      onShowHistoryChange={viewingGroup ? setShowHistory : undefined}
-      initialHistoryTab={viewingGroup ? historyTab : "dashboard"}
-      onHistoryTabChange={viewingGroup ? setHistoryTab : undefined}
-      readOnly={viewingGroup}
+      initialShowHistory={viewingTarget && showHistory}
+      onShowHistoryChange={viewingTarget ? setShowHistory : undefined}
+      initialHistoryTab={viewingTarget ? historyTab : "dashboard"}
+      onHistoryTabChange={viewingTarget ? setHistoryTab : undefined}
+      readOnly={viewingTarget}
       deadlineLocked={deadlineLocked}
       onDeadlineLocked={() => setServerDeadlineLocked(true)}
-      onWorkspaceSaved={viewingGroup || snapshot.groupRequired ? undefined : onWorkspaceSaved}
-      groupName={viewingGroup ? (selectedGroup?.name ?? snapshot.groupName) : undefined}
+      onWorkspaceSaved={viewingTarget || snapshot.groupRequired ? undefined : onWorkspaceSaved}
+      groupName={
+        viewingTarget
+          ? (subjectDisplayName ?? (isGroupProject ? snapshot.groupName : undefined))
+          : undefined
+      }
       groupNavigation={groupNavigation}
-      closeHref={viewingGroup ? `/projects/${encodeURIComponent(project.id)}?groups=1` : undefined}
-      onClose={viewingGroup ? () => handleSelectGroup("") : undefined}
-      onActiveTabChange={viewingGroup ? setGroupTab : setSelfTab}
+      closeHref={
+        viewingTarget
+          ? `/projects/${encodeURIComponent(project.id)}?${isGroupProject ? "groups=1" : "students=1"}`
+          : undefined
+      }
+      onClose={viewingTarget ? () => handleSelectSubject("") : undefined}
+      onActiveTabChange={viewingTarget ? setTargetTab : setSelfTab}
       onDesignTabChange={setDesignTab}
       now={now}
     />

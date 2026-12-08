@@ -121,7 +121,7 @@ export function useCatalogState(options?: UseCatalogStateOptions) {
     const activeIds = baseData ? new Set(baseData.projects.map((project) => project.id)) : null;
     for (const [projectId, entry] of Object.entries(savedOverrides)) {
       if (entry.userId !== userId) continue;
-      if ((entry.groupId ?? null) !== (baseData?.groupId ?? null)) continue;
+      if (entry.groupId !== undefined && entry.groupId !== (baseData?.groupId ?? null)) continue;
       if (activeIds && !activeIds.has(projectId)) continue;
       const incoming = merged[projectId];
       if (!incoming || (entry.status.updatedAt ?? 0) >= (incoming.updatedAt ?? 0)) {

@@ -1,7 +1,7 @@
 import { useI18n } from "@modules/i18n";
 import { Chip, cn, IconButton } from "@shared/ui";
 import { Link } from "@void/react";
-import { ArrowDown, ArrowUp, FolderGit2, GripVertical } from "lucide-react";
+import { ArrowDown, ArrowUp, FolderGit2, GripVertical, User, Users } from "lucide-react";
 import { useState, type DragEvent, type Ref } from "react";
 
 import { useProjectList, type ProjectListNotice } from "../hooks/useProjectList";
@@ -90,6 +90,7 @@ export function ProjectList({
       headers={[
         t("admin.projects.index"),
         t("admin.projects.name"),
+        t("admin.projects.mode"),
         t("admin.projects.dueDate"),
         t("admin.actions"),
       ]}
@@ -201,6 +202,17 @@ export function ProjectList({
               >
                 {project.title}
               </Link>
+            </td>
+            <td className="whitespace-nowrap">
+              <Chip
+                size="sm"
+                variant={project.mode === "group" ? "secondary" : "outline"}
+                icon={project.mode === "group" ? Users : User}
+              >
+                <span>
+                  {t(project.mode === "group" ? "project.mode.group" : "project.mode.personal")}
+                </span>
+              </Chip>
             </td>
             <td className="whitespace-nowrap font-mono text-xs text-on-muted">
               {project.dueDate || "—"}

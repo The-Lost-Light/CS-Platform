@@ -94,7 +94,7 @@ export const groupMembers = sqliteTable(
   (t) => [index("group_member_group_idx").on(t.groupId)],
 );
 
-// A stable subject owns a draft and its history independently of changes to the roster.
+// A stable subject (an individual account or a course group) owns a draft and its history independently of roster changes.
 export const workspaceSubjects = sqliteTable("workspace_subject", {
   id: text("id").primaryKey(),
   accountId: text("account_id")

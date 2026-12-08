@@ -135,6 +135,7 @@ try {
     ).ok,
   );
   const projectInput = {
+    mode: "group",
     title: "Integration project",
     points: 100,
     dueDate: futureTaipeiDueDate(),
@@ -151,6 +152,16 @@ try {
     (await request("/api/projects", { ...projectInput, points: -1 }, adminCookie)).status,
     400,
   );
+  assert.equal(
+    (
+      await request(
+        "/api/projects",
+        { title: "Missing mode", points: 100, dueDate: "", content: "" },
+        adminCookie,
+      )
+    ).status,
+    400,
+  );
   const upload = new FormData();
   for (const [key, value] of Object.entries(projectInput)) upload.set(key, String(value));
   const fileContents = "題目附件".repeat(60000);
@@ -165,7 +176,7 @@ try {
   createdProjectIds.push(project.id);
   const secondProjectResponse = await request(
     "/api/projects",
-    { ...projectInput, title: "Second integration project" },
+    { ...projectInput, mode: "personal", title: "Second integration project" },
     adminCookie,
   );
   assert.equal(secondProjectResponse.status, 201, await secondProjectResponse.clone().text());
@@ -252,6 +263,29 @@ try {
   );
   assert.equal((await request("/projects/" + project.id, null, studentCookie)).status, 200);
   // Keep a student's work while replacing a handout on the teacher's assignment.
+  const secondWorkspacePath = "/api/projects/" + secondProject.id + "/workspace";
+  const initialPersonalWorkspace = await (
+    await request(secondWorkspacePath, null, studentCookie)
+  ).json();
+  assert.equal(initialPersonalWorkspace.accountId, createdStudentId);
+  assert.equal(initialPersonalWorkspace.groupRequired, undefined);
+  const personalSave = await request(
+    secondWorkspacePath,
+    {
+      revision: null,
+      draft: {
+        designDoc: "# Personal README",
+        repoUrl: "",
+        model: { format: "cap-c4", version: 1, nodes: [], relationships: [] },
+      },
+    },
+    studentCookie,
+    "PUT",
+    base,
+    { "X-Workspace-Account": createdStudentId },
+  );
+  assert.equal(personalSave.status, 200);
+
   const projectPath = "/api/projects/" + project.id;
   const joined = await request(
     "/api/groups",
@@ -311,6 +345,19 @@ try {
     });
   assert.equal((await request(projectPath, projectInput, adminCookie, "PATCH")).status, 428);
   assert.equal((await patchFiles("invalid")).status, 400);
+  assert.equal(
+    (
+      await request(
+        projectPath,
+        { ...projectInput, mode: "personal" },
+        adminCookie,
+        "PATCH",
+        base,
+        { "X-Project-Revision": String(project.revision) },
+      )
+    ).status,
+    400,
+  );
   const writes = await Promise.all([patchFiles(project.revision), patchFiles(project.revision)]);
   assert.deepEqual(new Set(writes.map((response) => response.status)), new Set([200, 409]));
   const withHandout = (await writes.find((response) => response.ok).json()).project;

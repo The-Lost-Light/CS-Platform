@@ -5,12 +5,17 @@ import {
   GroupWorkspaceList,
   PersonalProject,
   ProjectWorkspace,
+  StudentWorkspaceList,
   shouldAutoSyncRepo,
 } from "@modules/workspace";
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "vite-plus/test";
 
 import { filterGroupWorkspaces, sortGroupWorkspaces } from "@/modules/workspace/model/groupList";
+import {
+  filterStudentWorkspaces,
+  sortStudentWorkspaces,
+} from "@/modules/workspace/model/studentList";
 import { AssignmentPanel } from "@/modules/workspace/ui/AssignmentPanel";
 
 import { sampleProjects } from "../../fixtures/projects";
@@ -670,4 +675,143 @@ test("ProjectWorkspace defers unvisited tabs while preserving README markup on i
     </ThemeProvider>,
   );
   assert.ok(loadingPersonalHtml.startsWith('<div class="ui-workspace-shell">'));
+});
+
+test("StudentWorkspaceList sorts submitted students first, filters by search or status, and links back home", () => {
+  const personalProject = { ...sampleProjects[1], dueDate: "2026-11-25 23:59" };
+  const students = [
+    {
+      id: "s3",
+      name: "Charlie",
+      email: "charlie@example.com",
+      hasWorkspace: true,
+      updatedAt: Date.parse("2026-11-26T01:00:00+08:00"),
+    },
+    {
+      id: "s2",
+      name: "Bob",
+      email: "bob@example.com",
+      hasWorkspace: false,
+      updatedAt: null,
+    },
+    {
+      id: "s1",
+      name: "Alice",
+      email: "alice@example.com",
+      hasWorkspace: true,
+      updatedAt: Date.parse("2026-11-24T12:00:00+08:00"),
+    },
+  ];
+  const sorted = sortStudentWorkspaces(students);
+  assert.deepEqual(
+    sorted.map((s) => s.id),
+    ["s1", "s3", "s2"],
+  );
+  assert.deepEqual(
+    filterStudentWorkspaces(sorted, {
+      search: "BOB@EXAMPLE",
+      status: "all",
+      dueDate: personalProject.dueDate,
+    }).map((s) => s.id),
+    ["s2"],
+  );
+  assert.deepEqual(
+    filterStudentWorkspaces(sorted, {
+      search: "",
+      status: "submitted",
+      dueDate: personalProject.dueDate,
+    }).map((s) => s.id),
+    ["s1", "s3"],
+  );
+  assert.deepEqual(
+    filterStudentWorkspaces(sorted, {
+      search: "",
+      status: "empty",
+      dueDate: personalProject.dueDate,
+    }).map((s) => s.id),
+    ["s2"],
+  );
+  const afterDue = Date.parse("2026-11-26T02:00:00+08:00");
+  assert.deepEqual(
+    filterStudentWorkspaces(sorted, {
+      search: "",
+      status: "late",
+      dueDate: personalProject.dueDate,
+      now: afterDue,
+    }).map((s) => s.id),
+    ["s3", "s2"],
+  );
+
+  const enHtml = renderToStaticMarkup(
+    <I18nProvider initialLanguage="en">
+      <StudentWorkspaceList
+        project={personalProject}
+        students={students}
+        onSelectStudent={() => {}}
+        now={afterDue}
+      />
+    </I18nProvider>,
+  );
+  assert.ok(enHtml.includes("All students (3)"));
+  assert.ok(enHtml.includes("Submitted: 2 / 3"));
+  assert.ok(enHtml.includes('aria-label="Search students"'));
+  assert.ok(enHtml.includes(`href="/projects/${personalProject.id}?student=s1"`));
+  assert.ok(enHtml.indexOf("Alice") < enHtml.indexOf("Bob"));
+
+  const zhHtml = renderToStaticMarkup(
+    <I18nProvider initialLanguage="zh-TW">
+      <StudentWorkspaceList
+        project={personalProject}
+        students={students}
+        onSelectStudent={() => {}}
+        now={afterDue}
+      />
+    </I18nProvider>,
+  );
+  assert.ok(zhHtml.includes("所有學生（3）"));
+  assert.ok(zhHtml.includes("已繳交：2 / 3"));
+  assert.ok(zhHtml.includes('aria-label="搜尋學生"'));
+});
+
+test("PersonalProject and ProjectWorkspace support student list and student read-only navigation on personal projects", () => {
+  const personalProject = sampleProjects[1];
+  const listHtml = renderToStaticMarkup(
+    <ThemeProvider>
+      <I18nProvider initialLanguage="en">
+        <PersonalProject project={personalProject} accountId="admin-1" isAdmin initialShowList />
+      </I18nProvider>
+    </ThemeProvider>,
+  );
+  assert.ok(listHtml.includes("All students (0)"));
+
+  const readOnlyHtml = renderToStaticMarkup(
+    <ThemeProvider>
+      <I18nProvider initialLanguage="en">
+        <ProjectWorkspace
+          project={personalProject}
+          snapshot={{ accountId: "s2", draft: null, revision: "rev-2", updatedAt: null }}
+          initialActiveTab="design"
+          initialDesignTab="readme"
+          readOnly
+          groupName="Bob"
+          closeHref={`/projects/${personalProject.id}?students=1`}
+          groupNavigation={{
+            currentIndex: 1,
+            total: 3,
+            previousName: "Alice",
+            nextName: "Charlie",
+            onPrevious: () => {},
+            onNext: () => {},
+          }}
+        />
+      </I18nProvider>
+    </ThemeProvider>,
+  );
+  assert.ok(readOnlyHtml.includes("Viewing: Bob"));
+  assert.ok(readOnlyHtml.includes(`href="/projects/${personalProject.id}?students=1"`));
+  assert.ok(readOnlyHtml.includes('aria-label="Back to student list"'));
+  assert.ok(readOnlyHtml.includes('aria-label="Previous student: Alice"'));
+  assert.ok(readOnlyHtml.includes('aria-label="Next student: Charlie"'));
+  assert.ok(readOnlyHtml.includes("This student has not written a README design document yet."));
+  assert.ok(readOnlyHtml.includes("This student has not linked a GitHub repository yet."));
 });

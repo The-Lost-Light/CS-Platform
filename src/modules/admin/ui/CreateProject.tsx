@@ -7,8 +7,17 @@ import {
   toDueDateInputValue,
   type Project,
 } from "@modules/projects";
-import { Button, FormDialog, FormField, Panel, TextArea, TextInput } from "@shared/ui";
-import { FolderPlus, Pencil } from "lucide-react";
+import {
+  Button,
+  Chip,
+  FormDialog,
+  FormField,
+  Panel,
+  SelectField,
+  TextArea,
+  TextInput,
+} from "@shared/ui";
+import { FolderPlus, Pencil, User, Users } from "lucide-react";
 import { useId } from "react";
 
 import { useProjectForm } from "../hooks/useProjectForm";
@@ -24,6 +33,7 @@ export function CreateProject({
 }) {
   const { t } = useI18n();
   const attachmentHelpId = useId();
+  const modeFieldId = useId();
   const { pending, error, submit, attachments, addFiles, removeFile } = useProjectForm(
     original,
     onSaved,
@@ -58,6 +68,38 @@ export function CreateProject({
           maxLength={PROJECT_FIELD_LIMITS.title}
         />
       </FormField>
+      {original ? (
+        <FormField label={t("admin.projects.mode")} help={t("admin.projects.modeImmutable")}>
+          <div className="pt-0.5">
+            <Chip
+              variant={original.mode === "group" ? "secondary" : "outline"}
+              icon={original.mode === "group" ? Users : User}
+            >
+              <span>
+                {t(original.mode === "group" ? "project.mode.group" : "project.mode.personal")}
+              </span>
+            </Chip>
+          </div>
+        </FormField>
+      ) : (
+        <FormField
+          label={`${t("admin.projects.mode")} *`}
+          htmlFor={modeFieldId}
+          help={t("admin.projects.modeImmutable")}
+        >
+          <SelectField
+            id={modeFieldId}
+            name="mode"
+            defaultValue="personal"
+            required
+            menuAriaLabel={t("admin.projects.mode")}
+            options={[
+              { value: "personal", label: t("project.mode.personal"), icon: User },
+              { value: "group", label: t("project.mode.group"), icon: Users },
+            ]}
+          />
+        </FormField>
+      )}
       <div className="grid sm:grid-cols-2 gap-4">
         <FormField label={t("admin.projects.dueDate")} help={t("admin.projects.timezone")}>
           <TextInput

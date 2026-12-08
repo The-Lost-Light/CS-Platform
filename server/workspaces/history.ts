@@ -10,6 +10,7 @@ import {
 import { availableProject } from "@server/projects";
 import { and, db, eq, sql } from "void/db";
 
+import { userTable } from "../../.void/better-auth-schema";
 import { splitWorkspaceContent } from "./parts";
 
 const key = (userId: string, projectId: string) =>
@@ -25,6 +26,18 @@ export async function groupHistoryAvailable(groupId: string, projectId: string) 
   return Boolean(
     await db.get(
       sql`SELECT 1 FROM ${courseGroups} WHERE ${courseGroups.id} = ${groupId} AND ${availableProject(projectId)}`,
+    ),
+  );
+}
+
+export async function studentHistoryAvailable(userId: string, projectId: string) {
+  return Boolean(
+    await db.get(
+      sql`SELECT 1 FROM ${userTable}
+        WHERE ${userTable.id} = ${userId}
+          AND ${userTable.deleted} = 0
+          AND COALESCE(${userTable.role}, 'user') != 'admin'
+          AND ${availableProject(projectId)}`,
     ),
   );
 }

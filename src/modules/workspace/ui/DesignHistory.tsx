@@ -1,7 +1,7 @@
 import { C4Architect, C4Breadcrumb, C4ChangeBadge, type DesignTab } from "@modules/c4-editor";
 import { c4Drilldown, canExploreC4Node, type C4Node } from "@modules/c4-model";
 import { useI18n } from "@modules/i18n";
-import { formatTaipeiDateTime, isWorkspaceLate } from "@modules/projects";
+import { formatTaipeiDateTime, isWorkspaceLate, type ProjectMode } from "@modules/projects";
 import type { SessionDocument, DesignVersion } from "@modules/workspace-model";
 import {
   Button,
@@ -48,6 +48,7 @@ interface HistoryHeaderSlots {
 type HistoryProps = {
   projectId: string;
   accountId: string;
+  projectMode?: ProjectMode;
   tab: HistoryTab;
   dueDate?: string;
   onSelectTab?: (tab: DesignTab) => void;
@@ -83,13 +84,21 @@ function renderHistoryLayout(
   );
 }
 
-function useVersion(projectId: string, accountId: string, version: number) {
-  return useAsyncLoad((signal) => loadDesignVersion(projectId, accountId, version, signal), {
-    key: JSON.stringify([projectId, accountId, version]),
-    enabled: version > 0,
-    initialData: () =>
-      version > 0 ? getCachedDesignVersion(projectId, accountId, version) : undefined,
-  });
+function useVersion(
+  projectId: string,
+  accountId: string,
+  version: number,
+  projectMode?: ProjectMode,
+) {
+  return useAsyncLoad(
+    (signal) => loadDesignVersion(projectId, accountId, version, signal, projectMode),
+    {
+      key: JSON.stringify([projectId, accountId, version]),
+      enabled: version > 0,
+      initialData: () =>
+        version > 0 ? getCachedDesignVersion(projectId, accountId, version) : undefined,
+    },
+  );
 }
 
 export function MissingScopeView({
@@ -430,12 +439,14 @@ function VersionPane({
 function DashboardContainer({
   projectId,
   accountId,
+  projectMode,
   versions,
   dueDate,
   onSelectTab,
 }: {
   projectId: string;
   accountId: string;
+  projectMode?: ProjectMode;
   versions: DesignHistorySessions;
   dueDate?: string;
   onSelectTab?: (tab: DesignTab) => void;
@@ -448,11 +459,12 @@ function DashboardContainer({
   const firstReadmeVersion = versions.readme[0]?.firstVersion ?? 0;
   const firstDiagramVersion = versions.diagram[0]?.firstVersion ?? 0;
 
-  const latestResult = useVersion(projectId, accountId, latestVersion);
+  const latestResult = useVersion(projectId, accountId, latestVersion, projectMode);
   const firstReadmeResult = useVersion(
     projectId,
     accountId,
     firstReadmeVersion > 0 && firstReadmeVersion !== latestVersion ? firstReadmeVersion : 0,
+    projectMode,
   );
   const firstDiagramResult = useVersion(
     projectId,
@@ -462,6 +474,7 @@ function DashboardContainer({
       firstDiagramVersion !== firstReadmeVersion
       ? firstDiagramVersion
       : 0,
+    projectMode,
   );
 
   if (latestResult.error) return <HistoryError retry={latestResult.reload} />;
@@ -486,6 +499,7 @@ function DashboardContainer({
       firstDiagram={firstDiagram}
       loading={latestVersion > 0 && !latest}
       dueDate={dueDate}
+      projectMode={projectMode}
       onOpenTab={onSelectTab}
     />
   );
@@ -498,6 +512,7 @@ function CompareVersions({
 }: {
   projectId: string;
   accountId: string;
+  projectMode?: ProjectMode;
   tab: DesignTab;
   dueDate?: string;
   versions: DesignHistorySessions;
@@ -541,8 +556,13 @@ function CompareVersions({
     }, 120);
     return () => clearTimeout(timer);
   }, [committedRange.from, committedRange.to, from, tab, to]);
-  const start = useVersion(props.projectId, props.accountId, fromVersion);
-  const end = useVersion(props.projectId, props.accountId, canCompare ? toVersion : 0);
+  const start = useVersion(props.projectId, props.accountId, fromVersion, props.projectMode);
+  const end = useVersion(
+    props.projectId,
+    props.accountId,
+    canCompare ? toVersion : 0,
+    props.projectMode,
+  );
   const left = start.data;
   const right = end.data;
   const diff = useMemo(() => {
@@ -625,7 +645,9 @@ function CompareVersions({
     return renderHistoryLayout(
       tab,
       <Card as="section" className="p-6">
-        {t("history.empty", { document })}
+        {t(props.projectMode === "personal" ? "history.studentEmpty" : "history.empty", {
+          document,
+        })}
       </Card>,
       renderHeader,
     );
@@ -809,8 +831,9 @@ function CompareVersions({
 
 export function DesignHistory(props: HistoryProps) {
   const { t } = useI18n();
+  const mode = props.projectMode ?? (props.accountId.startsWith("group-") ? "group" : "personal");
   const result = useAsyncLoad(
-    (signal) => loadDesignSessions(props.projectId, props.accountId, signal),
+    (signal) => loadDesignSessions(props.projectId, props.accountId, signal, mode),
     { key: JSON.stringify([props.projectId, props.accountId]) },
   );
   if (result.error) {
@@ -833,6 +856,7 @@ export function DesignHistory(props: HistoryProps) {
       <DashboardContainer
         projectId={props.projectId}
         accountId={props.accountId}
+        projectMode={mode}
         versions={result.data}
         dueDate={props.dueDate}
         onSelectTab={props.onSelectTab}
@@ -844,6 +868,7 @@ export function DesignHistory(props: HistoryProps) {
     <CompareVersions
       projectId={props.projectId}
       accountId={props.accountId}
+      projectMode={mode}
       tab={props.tab}
       dueDate={props.dueDate}
       versions={result.data}

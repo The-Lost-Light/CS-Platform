@@ -36,3 +36,11 @@ export interface GroupWorkspaceSummary {
   hasWorkspace: boolean;
   updatedAt: number | null;
 }
+
+export interface StudentWorkspaceSummary {
+  id: string;
+  name: string;
+  email: string;
+  hasWorkspace: boolean;
+  updatedAt: number | null;
+}

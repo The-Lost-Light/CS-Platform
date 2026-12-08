@@ -17,6 +17,7 @@ const accounts = Array.from({ length: 3 }, (_, index) => {
   };
 });
 const testProjectIds = [randomUUID(), randomUUID()];
+const personalProjectId = randomUUID();
 const sqlFile = ".void/test-workspace-" + randomUUID() + ".sql";
 function executeLocal(sql) {
   writeFileSync(sqlFile, sql, { mode: 0o600 });
@@ -64,6 +65,7 @@ for (const { id, email, password, role } of accounts) {
 for (const [offset, projectId] of testProjectIds.entries()) {
   const data = JSON.stringify({
     id: projectId,
+    mode: "group",
     title: `Workspace test project ${offset + 1}`,
     dueDate: "",
     points: 100,
@@ -71,6 +73,19 @@ for (const [offset, projectId] of testProjectIds.entries()) {
   }).replace(/'/g, "''");
   setup.push(
     `INSERT INTO course_project (id,project_index,data,created_by,created_at,deleted) VALUES ('${projectId}',(SELECT COALESCE(MAX(project_index),0)+1 FROM course_project WHERE deleted=0),'${data}','${accounts[0].id}',${timestamp},0);`,
+  );
+}
+{
+  const data = JSON.stringify({
+    id: personalProjectId,
+    mode: "personal",
+    title: "Workspace test personal project",
+    dueDate: "",
+    points: 100,
+    content: "# Personal",
+  }).replace(/'/g, "''");
+  setup.push(
+    `INSERT INTO course_project (id,project_index,data,created_by,created_at,deleted) VALUES ('${personalProjectId}',(SELECT COALESCE(MAX(project_index),0)+1 FROM course_project WHERE deleted=0),'${data}','${accounts[0].id}',${timestamp},0);`,
   );
 }
 try {
@@ -528,6 +543,12 @@ try {
     400,
   );
   await checkGroups(otherProject, path, restored, secondCookie, adminCookie);
+  await checkPersonalProject(
+    "/api/projects/" + encodeURIComponent(personalProjectId) + "/workspace",
+    restored,
+    secondCookie,
+    adminCookie,
+  );
   executeLocal(`UPDATE course_project SET deleted=1 WHERE id='${testProjectIds[0]}';`);
   assert.equal((await request(url, adminCookie)).status, 404);
   console.log(
@@ -539,7 +560,7 @@ try {
     .map((id) => `'${id}'`)
     .join(",");
   executeLocal(
-    `${groupCleanupIds ? `DELETE FROM course_group WHERE id IN (${groupCleanupIds});\n` : ""}DELETE FROM course_project WHERE id IN ('${testProjectIds[0]}', '${testProjectIds[1]}');\nDELETE FROM user WHERE id IN ('${accounts[0].id}', '${accounts[1].id}', '${accounts[2].id}');`,
+    `${groupCleanupIds ? `DELETE FROM course_group WHERE id IN (${groupCleanupIds});\n` : ""}DELETE FROM course_project WHERE id IN ('${testProjectIds[0]}', '${testProjectIds[1]}', '${personalProjectId}');\nDELETE FROM user WHERE id IN ('${accounts[0].id}', '${accounts[1].id}', '${accounts[2].id}');`,
   );
 }
 
@@ -668,4 +689,73 @@ async function checkGroups(workspace, other, firstCookie, secondCookie, adminCoo
   assert.equal((await put()).status, 404);
   assert.equal((await request(target, secondCookie)).status, 404);
   assert.equal((await read(workspace, firstCookie)).draft.designDoc, update.draft.designDoc);
+}
+
+async function checkPersonalProject(workspace, firstCookie, secondCookie, adminCookie) {
+  const [first, second] = accounts;
+  const groupId = groupIds.get(first.id);
+  const initial = await read(workspace, firstCookie);
+  assert.deepEqual(initial, {
+    accountId: first.id,
+    revision: null,
+    updatedAt: null,
+    draft: null,
+  });
+  const personalDraft = {
+    designDoc: "# Personal Project README",
+    repoUrl: "",
+    model: { format: "cap-c4", version: 1, nodes: [], relationships: [] },
+  };
+  const putUrl = workspace;
+  const headers = {
+    Origin: base,
+    Cookie: firstCookie,
+    "Content-Type": "application/json",
+    "X-Workspace-Account": first.id,
+  };
+  const saved = await fetch(base + putUrl, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({
+      revision: null,
+      draft: personalDraft,
+      writeId: randomUUID(),
+      editedAt: Date.now(),
+    }),
+  });
+  assert.equal(saved.status, 200);
+  const receipt = await saved.json();
+  assert.equal(
+    (
+      await request(
+        workspace + "?since=" + receipt.revision,
+        firstCookie,
+        "GET",
+        undefined,
+        first.id,
+      )
+    ).status,
+    204,
+  );
+  assert.equal((await request(workspace + "?groupId=" + groupId, firstCookie)).status, 400);
+  assert.equal(
+    (
+      await fetch(base + workspace + "?groupId=" + groupId, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ revision: receipt.revision, draft: personalDraft }),
+      })
+    ).status,
+    403,
+  );
+  assert.equal((await request(workspace + "?userId=" + first.id, secondCookie)).status, 403);
+  assert.equal((await request(workspace + "?list=groups", adminCookie)).status, 400);
+  const studentList = await read(workspace + "?list=students", adminCookie);
+  assert.equal(studentList.students.find((s) => s.id === first.id)?.hasWorkspace, true);
+  assert.equal(studentList.students.find((s) => s.id === second.id)?.hasWorkspace, false);
+  const adminView = await read(workspace + "?userId=" + first.id, adminCookie);
+  assert.deepEqual(adminView.draft, personalDraft);
+  const historyUrl = workspace.replace(/workspace$/, "design-history");
+  assert.equal((await request(historyUrl + "?groupId=" + groupId, adminCookie)).status, 400);
+  assert.equal((await read(historyUrl + "?userId=" + first.id, adminCookie)).total, 1);
 }

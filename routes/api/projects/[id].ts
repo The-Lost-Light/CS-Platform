@@ -20,7 +20,7 @@ export const PATCH = defineAdminMutationHandler(async (c, user) => {
   if (!/^(0|[1-9]\d*)$/.test(version) || !Number.isSafeInteger(Number(version)))
     return c.json({ error: "invalid" }, 400);
   if (Number(version) !== existing.revision) return c.json({ error: "conflict" }, 409);
-  const parsed = await readProjectInput(c.req.raw, existing.attachments);
+  const parsed = await readProjectInput(c.req.raw, existing);
   if (!parsed) return c.json({ error: "invalid" }, 400);
   const project = await saveProject(parsed, user.id, existing);
   if (project === "conflict") return c.json({ error: "conflict" }, 409);

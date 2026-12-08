@@ -139,19 +139,36 @@ test("FormField, TextInput, TextArea, and SelectField support inline and externa
   );
 
   const selectHtml = renderToStaticMarkup(
-    <FormField label="Role">
-      <SelectField defaultValue="user">
-        <option value="user">Student</option>
-      </SelectField>
+    <FormField label="Role" htmlFor="role-select">
+      <SelectField
+        id="role-select"
+        name="role"
+        defaultValue="user"
+        initialOpen
+        menuAriaLabel="Role"
+        options={[
+          { value: "user", label: "Student" },
+          { value: "admin", label: "Administrator" },
+        ]}
+      />
     </FormField>,
+  );
+  assert.ok(!selectHtml.includes("<select"));
+  assert.ok(selectHtml.includes('<label for="role-select"'));
+  assert.match(
+    selectHtml,
+    /<input(?=[^>]*type="hidden")(?=[^>]*name="role")(?=[^>]*value="user")[^>]*>/,
   );
   assert.match(
     selectHtml,
-    /<select\b[^>]*class="[^"]*\bui-input\b[^"]*\bappearance-none\b[^"]*\bpr-10\b/,
+    /<button\b[^>]*id="role-select"[^>]*aria-haspopup="menu"[^>]*aria-expanded="true"[^>]*class="[^"]*\bui-input\b/,
   );
+  assert.ok(selectHtml.includes('role="menu"'));
+  assert.ok(selectHtml.includes('role="menuitemradio"'));
+  assert.ok(selectHtml.includes('aria-checked="true"'));
+  assert.ok(selectHtml.includes('aria-checked="false"'));
   const chevronSvg = selectHtml.match(/<svg\b[^>]*lucide-chevron-down[^>]*>/)?.[0] ?? "";
-  assert.ok(chevronSvg.includes("right-3.5"));
-  assert.ok(chevronSvg.includes("pointer-events-none"));
+  assert.ok(chevronSvg.includes("rotate-180"));
 });
 
 test("SegmentedControl, Tooltip, DataTable, Menu, FeedbackBanner, and LoadingPanel render semantics", () => {

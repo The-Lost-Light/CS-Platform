@@ -1,17 +1,17 @@
 # 課程作業平台測試清冊
 
-**最近同步**　2026-12-08 本次更新工作區衝突彈窗測試案例，並執行完整 Vite+ 測試（29 檔、237 案全數通過）與 `pnpm run Check`（格式、lint、型別檢查全數通過）；未重跑兩支本機 HTTP 整合腳本。[DOM 互動驗證](#group-6) · [工作區衝突架構](Architecture.md#architecture-review)
+**最近同步**　2026-12-09 本次新增 Git Graph 分支顏色與 `main` 去重／全主題色票分離回歸測試，並執行完整 Vite+ 測試（29 檔、238 案全數通過）與 `pnpm run Check`（格式、lint、型別檢查全數通過）；未重跑兩支本機 HTTP 整合腳本。[Git Graph 拓撲與呈現](#group-5) · [Git Graph 架構](Architecture.md#repository)
 
-`tests/` 共 35 個檔案。Vite+ 收集其中 29 個測試檔，實際登錄 **237 個案例**。另有 2 支以 HTTP 連本機服務的整合腳本，以及 4 個提供資料／資料庫的 fixture。本文逐一列出可獨立執行的具名案例。兩支腳本從頭執行到尾，另依斷言順序列出情境。架構與功能對照見 [Architecture.md](Architecture.md)。
+`tests/` 共 35 個檔案。Vite+ 收集其中 29 個測試檔，實際登錄 **238 個案例**。另有 2 支以 HTTP 連本機服務的整合腳本，以及 4 個提供資料／資料庫的 fixture。本文逐一列出可獨立執行的具名案例。兩支腳本從頭執行到尾，另依斷言順序列出情境。架構與功能對照見 [Architecture.md](Architecture.md)。
 
 | 範圍                                  | 檔案 | 案例與最近執行紀錄                                                                                                         |
 | ------------------------------------- | ---: | -------------------------------------------------------------------------------------------------------------------------- |
 | `tests/*.test.ts`、`tests/*.test.tsx` |   17 | 142 案，通過。涵蓋模組邊界、驗證、資料庫、服務、領域模型、DOM 互動與跨頁行為。                                             |
-| `tests/modules/**/*.test.*`           |   12 | 95 案，通過。涵蓋帳號、管理、設定、C4 編輯器、倉庫與工作區。                                                               |
+| `tests/modules/**/*.test.*`           |   12 | 96 案，通過。涵蓋帳號、管理、設定、C4 編輯器、倉庫與工作區。                                                               |
 | `tests/integration/*.mjs`             |    2 | 本次未另起本機伺服器重跑；維持既有雙模式與本機隔離環境腳本紀錄（2026-12-04～06 通過，2026-12-08 新增雙模式斷言後未重跑）。 |
 | `tests/fixtures/*.ts`                 |    4 | 支援測試的輸入與 SQLite 工廠，未登錄獨立案例。                                                                             |
 
-**執行方式。** 在專案根目錄安裝鎖檔依賴並完成 `pnpm run Prepare` 後，可用以下指令。`vite.config.ts` 預設指定 Node 環境與 `tests/**/*.test.{ts,tsx}`，而 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx) 另透過檔案頂端 `@vitest-environment happy-dom` 在模擬 DOM 環境驗證元件生命週期與事件。測試使用 `vite-plus/test`。最近一次記錄的 `vp test run` 結果為 **29/29 檔、237/237 案通過**。其餘 UI 案例主要檢查 React 靜態輸出，部分直接呼叫事件 handler；SQLite 查詢計畫使用記憶體資料庫，GitHub 服務使用可控的 HTTP 回應。
+**執行方式。** 在專案根目錄安裝鎖檔依賴並完成 `pnpm run Prepare` 後，可用以下指令。`vite.config.ts` 預設指定 Node 環境與 `tests/**/*.test.{ts,tsx}`，而 [tests/domInteractions.test.tsx](tests/domInteractions.test.tsx) 另透過檔案頂端 `@vitest-environment happy-dom` 在模擬 DOM 環境驗證元件生命週期與事件。測試使用 `vite-plus/test`。最近一次記錄的 `vp test run` 結果為 **29/29 檔、238/238 案通過**。其餘 UI 案例主要檢查 React 靜態輸出，部分直接呼叫事件 handler；SQLite 查詢計畫使用記憶體資料庫，GitHub 服務使用可控的 HTTP 回應。
 
 ```sh
 pnpm exec vp test run
@@ -31,7 +31,7 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 | [專案、期限與資料庫](#group-2)    |      6 |       29 |
 | [工作區、共編與儲存](#group-3)    |      6 |       55 |
 | [C4 模型與畫布](#group-4)         |      5 |       38 |
-| [GitHub 服務與瀏覽介面](#group-5) |      3 |       33 |
+| [GitHub 服務與瀏覽介面](#group-5) |      3 |       34 |
 | [語系、設定與共用元件](#group-6)  |      4 |       47 |
 
 另見[本機 HTTP 整合腳本](#local)與[共用測試資料](#fixtures)。
@@ -419,14 +419,15 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 |   8 | [RepoFileTree normalizes search queries and RepositoryTree renders filtered results with input value](tests/modules/repository/repoDiff.test.tsx#L377)       | 輸入帶空白或不同大小寫的查詢可篩出 file-259.ts。未搜尋時資料夾收合。搜尋時展開命中路徑、排除其他檔、保留輸入值。穩定狀態不顯示忙碌標記。                                                                                       |
 |   9 | [CommitHistory renders Load more files button only when hasMoreFiles is true](tests/modules/repository/repoDiff.test.tsx#L427)                               | 只有展開且 hasMoreFiles 的提交呈現中／英文載入更多檔案。讀取中按鈕停用並換等待文案，已到末頁則消失。                                                                                                                           |
 
-### Git Graph 拓撲與呈現（2 案）
+### Git Graph 拓撲與呈現（3 案）
 
-直接驗證純模型 `buildGitGraph`／`parseMergedBranchNames` 的拓撲排序、分支名稱推斷與泳道軌道資料，以及 `GitHubRepoDashboard`／`CommitHistory` 內嵌目前分支 Git Graph、4：8 欄寬與展開內層「分支 → 作者／日期」呈現的靜態輸出。 [tests/modules/repository/gitGraph.test.tsx](tests/modules/repository/gitGraph.test.tsx)
+直接驗證純模型 `buildGitGraph`／`parseMergedBranchNames` 的拓撲排序、分支名稱推斷、泳道軌道與色彩分配規則、`tokens.css` 全主題分支配色分離，以及 `GitHubRepoDashboard`／`CommitHistory` 內嵌目前分支 Git Graph、4：8 欄寬與展開內層「分支 → 作者／日期」呈現的靜態輸出。 [tests/modules/repository/gitGraph.test.tsx](tests/modules/repository/gitGraph.test.tsx)
 
-|   # | 原始案例名稱                                                                                                                                                                          | 輸入、操作與預期結果                                                                                                                                                                                                                                                     |
-| --: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-|   1 | [buildGitGraph orders commits topologically despite clock skew, infers branch names, and builds fork, merge, and truncated rails](tests/modules/repository/gitGraph.test.tsx#L35)     | 驗證 `parseMergedBranchNames` 解析 PR／一般／遠端追蹤／未加引號合併訊息；構造含時鐘偏移的 DAG、分支分岔、合併雙父提交、截斷父提交與多分支／Tag 標記；核對子優先於父的拓撲順序、分支優先序、各列／曲線的 `branchName` 傳遞、合併曲線與無幽靈通道。                        |
-|   2 | [GitHubRepoDashboard and CommitHistory render inline current-branch Git Graph, 4:8 layout, and inner author/date metadata on expand](tests/modules/repository/gitGraph.test.tsx#L129) | 雙語渲染 `GitHubRepoDashboard`（`lg:col-span-4`／`lg:col-span-8`）與 `CommitHistory`；確認僅顯示目前分支徽章、無 `viewBox` 的 `data-git-graph-rail` SVG 軌道與 `data-graph-branch` 屬性、收合時隱藏分支／作者／日期，展開後於內層依序顯示分支、作者、日期、統計與 Diff。 |
+|   # | 原始案例名稱                                                                                                                                                                                      | 輸入、操作與預期結果                                                                                                                                                                                                                                                                                                                                                                                                |
+| --: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|   1 | [buildGitGraph orders commits topologically despite clock skew, infers branch names, and builds fork, merge, and truncated rails](tests/modules/repository/gitGraph.test.tsx#L35)                 | 驗證 `parseMergedBranchNames` 解析 PR／一般／遠端追蹤／未加引號合併訊息；構造含時鐘偏移的 DAG、分支分岔、合併雙父提交、截斷父提交與多分支／Tag 標記；核對子優先於父的拓撲順序、分支優先序、各列／曲線的 `branchName` 傳遞、合併曲線與無幽靈通道。                                                                                                                                                                   |
+|   2 | [GitHubRepoDashboard and CommitHistory render inline current-branch Git Graph, 4:8 layout, and inner author/date metadata on expand](tests/modules/repository/gitGraph.test.tsx#L129)             | 雙語渲染 `GitHubRepoDashboard`（`lg:col-span-4`／`lg:col-span-8`）與 `CommitHistory`；確認僅顯示目前分支徽章、無 `viewBox` 的 `data-git-graph-rail` SVG 軌道與 `data-graph-branch` 屬性、收合時隱藏分支／作者／日期，展開後於內層依序顯示分支、作者、日期、統計與 Diff。                                                                                                                                            |
+|   3 | [buildGitGraph reserves colorIndex 0 exclusively for defaultBranch and tokens.css keeps branch colors distinct from primary across all palettes](tests/modules/repository/gitGraph.test.tsx#L290) | 驗證含 7 條合併分支（超過 5 色循環）的 DAG、無 `branches` 僅依 `defaultBranch` 回退、`main` 與 `feature/ui` 共用尖端提交，以及將 `main` 併入 `feature/ui` 等情境下，`colorIndex === 0` 僅歸屬於 `defaultBranch`（非預設分支皆落於 `1..5`）；同時解析 `tokens.css` 檢驗全部 8 組明暗主題色票下 `GIT_GRAPH_COLORS` 的 `--primary` 與 `--git-graph-branch-1`～`--git-graph-branch-5` 皆不重複且 RGB 歐氏距離 `>= 40`。 |
 
 <a id="group-6"></a>
 
@@ -511,7 +512,7 @@ pnpm exec vp test run tests/modules/workspace/saveQueue.test.tsx
 
 ## 本機 HTTP 整合腳本
 
-兩支腳本使用 Node 原生 `assert`，任何一項失敗即中止後續流程。以下各列描述腳本的預期結果。它們有自己的前置資料及副作用，Vite+ 的 237 案通過數只計入上方六組。
+兩支腳本使用 Node 原生 `assert`，任何一項失敗即中止後續流程。以下各列描述腳本的預期結果。它們有自己的前置資料及副作用，Vite+ 的 238 案通過數只計入上方六組。
 
 ### 身分、管理、教材與個人帳號
 

@@ -2,11 +2,11 @@ import type { RepoBranch, RepoCommit, RepoTag } from "./repository";
 
 export const GIT_GRAPH_COLORS = [
   "var(--primary)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-  "var(--secondary)",
+  "var(--git-graph-branch-1)",
+  "var(--git-graph-branch-2)",
+  "var(--git-graph-branch-3)",
+  "var(--git-graph-branch-4)",
+  "var(--git-graph-branch-5)",
 ] as const;
 
 export interface GitGraphBranchRef {
@@ -316,8 +316,8 @@ export function buildGitGraph({
   let nextFeatureColor = 1;
   let maxColumns = 1;
 
-  function allocateColor(hasDefaultRef: boolean): number {
-    if (hasDefaultRef) return 0;
+  function allocateColor(isDefaultBranch: boolean): number {
+    if (isDefaultBranch) return 0;
     const paletteSize = GIT_GRAPH_COLORS.length - 1;
     const color = 1 + ((nextFeatureColor - 1) % paletteSize);
     nextFeatureColor += 1;
@@ -374,7 +374,7 @@ export function buildGitGraph({
 
       if (isFallbackName) {
         const upgraded = resolveKnownBranchName(commit.sha, selectedBranch || defaultBranch);
-        if (upgraded) {
+        if (upgraded && (colorIndex === 0 || upgraded !== defaultBranch)) {
           branchName = upgraded;
           isFallbackName = false;
         }
@@ -398,7 +398,7 @@ export function buildGitGraph({
         selectedBranch ??
         defaultBranch;
       isFallbackName = false;
-      colorIndex = allocateColor(branchRefs.some((ref) => ref.isDefault));
+      colorIndex = allocateColor(branchName === defaultBranch);
       column = allocateLane({ sha: commit.sha, colorIndex, branchName, isFallbackName });
       hasIncomingStraight = false;
     }
@@ -445,7 +445,11 @@ export function buildGitGraph({
 
       if (existingCol !== -1) {
         const existingLane = activeLanes[existingCol]!;
-        if (existingLane.isFallbackName && candidateName) {
+        if (
+          existingLane.isFallbackName &&
+          candidateName &&
+          (existingLane.colorIndex === 0 || candidateName !== defaultBranch)
+        ) {
           existingLane.branchName = candidateName;
           existingLane.isFallbackName = false;
         }
@@ -458,8 +462,8 @@ export function buildGitGraph({
           extendBottom: false,
         });
       } else {
-        const mergeColor = allocateColor(false);
         const mergeBranchName = candidateName ?? `merge/${parentSha.slice(0, 7)}`;
+        const mergeColor = allocateColor(mergeBranchName === defaultBranch);
         const mergeCol = allocateLane({
           sha: parentSha,
           colorIndex: mergeColor,

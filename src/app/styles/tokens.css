@@ -86,6 +86,12 @@
   --chart-4: #b38547;
   --chart-5: #4f8a8e;
 
+  --git-graph-branch-1: #7b6ea8;
+  --git-graph-branch-2: #4f8c6b;
+  --git-graph-branch-3: #b38547;
+  --git-graph-branch-4: #b56576;
+  --git-graph-branch-5: #2e8b8b;
+
   /* Scrollbars */
   --scrollbar-thumb: rgba(164, 178, 196, 0.72);
   --scrollbar-thumb-hover: rgba(128, 144, 166, 0.88);
@@ -138,6 +144,8 @@
   --c4-edge-label-bg: rgba(241, 237, 250, 0.92);
   --c4-grid: rgba(168, 162, 190, 0.52);
 
+  --git-graph-branch-1: #5a82ad;
+
   --scrollbar-thumb: rgba(182, 176, 204, 0.72);
   --scrollbar-thumb-hover: rgba(145, 138, 172, 0.88);
 }
@@ -188,6 +196,8 @@
   --c4-edge-selected: #385e4c;
   --c4-edge-label-bg: rgba(234, 245, 239, 0.92);
   --c4-grid: rgba(154, 176, 166, 0.52);
+
+  --git-graph-branch-2: #5a82ad;
 
   --scrollbar-thumb: rgba(164, 186, 176, 0.72);
   --scrollbar-thumb-hover: rgba(128, 153, 141, 0.88);
@@ -324,6 +334,12 @@
   --chart-4: #e0be7b;
   --chart-5: #84c0c4;
 
+  --git-graph-branch-1: #b392e8;
+  --git-graph-branch-2: #8ec4a4;
+  --git-graph-branch-3: #e0be7b;
+  --git-graph-branch-4: #e09aa8;
+  --git-graph-branch-5: #66c2cf;
+
   --scrollbar-thumb: rgba(92, 126, 170, 0.72);
   --scrollbar-thumb-hover: rgba(128, 166, 214, 0.88);
 }
@@ -378,6 +394,8 @@
   --c4-edge-label-bg: rgba(44, 41, 61, 0.94);
   --c4-grid: rgba(82, 78, 104, 0.55);
 
+  --git-graph-branch-1: #94b8de;
+
   --scrollbar-thumb: rgba(104, 98, 128, 0.72);
   --scrollbar-thumb-hover: rgba(140, 134, 168, 0.88);
 }
@@ -431,6 +449,8 @@
   --c4-edge-selected: #9ac4d1;
   --c4-edge-label-bg: rgba(34, 49, 43, 0.94);
   --c4-grid: rgba(70, 88, 80, 0.55);
+
+  --git-graph-branch-2: #94b8de;
 
   --scrollbar-thumb: rgba(90, 112, 102, 0.72);
   --scrollbar-thumb-hover: rgba(126, 150, 139, 0.88);

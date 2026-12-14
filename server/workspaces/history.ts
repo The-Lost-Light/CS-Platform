@@ -1,10 +1,12 @@
-import { courseGroups, designVersions, designVersionParts } from "@db/schema";
+import { courseGroups, designVersions, designVersionParts, groupMembers } from "@db/schema";
 import { validateC4File } from "@modules/c4-model";
+import type { ProjectMode } from "@modules/projects";
 import {
   appendDesignSession,
   emptyModel,
   type DesignEdit,
   type DesignSession,
+  type DesignSessionPage,
   type DesignVersion,
 } from "@modules/workspace-model";
 import { availableProject } from "@server/projects";
@@ -69,6 +71,7 @@ function applySplice(value: string, change?: Splice) {
 export async function prepareDesignHistory(
   userId: string,
   projectId: string,
+  editorId: string | null,
   savedDraft: DesignEdit | null,
   edits: DesignEdit[],
   editingSession?: string,
@@ -109,6 +112,8 @@ export async function prepareDesignHistory(
         projectId,
         version,
         editedAt: edit.editedAt,
+        // The current writer did not necessarily author the recovered draft.
+        editorId: edit === savedDraft ? null : editorId,
         editingSession: edit === savedDraft ? null : editingSession,
         checkpoint,
         changedFields: (delta.designDoc ? README_CHANGED : 0) | (delta.model ? MODEL_CHANGED : 0),
@@ -186,8 +191,13 @@ async function readChangesPage(userId: string, projectId: string, after: number)
       fields: designVersions.changedFields,
       editedAt: designVersions.editedAt,
       editingSession: designVersions.editingSession,
+      editor: { id: userTable.id, name: userTable.name },
     })
     .from(designVersions)
+    .leftJoin(
+      userTable,
+      and(eq(userTable.id, designVersions.editorId), eq(userTable.deleted, false)),
+    )
     .where(and(key(userId, projectId), sql`${designVersions.version} > ${after}`))
     .orderBy(designVersions.version)
     .limit(limit + 1);
@@ -226,10 +236,30 @@ export async function listDesignChanges(userId: string, projectId: string, after
   };
 }
 
-export async function listDesignSessions(userId: string, projectId: string, after: number) {
+function currentGroupMembers(groupId: string) {
+  return db
+    .select({ id: userTable.id, name: userTable.name })
+    .from(groupMembers)
+    .innerJoin(userTable, eq(userTable.id, groupMembers.userId))
+    .where(
+      and(
+        eq(groupMembers.groupId, groupId),
+        eq(userTable.deleted, false),
+        sql`COALESCE(${userTable.role}, 'user') != 'admin'`,
+      ),
+    )
+    .orderBy(userTable.name, userTable.id);
+}
+
+export async function listDesignSessions(
+  userId: string,
+  projectId: string,
+  after: number,
+  mode: ProjectMode,
+): Promise<DesignSessionPage> {
   const { changes, next } = await readChangesPage(userId, projectId, after);
   const sessions: DesignSession[] = [];
-  for (const { version, editedAt, editingSession, fields } of changes) {
+  for (const { version, editedAt, editingSession, fields, editor } of changes) {
     const document = {
       firstVersion: version,
       version,
@@ -239,11 +269,15 @@ export async function listDesignSessions(userId: string, projectId: string, afte
     };
     appendDesignSession(sessions, {
       editingSession,
+      ...(mode === "group" && { editor }),
       startedAt: editedAt,
       endedAt: editedAt,
       readme: fields & README_CHANGED ? document : null,
       diagram: fields & MODEL_CHANGED ? document : null,
     });
+  }
+  if (mode === "group" && after === 0) {
+    return { sessions, next, members: await currentGroupMembers(userId) };
   }
   return { sessions, next };
 }

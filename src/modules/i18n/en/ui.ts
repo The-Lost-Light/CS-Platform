@@ -60,6 +60,18 @@ export default {
   "history.dashboard.activeDays": "Active days",
   "history.dashboard.sessions": "Sessions",
   "history.dashboard.totalEdits": "Total edits",
+  "history.members.title": "Member contributions",
+  "history.members.name": "Member",
+  "history.members.edits": "Edits",
+  "history.members.total": "Total edits · {count}",
+  "history.members.share": "Share of edits",
+  "history.members.former": "Former member",
+  "history.members.unknown": "Unattributed",
+  "history.members.editor": "Edited by",
+  "history.members.method":
+    "Shares are calculated separately for README.md and C4 Model using each document’s saved edits. Edit counts do not measure time spent or quality.",
+  "history.members.unknownHint":
+    "Edits with missing or deleted authors count toward the total as unattributed edits.",
   "history.dashboard.onTime": "All before deadline",
   "history.dashboard.lateSessions": "{count} late sessions",
   "history.dashboard.viewDiff": "Compare versions",

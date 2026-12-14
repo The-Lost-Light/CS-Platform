@@ -1,7 +1,9 @@
 import type { ProjectMode } from "@modules/projects";
 import {
   appendDesignSession,
+  type DesignEditor,
   type DesignSession,
+  type DesignSessionPage,
   type SessionDocument,
   type DesignVersion,
   type GroupWorkspaceSummary,
@@ -185,10 +187,13 @@ export async function loadDesignVersion(
   return loaded;
 }
 
+type HistoryEntry = SessionDocument & Pick<DesignSession, "editor">;
+
 export interface DesignHistorySessions {
   sessions: DesignSession[];
-  readme: SessionDocument[];
-  diagram: SessionDocument[];
+  members?: DesignEditor[];
+  readme: HistoryEntry[];
+  diagram: HistoryEntry[];
 }
 
 export async function loadDesignSessions(
@@ -198,22 +203,28 @@ export async function loadDesignSessions(
   mode?: ProjectMode,
 ): Promise<DesignHistorySessions> {
   const sessions: DesignSession[] = [];
+  let members: DesignEditor[] | undefined;
   let after: number | null = 0;
   do {
-    const page: { sessions: DesignSession[]; next: number | null } = await historyJson(
+    const page: DesignSessionPage = await historyJson(
       projectId,
       accountId,
       { sessionsAfter: String(after) },
       signal,
       mode,
     );
+    if (after === 0) members = page.members;
     for (const session of page.sessions) appendDesignSession(sessions, session);
     after = page.next;
   } while (after !== null);
-  function versionsFor(tab: "readme" | "diagram"): SessionDocument[] {
-    return sessions.flatMap((session) => (session[tab] ? [session[tab]] : []));
+  function versionsFor(tab: "readme" | "diagram"): HistoryEntry[] {
+    return sessions.flatMap((session) => {
+      const entry = session[tab];
+      if (!entry) return [];
+      return session.editor === undefined ? [entry] : [{ ...entry, editor: session.editor }];
+    });
   }
-  return { sessions, readme: versionsFor("readme"), diagram: versionsFor("diagram") };
+  return { sessions, members, readme: versionsFor("readme"), diagram: versionsFor("diagram") };
 }
 
 export function utf8ByteLength(value: string): number {

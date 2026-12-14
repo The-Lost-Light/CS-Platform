@@ -51,7 +51,7 @@ export const GET = defineHandler(async (c) => {
     )
       return c.json({ error: "invalid" }, 400);
     return sessionsAfter !== undefined
-      ? c.json(await listDesignSessions(subjectId, projectId, Number(after)))
+      ? c.json(await listDesignSessions(subjectId, projectId, Number(after), mode))
       : c.json(await listDesignChanges(subjectId, projectId, Number(after)));
   }
   if (requested === undefined)

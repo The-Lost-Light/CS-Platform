@@ -271,6 +271,7 @@ export async function saveWorkspace(
   const history = await prepareDesignHistory(
     userId,
     projectId,
+    actorId === userId ? null : actorId,
     savedDraft,
     edits,
     editingSession,

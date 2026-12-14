@@ -321,3 +321,49 @@ test("loadWorkspaceWriteContext and commitWorkspace skip redundant part reads wh
   assert.isAbove(repairVersions.length, 0);
   assert.isTrue((repairVersions[0].value as { checkpoint: boolean }).checkpoint);
 });
+
+test("group saves credit the authenticated editor only for new design changes in the batch", async () => {
+  const draft: PersonalWorkspace = {
+    designDoc: "final",
+    repoUrl: "org/repo",
+    model: { format: "cap-c4", version: 1, nodes: [], relationships: [] },
+  };
+  const saved = { ...draft, designDoc: "recovered", editedAt: 1 };
+  const edits = [
+    { ...draft, designDoc: "next", editedAt: 2, editorId: "forged" },
+    { ...draft, editedAt: 3 },
+    { ...draft, repoUrl: "org/other", editedAt: 4 },
+  ];
+  const versionRows = () =>
+    dbState.batch.mock.calls[0][0].flatMap((stmt) =>
+      stmt.kind === "insert-values" && stmt.table === designVersions
+        ? [stmt.value as typeof designVersions.$inferInsert]
+        : [],
+    );
+  await saveWorkspace(
+    "group-a",
+    "p",
+    "previous",
+    draft,
+    saved,
+    edits,
+    "revision",
+    "visit",
+    { version: 0, head: null },
+    "writer",
+  );
+  assert.deepEqual(
+    versionRows().map(({ userId, editorId, editingSession }) => [userId, editorId, editingSession]),
+    [
+      ["group-a", null, null],
+      ["group-a", "writer", "visit"],
+      ["group-a", "writer", "visit"],
+    ],
+  );
+  dbState.batch.mockClear();
+  await saveWorkspace("writer", "personal", null, draft, null, edits);
+  assert.deepEqual(
+    versionRows().map((row) => row.editorId),
+    [null, null],
+  );
+});

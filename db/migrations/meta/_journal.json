@@ -78,6 +78,13 @@
       "when": 1796749200000,
       "tag": "20261208170000_project_modes",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797254420057,
+      "tag": "20261214132020_equal_shadowcat",
+      "breakpoints": true
     }
   ]
 }

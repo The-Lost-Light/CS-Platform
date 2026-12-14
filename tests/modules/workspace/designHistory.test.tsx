@@ -8,8 +8,10 @@ import { compareC4 } from "@/modules/workspace/model/c4Diff";
 import {
   analyzeC4,
   analyzeCadence,
+  analyzeMemberContributions,
   analyzeReadme,
   buildContributionGraph,
+  editorLabels,
 } from "@/modules/workspace/model/progressMetrics";
 import { compareReadmes } from "@/modules/workspace/model/readmeDiff";
 import {
@@ -102,13 +104,26 @@ vi.mock("@shared/useAsyncLoad", () => ({
                   ),
                 ];
     const diagram = [2, 3, 4].map((v) => summary(v, v, v * 86_400_000, v * 86_400_000 + 60_000));
-    const sessions = (readme.length ? readme : diagram).map((entry, idx) => ({
+    const sessions = diagram.map((entry, idx) => ({
       editingSession: `s-${idx}`,
-      startedAt: entry.startedAt,
-      endedAt: entry.endedAt,
+      startedAt: (readme[idx] ?? entry).startedAt,
+      endedAt: (readme[idx] ?? entry).endedAt,
       readme: readme[idx] ?? null,
-      diagram: diagram[idx] ?? null,
+      diagram: entry,
     }));
+    if (account === "group-editors") {
+      const first = { id: "one", name: "小安" };
+      const second = { id: "two", name: "小文" };
+      const members = [first, { id: "three", name: "小傑" }];
+      return {
+        data: {
+          members,
+          sessions: sessions.map((entry, i) => ({ ...entry, editor: i ? second : first })),
+          readme: readme.map((entry, i) => ({ ...entry, editor: i ? second : first })),
+          diagram: diagram.map((entry, i) => ({ ...entry, editor: i ? second : first })),
+        },
+      };
+    }
     return { data: { sessions, readme, diagram } };
   },
 }));
@@ -764,4 +779,170 @@ test("loadDesignVersion caches immutable snapshots in a bounded LRU cache", asyn
   } finally {
     clearDesignVersionCache();
   }
+});
+
+test("group session pages merge only the same editor and retain the initial roster", async () => {
+  const first = { id: "a", name: "Alex" };
+  const second = { id: "b", name: "Alex" };
+  const session = (version: number, editor: typeof first | null) => ({
+    editor,
+    editingSession: "shared",
+    startedAt: version,
+    endedAt: version,
+    readme: { firstVersion: version, version, count: 1, startedAt: version, endedAt: version },
+    diagram: null,
+  });
+  using transport = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      Response.json({ members: [first, second], sessions: [session(1, first)], next: 1 }),
+    )
+    .mockResolvedValueOnce(Response.json({ sessions: [session(2, first)], next: 2 }))
+    .mockResolvedValueOnce(
+      Response.json({ sessions: [session(3, second), session(4, null)], next: null }),
+    );
+  const history = await loadDesignSessions("p", "group-a", new AbortController().signal);
+  assert.equal(transport.mock.calls.length, 3);
+  assert.deepEqual(history.members, [first, second]);
+  assert.deepEqual(
+    history.readme.map((entry) => [entry.editor, entry.count]),
+    [
+      [first, 2],
+      [second, 1],
+      [null, 1],
+    ],
+  );
+  assert.deepEqual(
+    history.sessions.map((entry) => entry.editor),
+    [first, second, null],
+  );
+});
+
+test("member shares count edits and sessions independently for README and C4", () => {
+  const first = { id: "a", name: "Alex" };
+  const second = { id: "b", name: "Alex" };
+  const idle = { id: "c", name: "Sam" };
+  const entry = { firstVersion: 1, version: 1, count: 1, startedAt: 1, endedAt: 1 };
+  const base = { editingSession: null, startedAt: 1, endedAt: 1, readme: entry, diagram: null };
+  const sessions = [
+    { ...base, editor: first, diagram: entry },
+    { ...base, editor: second, readme: { ...entry, count: 2 } },
+    { ...base, editor: first, readme: null, diagram: entry },
+    base,
+  ];
+  const readme = analyzeMemberContributions(sessions, [idle, first], "readme");
+  const diagram = analyzeMemberContributions(sessions, [idle, first], "diagram");
+  assert.deepEqual(
+    [...editorLabels(sessions, [idle, first]).values()],
+    ["Alex · a", "Alex · b", "Sam"],
+  );
+  assert.equal(readme.total, 4);
+  assert.deepEqual(readme.rows, [
+    { editor: second, former: true, edits: 2, sessions: 1, percent: 50 },
+    { editor: first, former: false, edits: 1, sessions: 1, percent: 25 },
+    { editor: idle, former: false, edits: 0, sessions: 0, percent: 0 },
+    { editor: null, former: false, edits: 1, sessions: 1, percent: 25 },
+  ]);
+  assert.equal(diagram.total, 2);
+  assert.deepEqual(diagram.rows, [
+    { editor: first, former: false, edits: 2, sessions: 2, percent: 100 },
+    { editor: idle, former: false, edits: 0, sessions: 0, percent: 0 },
+  ]);
+  assert.equal(readme.total + diagram.total, analyzeCadence(sessions).totalEdits);
+  const samePrefix = editorLabels(
+    [],
+    [
+      { id: "student-1", name: "Alex" },
+      { id: "student-2", name: "Alex" },
+    ],
+  );
+  assert.notEqual(samePrefix.get("student-1"), samePrefix.get("student-2"));
+});
+
+test("group dashboards embed separate member shares in the two document cards", async () => {
+  const dashboard = await renderHistory("dashboard", "group-editors");
+  const cards: string[] = dashboard.match(/<section\b[^>]*>.*?<\/section>/gs) ?? [];
+  assert.lengthOf(cards, 3);
+  const [activity, readme, diagram] = cards;
+  assert.notInclude(activity, "組員貢獻");
+  assert.match(activity, /累計修改.*>25</s);
+  assert.include(readme, 'aria-label="README.md 組員貢獻"');
+  assert.include(readme, "共 10 次修改");
+  assert.match(readme, /小安.*>50%.*小文.*已離組.*>50%/s);
+  assert.include(diagram, 'aria-label="C4 Model 組員貢獻"');
+  assert.include(diagram, "共 15 次修改");
+  assert.match(diagram, /小文.*已離組.*>66.7%.*小安.*>33.3%/s);
+  for (const card of [readme, diagram]) {
+    assert.include(card, "修改占比");
+    assert.match(card, /小傑.*>0%/s);
+  }
+  assert.notInclude(dashboard, "未歸屬");
+  assert.include(await renderHistory("dashboard", "group-1"), "未歸屬");
+  assert.notInclude(await renderHistory("dashboard", "student"), "組員貢獻");
+  for (const tab of ["readme", "diagram"] as const) {
+    const comparison = await renderHistory(tab, "group-editors");
+    assert.match(comparison, /編輯者.*小安.*編輯者.*小文/s);
+    assert.notInclude(comparison, "組員貢獻");
+    assert.notInclude(await renderHistory(tab, "student"), "編輯者");
+  }
+});
+
+test("group cards retain zero shares for members without edits in that document", () => {
+  const editor = { id: "a", name: "Sam" };
+  const entry = { firstVersion: 1, version: 1, count: 1, startedAt: 1, endedAt: 1 };
+  const sessions = [
+    { editingSession: null, startedAt: 1, endedAt: 1, editor, readme: null, diagram: entry },
+  ];
+  assert.deepEqual(analyzeMemberContributions(sessions, [editor], "readme"), {
+    total: 0,
+    rows: [{ editor, former: false, edits: 0, sessions: 0, percent: 0 }],
+  });
+  assert.equal(analyzeMemberContributions(sessions, [editor], "diagram").rows[0].percent, 100);
+  const empty = renderToStaticMarkup(
+    <I18nProvider initialLanguage="en">
+      <HistoryDashboard
+        sessions={[]}
+        members={[editor]}
+        readmeEntries={[]}
+        diagramEntries={[]}
+        latest={null}
+        firstReadme={null}
+        firstDiagram={null}
+        loading={false}
+      />
+    </I18nProvider>,
+  );
+  const tables = empty.match(/<table\b[^>]*>.*?<\/table>/gs) ?? [];
+  assert.lengthOf(tables, 2);
+  for (const table of tables) assert.match(table, /Member contributions.*Sam.*>0%/s);
+  assert.lengthOf(empty.match(/role="img" aria-label="[^"]+ · Total edits · 0"/g) ?? [], 2);
+  assert.notInclude(empty, "stroke-dasharray");
+  assert.notMatch(empty, /NaN|Infinity/);
+});
+
+test("contribution rings use exact edit counts and consistent colors across document rankings", async () => {
+  const dashboard = await renderHistory("dashboard", "group-editors");
+  const rings = dashboard.match(/<svg\b[^>]*role="img"[^>]*>.*?<\/svg>/gs) ?? [];
+  assert.lengthOf(rings, 2);
+  const [readme, diagram] = rings.map((ring) =>
+    Array.from(ring.matchAll(/<circle\b([^>]+)><title>([^<]+)<\/title>/g), ([, attrs, label]) => ({
+      label,
+      color: attrs.match(/stroke="([^"]+)"/)?.[1],
+      length: attrs.match(/pathLength="([^"]+)"/)?.[1],
+      dash: attrs.match(/stroke-dasharray="([^"]+)"/)?.[1],
+      angle: Number(attrs.match(/transform="rotate\(([-\d.]+)/)?.[1]),
+    })),
+  );
+  assert.deepEqual(readme, [
+    { label: "小安 · 50%", color: "var(--chart-1)", length: "10", dash: "5 10", angle: -90 },
+    { label: "小文 · 50%", color: "var(--chart-2)", length: "10", dash: "5 10", angle: 90 },
+  ]);
+  assert.deepEqual(diagram, [
+    { label: "小文 · 66.7%", color: readme[1].color, length: "15", dash: "10 15", angle: -90 },
+    { label: "小安 · 33.3%", color: readme[0].color, length: "15", dash: "5 15", angle: 150 },
+  ]);
+  const unknown = await renderHistory("dashboard", "group-1");
+  assert.lengthOf(unknown.match(/<title>未歸屬 · 100%<\/title>/g) ?? [], 2);
+  assert.notInclude(unknown, "stroke-dasharray");
+  assert.notInclude(await renderHistory("dashboard", "student"), 'role="img"');
 });

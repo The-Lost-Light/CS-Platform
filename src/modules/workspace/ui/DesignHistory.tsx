@@ -18,6 +18,7 @@ import { GitCompareArrows, Link2, Move } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
 import { compareC4, type ModelChanges } from "../model/c4Diff";
+import { editorLabels } from "../model/progressMetrics";
 import { compareReadmes, type TextRange } from "../model/readmeDiff";
 import {
   getCachedDesignVersion,
@@ -364,6 +365,7 @@ function VersionRangeBar({
 
 function VersionPane({
   paneId,
+  editorName,
   tab,
   result,
   textChanges,
@@ -374,6 +376,7 @@ function VersionPane({
   onNavigateScope,
 }: {
   paneId: string;
+  editorName?: string;
   tab: DesignTab;
   result: ReturnType<typeof useVersion>;
   textChanges?: TextRange[];
@@ -393,6 +396,12 @@ function VersionPane({
 
   return (
     <Card as="section" aria-labelledby={paneId} className="min-w-0 p-4 sm:p-5">
+      {editorName && (
+        <p className="mb-3 flex items-baseline gap-2 text-xs text-on-muted">
+          <span className="shrink-0">{t("history.members.editor")}</span>
+          <span className="font-semibold text-on-surface wrap-anywhere">{editorName}</span>
+        </p>
+      )}
       {result.error ? (
         <HistoryError retry={result.reload} />
       ) : !snapshot ? (
@@ -492,6 +501,7 @@ function DashboardContainer({
   return (
     <HistoryDashboard
       sessions={sessions}
+      members={versions.members}
       readmeEntries={versions.readme}
       diagramEntries={versions.diagram}
       latest={latest}
@@ -535,6 +545,7 @@ function CompareVersions({
   const rightPaneId = useId();
   const { tab } = props;
   const entries = versions[tab];
+  const labels = useMemo(() => editorLabels(versions.sessions, versions.members), [versions]);
   const total = entries.length;
   const singleSessionCompare =
     total === 1 && (entries[0].firstVersion ?? entries[0].version) < entries[0].version;
@@ -655,6 +666,11 @@ function CompareVersions({
 
   const leftSession = singleSessionCompare ? entries[0] : entries[from - 1];
   const rightSession = singleSessionCompare ? entries[0] : entries[to - 1];
+  function editorName(position: number) {
+    if (props.projectMode !== "group") return;
+    const editor = entries[position - 1].editor;
+    return editor ? labels.get(editor.id) : t("history.members.unknown");
+  }
   const leftMeta = describeEndpoint(
     leftPaneId,
     true,
@@ -797,6 +813,7 @@ function CompareVersions({
     <section className="grid grid-cols-[repeat(2,minmax(17rem,1fr))] items-start gap-4 overflow-x-auto p-1">
       <VersionPane
         paneId={leftPaneId}
+        editorName={editorName(committedRange.from)}
         tab={props.tab}
         result={start}
         textChanges={diff?.text?.removed}
@@ -813,6 +830,7 @@ function CompareVersions({
       ) : (
         <VersionPane
           paneId={rightPaneId}
+          editorName={editorName(committedRange.to)}
           tab={props.tab}
           result={end}
           textChanges={diff?.text?.added}

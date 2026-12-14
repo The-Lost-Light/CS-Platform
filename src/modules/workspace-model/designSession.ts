@@ -1,3 +1,8 @@
+export interface DesignEditor {
+  id: string;
+  name: string;
+}
+
 export interface SessionDocument {
   firstVersion: number;
   version: number;
@@ -8,10 +13,17 @@ export interface SessionDocument {
 
 export interface DesignSession {
   editingSession: string | null;
+  editor?: DesignEditor | null;
   startedAt: number;
   endedAt: number;
   readme: SessionDocument | null;
   diagram: SessionDocument | null;
+}
+
+export interface DesignSessionPage {
+  sessions: DesignSession[];
+  next: number | null;
+  members?: DesignEditor[];
 }
 
 const INACTIVITY_MS = 10 * 60 * 1000;
@@ -33,6 +45,7 @@ export function appendDesignSession(sessions: DesignSession[], next: DesignSessi
   const previous = sessions.at(-1);
   if (
     !previous ||
+    previous.editor?.id !== next.editor?.id ||
     previous.editingSession !== next.editingSession ||
     next.startedAt < previous.endedAt ||
     next.startedAt - previous.endedAt >= INACTIVITY_MS

@@ -11,7 +11,7 @@ import {
   parseProjectDueDate,
   TAIPEI_OFFSET_MS,
 } from "@modules/projects";
-import type { DesignSession } from "@modules/workspace-model";
+import type { DesignEditor, DesignSession } from "@modules/workspace-model";
 
 interface ReadmeMetrics {
   chars: number;
@@ -185,6 +185,60 @@ export function analyzeC4(model: C4File): C4Metrics {
   };
 }
 
+// Include past editors so a name has the same label on the dashboard and in both comparisons.
+export function editorLabels(sessions: DesignSession[], members: DesignEditor[] = []) {
+  const labels = new Map<string, string>();
+  for (const { editor } of sessions) {
+    if (editor) labels.set(editor.id, editor.name);
+  }
+  for (const member of members) labels.set(member.id, member.name);
+  const byName = new Map<string, string[]>();
+  for (const [id, name] of labels) {
+    const ids = byName.get(name) ?? [];
+    ids.push(id);
+    byName.set(name, ids);
+  }
+  for (const [name, ids] of byName) {
+    if (ids.length === 1) continue;
+    const uniquePrefixes = new Set(ids.map((id) => id.slice(0, 8))).size === ids.length;
+    for (const id of ids) labels.set(id, `${name} · ${uniquePrefixes ? id.slice(0, 8) : id}`);
+  }
+  return labels;
+}
+
+export function analyzeMemberContributions(
+  sessions: DesignSession[],
+  members: DesignEditor[],
+  document: "readme" | "diagram",
+) {
+  const createRow = (editor: DesignEditor | null, former: boolean) => ({
+    editor,
+    former,
+    edits: 0,
+    sessions: 0,
+  });
+  const rows = new Map<string | null, ReturnType<typeof createRow>>();
+  for (const member of members) rows.set(member.id, createRow(member, false));
+  let total = 0;
+  for (const session of sessions) {
+    const edits = session[document]?.count;
+    if (!edits) continue;
+    const editor = session.editor ?? null;
+    const key = editor?.id ?? null;
+    const row = rows.get(key) ?? createRow(editor, editor !== null);
+    row.edits += edits;
+    row.sessions++;
+    rows.set(key, row);
+    total += edits;
+  }
+  return {
+    total,
+    rows: [...rows.values()]
+      .sort((a, b) => Number(!a.editor) - Number(!b.editor) || b.edits - a.edits)
+      .map((row) => ({ ...row, percent: total ? (row.edits / total) * 100 : 0 })),
+  };
+}
+
 export function analyzeCadence(sessions: DesignSession[], dueDate?: string): CadenceMetrics {
   if (!sessions.length) {
     return {
@@ -208,8 +262,7 @@ export function analyzeCadence(sessions: DesignSession[], dueDate?: string): Cad
     days.add(formatTaipeiDateTime(session.startedAt).slice(0, 10));
     days.add(formatTaipeiDateTime(session.endedAt).slice(0, 10));
     if (dueDate && isWorkspaceLate(dueDate, session.endedAt)) lateSessions++;
-    const sessionEdits = (session.readme?.count ?? 0) + (session.diagram?.count ?? 0);
-    totalEdits += sessionEdits > 0 ? sessionEdits : 1;
+    totalEdits += (session.readme?.count ?? 0) + (session.diagram?.count ?? 0) || 1;
   }
 
   return {

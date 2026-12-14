@@ -150,10 +150,12 @@ export const designVersions = sqliteTable(
     checkpoint: integer("checkpoint", { mode: "boolean" }).notNull(),
     changedFields: integer("changed_fields"),
     editingSession: text("editing_session"),
+    editorId: text("editor_id").references(() => userTable.id, { onDelete: "set null" }),
   },
   (table) => [
     unique().on(table.projectId, table.userId, table.version),
     index("design_version_user_id_idx").on(table.userId),
+    index("design_version_editor_id_idx").on(table.editorId),
   ],
 );
 

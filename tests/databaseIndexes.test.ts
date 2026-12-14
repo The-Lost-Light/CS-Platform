@@ -161,6 +161,50 @@ test("migrations create expected FK and sort/filter indexes cleanly", () => {
   }
 });
 
+test("group history migration leaves legacy editors unknown and preserves versions after an account is removed", () => {
+  const sqlite = createMigratedDb((database, tag) => {
+    if (!tag.startsWith("20261214132020_")) return;
+    database.exec(`
+      INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt,deleted) VALUES ('s','Student','s@example.test',0,1,1,0);
+      INSERT INTO course_project VALUES ('p',1,'{"mode":"group"}','a',1,0);
+      INSERT INTO course_group VALUES ('group-a','Team A');
+      INSERT INTO group_member VALUES ('s','group-a');
+      INSERT INTO design_version (id,project_id,user_id,version,edited_at,checkpoint) VALUES ('old','p','group-a',1,42,1);
+    `);
+  });
+  try {
+    assert.deepEqual(getIndexColumns(sqlite, "design_version", "design_version_editor_id_idx"), {
+      unique: false,
+      partial: false,
+      columns: ["editor_id"],
+    });
+    const editors = () =>
+      sqlite
+        .prepare("SELECT editor_id FROM design_version ORDER BY version")
+        .all()
+        .map((row) => row.editor_id);
+    assert.deepEqual(editors(), [null]);
+    sqlite.exec(`
+      INSERT INTO design_version (id,project_id,user_id,version,edited_at,checkpoint,editor_id)
+        VALUES ('new','p','group-a',2,43,1,'s');
+      INSERT INTO design_version_part VALUES ('new',0,'saved');
+      DELETE FROM group_member WHERE user_id='s';
+    `);
+    assert.deepEqual(editors(), [null, "s"]);
+    sqlite.exec("DELETE FROM user WHERE id='s'");
+    assert.deepEqual(editors(), [null, null]);
+    assert.equal(
+      sqlite.prepare("SELECT content FROM design_version_part WHERE id='new'").get()?.content,
+      "saved",
+    );
+    sqlite.exec("DELETE FROM course_group WHERE id='group-a'");
+    assert.deepEqual(editors(), []);
+    assert.deepEqual(sqlite.prepare("SELECT * FROM design_version_part").all(), []);
+  } finally {
+    sqlite.close();
+  }
+});
+
 test("design history migration keeps the original time and ordered parts when the workspace is replaced", () => {
   const sqlite = createMigratedDb((database, tag) => {
     if (!tag.startsWith("20261126111819_")) return;

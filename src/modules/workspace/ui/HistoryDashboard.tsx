@@ -1,12 +1,24 @@
 import type { DesignTab } from "@modules/c4-editor";
 import { useI18n } from "@modules/i18n";
 import { formatTaipeiDateTime, type ProjectMode } from "@modules/projects";
-import type { DesignSession, SessionDocument, DesignVersion } from "@modules/workspace-model";
+import type {
+  DesignEditor,
+  DesignSession,
+  SessionDocument,
+  DesignVersion,
+} from "@modules/workspace-model";
 import { Button, Card, Chip, EmptyState, IconBadge, LoadingPanel, Panel } from "@shared/ui";
 import { ArrowRight, CalendarClock, FileText, Network } from "lucide-react";
 
-import { analyzeC4, analyzeCadence, analyzeReadme } from "../model/progressMetrics";
+import {
+  analyzeC4,
+  analyzeCadence,
+  analyzeMemberContributions,
+  analyzeReadme,
+  editorLabels,
+} from "../model/progressMetrics";
 import { ContributionGraph } from "./ContributionGraph";
+import { contributionLegend, MemberContributions } from "./MemberContributions";
 
 function DeltaPill({ delta }: { delta: number }) {
   if (!delta) return null;
@@ -32,8 +44,70 @@ function MetricProgressBar({ percent }: { percent: number }) {
   );
 }
 
+function ActivityOverview({ sessions, dueDate }: { sessions: DesignSession[]; dueDate?: string }) {
+  const { t } = useI18n();
+  const cadence = analyzeCadence(sessions, dueDate);
+  const startText = cadence.firstAt !== null ? formatTaipeiDateTime(cadence.firstAt) : "";
+  const endText = cadence.lastAt !== null ? formatTaipeiDateTime(cadence.lastAt) : "";
+
+  return (
+    <Card as="section" className="p-4 sm:p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <IconBadge icon={CalendarClock} tone="tonal" size="sm" />
+          <h2 className="text-base font-bold text-on-surface truncate">
+            {t("history.dashboard.activityTitle")}
+          </h2>
+        </div>
+        {dueDate && (
+          <Chip size="sm" variant={cadence.lateSessions > 0 ? "danger" : "success"}>
+            {cadence.lateSessions > 0
+              ? t("history.dashboard.lateSessions", { count: cadence.lateSessions })
+              : t("history.dashboard.onTime")}
+          </Chip>
+        )}
+      </div>
+
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+        <div className="space-y-3 xl:min-w-72 shrink-0">
+          <div className="grid grid-cols-3 gap-2.5">
+            <Panel className="p-3 space-y-1">
+              <p className="text-xs text-on-muted">{t("history.dashboard.activeDays")}</p>
+              <p className="text-2xl font-bold text-on-surface tabular-nums">
+                {cadence.activeDays}
+              </p>
+            </Panel>
+            <Panel className="p-3 space-y-1">
+              <p className="text-xs text-on-muted">{t("history.dashboard.sessions")}</p>
+              <p className="text-2xl font-bold text-on-surface tabular-nums">
+                {cadence.totalSessions}
+              </p>
+            </Panel>
+            <Panel className="p-3 space-y-1">
+              <p className="text-xs text-on-muted">{t("history.dashboard.totalEdits")}</p>
+              <p className="text-2xl font-bold text-on-surface tabular-nums">
+                {cadence.totalEdits}
+              </p>
+            </Panel>
+          </div>
+          {startText && (
+            <p className="text-xs text-on-muted font-mono">
+              {startText === endText ? `${startText} (UTC+8)` : `${startText} – ${endText} (UTC+8)`}
+            </p>
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1 xl:flex xl:justify-end">
+          <ContributionGraph sessions={sessions} dueDate={dueDate} />
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 export function HistoryDashboard({
   sessions,
+  members = [],
   readmeEntries,
   diagramEntries,
   latest,
@@ -45,6 +119,7 @@ export function HistoryDashboard({
   onOpenTab,
 }: {
   sessions: DesignSession[];
+  members?: DesignEditor[];
   readmeEntries: SessionDocument[];
   diagramEntries: SessionDocument[];
   latest: DesignVersion | null;
@@ -57,7 +132,7 @@ export function HistoryDashboard({
 }) {
   const { t } = useI18n();
   const isPersonal = projectMode === "personal";
-  if (!sessions.length) {
+  if (!sessions.length && (isPersonal || !members.length)) {
     return (
       <Card as="section" className="p-6">
         <EmptyState>
@@ -67,10 +142,16 @@ export function HistoryDashboard({
     );
   }
 
-  const cadence = analyzeCadence(sessions, dueDate);
-  const startText = cadence.firstAt !== null ? formatTaipeiDateTime(cadence.firstAt) : "";
-  const endText = cadence.lastAt !== null ? formatTaipeiDateTime(cadence.lastAt) : "";
-
+  const contributions = isPersonal
+    ? null
+    : {
+        legend: contributionLegend(editorLabels(sessions, members)),
+        readme: analyzeMemberContributions(sessions, members, "readme"),
+        diagram: analyzeMemberContributions(sessions, members, "diagram"),
+      };
+  const cardLayout = contributions
+    ? "min-w-0 p-4 sm:p-5 grid gap-4 content-start lg:row-span-3 lg:grid-rows-subgrid lg:items-start"
+    : "p-4 sm:p-5 space-y-4";
   const latestReadme = latest ? analyzeReadme(latest.designDoc) : null;
   const baselineReadme = firstReadme ? analyzeReadme(firstReadme.designDoc) : null;
   const latestC4 = latest ? analyzeC4(latest.model) : null;
@@ -86,62 +167,9 @@ export function HistoryDashboard({
 
   return (
     <div className="space-y-4">
-      <Card as="section" className="p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <IconBadge icon={CalendarClock} tone="tonal" size="sm" />
-            <h2 className="text-base font-bold text-on-surface truncate">
-              {t("history.dashboard.activityTitle")}
-            </h2>
-          </div>
-          {dueDate && (
-            <Chip size="sm" variant={cadence.lateSessions > 0 ? "danger" : "success"}>
-              {cadence.lateSessions > 0
-                ? t("history.dashboard.lateSessions", { count: cadence.lateSessions })
-                : t("history.dashboard.onTime")}
-            </Chip>
-          )}
-        </div>
-
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-5">
-          <div className="space-y-3 xl:min-w-72 shrink-0">
-            <div className="grid grid-cols-3 gap-2.5">
-              <Panel className="p-3 space-y-1">
-                <p className="text-xs text-on-muted">{t("history.dashboard.activeDays")}</p>
-                <p className="text-2xl font-bold text-on-surface tabular-nums">
-                  {cadence.activeDays}
-                </p>
-              </Panel>
-              <Panel className="p-3 space-y-1">
-                <p className="text-xs text-on-muted">{t("history.dashboard.sessions")}</p>
-                <p className="text-2xl font-bold text-on-surface tabular-nums">
-                  {cadence.totalSessions}
-                </p>
-              </Panel>
-              <Panel className="p-3 space-y-1">
-                <p className="text-xs text-on-muted">{t("history.dashboard.totalEdits")}</p>
-                <p className="text-2xl font-bold text-on-surface tabular-nums">
-                  {cadence.totalEdits}
-                </p>
-              </Panel>
-            </div>
-            {startText && (
-              <p className="text-xs text-on-muted font-mono">
-                {startText === endText
-                  ? `${startText} (UTC+8)`
-                  : `${startText} – ${endText} (UTC+8)`}
-              </p>
-            )}
-          </div>
-
-          <div className="min-w-0 flex-1 xl:flex xl:justify-end">
-            <ContributionGraph sessions={sessions} dueDate={dueDate} />
-          </div>
-        </div>
-      </Card>
-
+      {sessions.length > 0 && <ActivityOverview sessions={sessions} dueDate={dueDate} />}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card as="section" className="p-4 sm:p-5 space-y-4">
+        <Card as="section" className={cardLayout}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <IconBadge icon={FileText} tone="tonal" size="sm" />
@@ -206,9 +234,16 @@ export function HistoryDashboard({
               </div>
             </div>
           )}
+          {contributions && (
+            <MemberContributions
+              document="README.md"
+              summary={contributions.readme}
+              legend={contributions.legend}
+            />
+          )}
         </Card>
 
-        <Card as="section" className="p-4 sm:p-5 space-y-4">
+        <Card as="section" className={cardLayout}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <IconBadge icon={Network} tone="tonal" size="sm" />
@@ -276,8 +311,23 @@ export function HistoryDashboard({
               </div>
             </div>
           )}
+          {contributions && (
+            <MemberContributions
+              document="C4 Model"
+              summary={contributions.diagram}
+              legend={contributions.legend}
+            />
+          )}
         </Card>
       </div>
+      {contributions && (
+        <p className="px-1 text-xs leading-relaxed text-on-muted">
+          {t("history.members.method")}
+          {(contributions.readme.rows.some((row) => !row.editor) ||
+            contributions.diagram.rows.some((row) => !row.editor)) &&
+            ` ${t("history.members.unknownHint")}`}
+        </p>
+      )}
     </div>
   );
 }

@@ -436,6 +436,12 @@ try {
   const unchanged = await save(restored, first, (await reanchored.json()).revision, repoOnly);
   assert.equal(unchanged.status, 200);
   assert.deepEqual(await read(url, adminCookie), { total: 46 });
+  const recovered = await read(url + "&sessionsAfter=43", adminCookie);
+  assert.deepEqual(
+    recovered.sessions.map((session) => session.editor?.id ?? null),
+    [null, first.id, null],
+  );
+  assert.equal(recovered.members, undefined);
   // Cross a ten-minute gap within the same editing session, then reopen immediately.
   const groupedUrl = history(otherProject, first);
   const visit = randomUUID();
@@ -486,9 +492,12 @@ try {
     parentRevision = receipt.revision;
   }
   const sessions = await read(groupedUrl + "&sessionsAfter=0", adminCookie);
+  const editor = { id: first.id, name: "Workspace test" };
   assert.deepEqual(sessions, {
+    members: [editor],
     sessions: [
       {
+        editor,
         editingSession: visit,
         startedAt: time(0),
         endedAt: time(18),
@@ -496,6 +505,7 @@ try {
         diagram: { firstVersion: 2, version: 2, count: 1, startedAt: time(9), endedAt: time(9) },
       },
       {
+        editor,
         editingSession: visit,
         startedAt: time(28),
         endedAt: time(28),
@@ -503,6 +513,7 @@ try {
         diagram: null,
       },
       {
+        editor,
         editingSession: newVisit,
         startedAt: time(28),
         endedAt: time(28),
@@ -523,6 +534,7 @@ try {
     400,
   );
   assert.deepEqual(await read(history(path, second) + "&sessionsAfter=0", adminCookie), {
+    members: [{ id: second.id, name: "Workspace test" }],
     sessions: [],
     next: null,
   });
@@ -595,6 +607,17 @@ async function checkGroups(workspace, other, firstCookie, secondCookie, adminCoo
   assert.equal((await read(other, secondCookie)).groupId, groupId);
   const snapshot = await read(workspace, secondCookie);
   assert.deepEqual(snapshot, await read(workspace, firstCookie));
+  const history = target.replace("/workspace?", "/design-history?") + "&sessionsAfter=0";
+  const beforeEdit = await read(history, adminCookie);
+  assert.deepEqual(
+    new Set(beforeEdit.members.map((member) => member.id)),
+    new Set([first.id, second.id]),
+  );
+  assert.equal(
+    beforeEdit.sessions.every((session) => session.editor.id === first.id),
+    true,
+  );
+  assert.equal((await request(history, secondCookie)).status, 403);
   assert.equal(
     (
       await request(
@@ -610,12 +633,20 @@ async function checkGroups(workspace, other, firstCookie, secondCookie, adminCoo
   const update = {
     revision: snapshot.revision,
     draft: { ...snapshot.draft, designDoc: "小組共同編輯" },
+    editorId: first.id,
+    editingSession: beforeEdit.sessions.at(-1).editingSession,
+    editedAt: beforeEdit.sessions.at(-1).endedAt,
     writeId: randomUUID(),
   };
   const put = () => request(target, secondCookie, "PUT", update, second.id);
   const accepted = await put();
   assert.equal(accepted.status, 200);
   assert.deepEqual(await (await put()).json(), await accepted.json());
+  const afterEdit = await read(history, adminCookie);
+  assert.deepEqual(afterEdit.sessions.slice(0, -1), beforeEdit.sessions);
+  assert.deepEqual(afterEdit.sessions.at(-1).editor, { id: second.id, name: "Workspace test" });
+  assert.equal(afterEdit.sessions.at(-1).readme.count, 1);
+  assert.equal(afterEdit.sessions.at(-1).diagram, null);
   assert.equal((await read(workspace, firstCookie)).draft.designDoc, update.draft.designDoc);
   const catalog = await read("/api/projects?summary=1", secondCookie);
   assert.equal(catalog.groupId, groupId);
@@ -686,6 +717,9 @@ async function checkGroups(workspace, other, firstCookie, secondCookie, adminCoo
   );
   assert.equal((await put()).status, 403);
   assert.equal((await leave(groupId)).status, 200);
+  const afterLeave = await read(history, adminCookie);
+  assert.deepEqual(afterLeave.members, [{ id: first.id, name: "Workspace test" }]);
+  assert.deepEqual(afterLeave.sessions, afterEdit.sessions);
   assert.equal((await put()).status, 404);
   assert.equal((await request(target, secondCookie)).status, 404);
   assert.equal((await read(workspace, firstCookie)).draft.designDoc, update.draft.designDoc);
@@ -758,4 +792,7 @@ async function checkPersonalProject(workspace, firstCookie, secondCookie, adminC
   const historyUrl = workspace.replace(/workspace$/, "design-history");
   assert.equal((await request(historyUrl + "?groupId=" + groupId, adminCookie)).status, 400);
   assert.equal((await read(historyUrl + "?userId=" + first.id, adminCookie)).total, 1);
+  const personal = await read(historyUrl + "?userId=" + first.id + "&sessionsAfter=0", adminCookie);
+  assert.equal(personal.members, undefined);
+  assert.equal(personal.sessions[0].editor, undefined);
 }

@@ -9,6 +9,7 @@ export interface CourseGroup {
 export interface GroupDirectory {
   myGroupId: string | null;
   groups: CourseGroup[];
+  studentCount: number;
 }
 
 export interface GroupSummary {

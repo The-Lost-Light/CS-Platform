@@ -854,3 +854,101 @@ test("group_workspaces_only and project_modes migrations restore personal worksp
     sqlite.close();
   }
 });
+
+test("only current student rosters reserve group names across migration, rename and reuse", () => {
+  const sqlite = createMigratedDb((database, tag) => {
+    if (!tag.startsWith("20261216080552_")) return;
+    database.exec(`
+      INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt,role,deleted) VALUES
+        ('a','A','a@example.test',0,1,1,'user',0),
+        ('b','B','b@example.test',0,1,1,NULL,0),
+        ('c','C','c@example.test',0,1,1,'user',0);
+      INSERT INTO course_group VALUES ('old','Alpha'),('live','Beta');
+      INSERT INTO group_member VALUES ('a','live'),('b','live');
+    `);
+  });
+  try {
+    assert.deepEqual(getIndexColumns(sqlite, "course_group", "course_group_name_idx"), {
+      unique: false,
+      partial: false,
+      columns: ["name"],
+    });
+    const owners = (name: string) =>
+      sqlite
+        .prepare("SELECT id FROM active_course_group WHERE name = ?")
+        .all(name)
+        .map((row) => row.id);
+    assert.deepEqual(owners("Alpha"), []);
+    assert.deepEqual(owners("Beta"), ["live"]);
+    sqlite.exec(`
+      INSERT INTO course_group VALUES ('new','Alpha');
+      INSERT INTO group_member VALUES ('c','new');
+      DELETE FROM group_member WHERE user_id='a';
+    `);
+    assert.throws(
+      () => sqlite.exec("UPDATE course_group SET name='Beta' WHERE id='new'"),
+      /group_name_conflict/,
+    );
+    assert.throws(
+      () => sqlite.exec("INSERT INTO group_member VALUES ('a','old')"),
+      /group_name_conflict/,
+    );
+    sqlite.exec(`
+      DELETE FROM group_member WHERE user_id='b';
+      UPDATE course_group SET name='Beta' WHERE id='new';
+    `);
+    assert.deepEqual(owners("Beta"), ["new"]);
+    assert.deepEqual(owners("Alpha"), []);
+    assert.equal(
+      sqlite.prepare("SELECT name FROM course_group WHERE id='live'").get()?.name,
+      "Beta",
+    );
+    assert.equal(
+      sqlite.prepare("SELECT COUNT(*) AS n FROM workspace_subject WHERE group_id IS NOT NULL").get()
+        ?.n,
+      3,
+    );
+    assert.deepEqual(sqlite.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("restoring a student cannot revive a group whose name has been reclaimed", () => {
+  const sqlite = createMigratedDb();
+  try {
+    sqlite.exec(`
+      INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt,role,deleted) VALUES
+        ('a','A','a@example.test',0,1,1,'user',0),
+        ('b','B','b@example.test',0,1,1,'user',0),
+        ('c','C','c@example.test',0,1,1,'user',0);
+      INSERT INTO course_group VALUES ('old','Alpha'),('other','Beta');
+      INSERT INTO group_member VALUES ('a','old'),('b','old'),('c','other');
+      UPDATE user SET role='admin' WHERE id='a';
+      UPDATE user SET deleted=1 WHERE id='b';
+      UPDATE course_group SET name='Alpha' WHERE id='other';
+      UPDATE user SET role='user' WHERE id='a';
+      UPDATE user SET deleted=0 WHERE id='b';
+    `);
+    assert.deepEqual(
+      sqlite
+        .prepare("SELECT id FROM active_course_group")
+        .all()
+        .map((row) => row.id),
+      ["other"],
+    );
+    assert.deepEqual(
+      sqlite
+        .prepare("SELECT user_id FROM group_member")
+        .all()
+        .map((row) => row.user_id),
+      ["c"],
+    );
+    assert.equal(
+      sqlite.prepare("SELECT name FROM course_group WHERE id='old'").get()?.name,
+      "Alpha",
+    );
+  } finally {
+    sqlite.close();
+  }
+});

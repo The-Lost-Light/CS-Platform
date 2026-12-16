@@ -1,9 +1,15 @@
 import { courseGroups, groupMembers } from "@db/schema";
-import { isUniqueViolation } from "@server/errors";
+import { hasDatabaseError, isUniqueViolation } from "@server/errors";
 import type { CourseGroup, GroupDirectory } from "@shared/courseGroups";
 import { and, db, eq, sql } from "void/db";
 
 import { userTable } from "../../.void/better-auth-schema";
+
+export const rosterStudent = sql`${userTable.deleted} = 0 AND COALESCE(${userTable.role}, 'user') != 'admin'`;
+
+function isGroupConflict(error: unknown) {
+  return isUniqueViolation(error) || hasDatabaseError(error, "group_name_conflict");
+}
 
 export function membershipGroup(userId: string | typeof userTable.id) {
   return sql`(SELECT ${groupMembers.groupId} FROM ${groupMembers} WHERE ${groupMembers.userId} = ${userId})`;
@@ -14,25 +20,26 @@ export async function memberGroupId(userId: string) {
   return row?.id ?? null;
 }
 
-export async function listGroups(actorId: string): Promise<GroupDirectory> {
-  const rows = await db
-    .select({
-      id: courseGroups.id,
-      name: courseGroups.name,
-      memberId: userTable.id,
-      memberName: userTable.name,
-    })
-    .from(courseGroups)
-    .leftJoin(groupMembers, eq(groupMembers.groupId, courseGroups.id))
-    .leftJoin(
-      userTable,
-      and(
-        eq(groupMembers.userId, userTable.id),
-        eq(userTable.deleted, false),
-        sql`COALESCE(${userTable.role}, 'user') != 'admin'`,
-      ),
-    )
-    .orderBy(courseGroups.name, userTable.name, userTable.id);
+export async function listGroups(actorId: string, isAdmin: boolean): Promise<GroupDirectory> {
+  const [rows, [totals]] = await db.batch([
+    db
+      .select({
+        id: courseGroups.id,
+        name: courseGroups.name,
+        // D1 batch results are keyed by column name. Keep both pairs of id/name distinct.
+        memberId: sql<string | null>`${userTable.id}`.as("member_id"),
+        memberName: sql<string | null>`${userTable.name}`.as("member_name"),
+      })
+      .from(courseGroups)
+      .leftJoin(groupMembers, eq(groupMembers.groupId, courseGroups.id))
+      .leftJoin(userTable, and(eq(groupMembers.userId, userTable.id), rosterStudent))
+      .where(isAdmin ? undefined : sql`${userTable.id} IS NOT NULL`)
+      .orderBy(courseGroups.name, courseGroups.id, userTable.name, userTable.id),
+    db
+      .select({ studentCount: sql<number>`COUNT(*)` })
+      .from(userTable)
+      .where(rosterStudent),
+  ]);
   const groups = new Map<string, CourseGroup>();
   let myGroupId: string | null = null;
   for (const row of rows) {
@@ -42,7 +49,7 @@ export async function listGroups(actorId: string): Promise<GroupDirectory> {
     if (row.memberId === actorId) myGroupId = row.id;
     groups.set(row.id, group);
   }
-  return { groups: [...groups.values()], myGroupId };
+  return { groups: [...groups.values()], myGroupId, studentCount: totals.studentCount };
 }
 
 export async function enterGroup(userId: string, target: { name: string } | { groupId: string }) {
@@ -54,15 +61,16 @@ export async function enterGroup(userId: string, target: { name: string } | { gr
         db.insert(groupMembers).values({ userId, groupId: id }),
       ]);
     } else {
-      const found = await db.get(
-        sql`SELECT 1 FROM ${courseGroups} WHERE ${courseGroups.id} = ${target.groupId}`,
-      );
-      if (!found) return "missing";
-      await db.insert(groupMembers).values({ userId, groupId: target.groupId });
+      // Check and join in one statement so a stale request cannot revive a disbanded group.
+      const joined = await db
+        .insert(groupMembers)
+        .select(sql`SELECT ${userId}, id FROM active_course_group WHERE id = ${target.groupId}`)
+        .returning({ userId: groupMembers.userId });
+      if (!joined.length) return "missing";
     }
     return "ok";
   } catch (error) {
-    if (isUniqueViolation(error)) return "conflict";
+    if (isGroupConflict(error)) return "conflict";
     throw error;
   }
 }
@@ -79,7 +87,7 @@ export async function renameGroup(
       .returning({ id: courseGroups.id });
     return updated.length > 0 ? "ok" : "missing";
   } catch (error) {
-    if (isUniqueViolation(error)) return "conflict";
+    if (isGroupConflict(error)) return "conflict";
     throw error;
   }
 }

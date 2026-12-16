@@ -979,24 +979,25 @@ test("group workspace shows another member's edits without echoing them and save
 });
 
 test("students join, create, and leave groups and admins rename and delete groups", async () => {
-  const group = { id: "group-1", name: "Alpha", members: [] };
-  const initial = { myGroupId: null, groups: [group] };
+  const group = { id: "group-1", name: "Alpha", members: [{ id: "peer", name: "Bob" }] };
+  const initial = { myGroupId: null, groups: [group], studentCount: 3 };
   const fetchMock = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(
       Response.json({
+        ...initial,
         myGroupId: group.id,
-        groups: [{ ...group, members: [{ id: "student", name: "Ada" }] }],
+        groups: [{ ...group, members: [...group.members, { id: "student", name: "Ada" }] }],
       }),
     )
     .mockResolvedValueOnce(Response.json(initial))
     .mockResolvedValueOnce(
       Response.json({
-        myGroupId: null,
+        ...initial,
         groups: [{ ...group, name: "Alpha 2" }],
       }),
     )
-    .mockResolvedValueOnce(Response.json({ myGroupId: null, groups: [] }));
+    .mockResolvedValueOnce(Response.json({ ...initial, groups: [] }));
   vi.stubGlobal("fetch", fetchMock);
   const onDirectoryChange = vi.fn();
   const { host, rerender } = mount(
@@ -1011,6 +1012,12 @@ test("students join, create, and leave groups and admins rename and delete group
   );
   const button = (name: string) =>
     Array.from(host.querySelectorAll("button")).find((b) => b.textContent === name)!;
+  assert.include(host.textContent, "Grouped students: 1/3");
+  assert.lengthOf(
+    Array.from(host.querySelectorAll("button")).filter((b) => b.textContent === "Create group"),
+    1,
+  );
+  assert.notInclude(host.querySelector("section")?.textContent, "Create group");
   act(() => {
     button("Create group").click();
   });
@@ -1025,6 +1032,7 @@ test("students join, create, and leave groups and admins rename and delete group
     button("Join group").click();
   });
   assert.include(host.textContent, "My group");
+  assert.include(host.textContent, "Grouped students: 2/3");
   assert.include(host.textContent, "Ada");
   assert.ok(host.querySelector('a[href="/projects/assignment"]'));
   assert.equal(button("Create group"), undefined);
@@ -1033,6 +1041,7 @@ test("students join, create, and leave groups and admins rename and delete group
   });
   const leaveDialog = host.querySelector('dialog[role="alertdialog"]');
   assert.ok(leaveDialog);
+  assert.notInclude(leaveDialog.textContent, "disband");
   const confirmLeave = Array.from(leaveDialog.querySelectorAll("button")).find(
     (b) => b.textContent === "Leave group",
   )!;
@@ -1040,11 +1049,12 @@ test("students join, create, and leave groups and admins rename and delete group
     confirmLeave.click();
   });
   assert.ok(button("Join group"));
+  assert.include(host.textContent, "Grouped students: 1/3");
   assert.equal(onDirectoryChange.mock.calls.length, 2);
 
   rerender(
     <I18nProvider initialLanguage="en">
-      <GroupsPage accountId="admin-1" isAdmin initial={initial} />
+      <GroupsPage key="admin-1" accountId="admin-1" isAdmin initial={initial} />
     </I18nProvider>,
   );
   act(() => {
@@ -1084,6 +1094,79 @@ test("students join, create, and leave groups and admins rename and delete group
       ["/api/groups", "DELETE", JSON.stringify({ groupId: group.id })],
     ],
   );
+});
+
+test("the last member sees a disband warning and only teachers retain the marked group", async () => {
+  const group = { id: "group-1", name: "Alpha", members: [{ id: "student", name: "Ada" }] };
+  const initial = { myGroupId: group.id, studentCount: 2, groups: [group] };
+  const afterLeave = { ...initial, myGroupId: null, groups: [] };
+  const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(afterLeave));
+  vi.stubGlobal("fetch", fetchMock);
+  const { host, rerender } = mount(
+    <I18nProvider initialLanguage="zh-TW">
+      <GroupsPage accountId="student" initial={initial} />
+    </I18nProvider>,
+  );
+  assert.include(host.textContent, "已分組學生：1/2");
+  act(() => {
+    Array.from(host.querySelectorAll("button"))
+      .find((b) => b.textContent === "離開小組")!
+      .click();
+  });
+  const dialog = host.querySelector('dialog[role="alertdialog"]')!;
+  assert.include(dialog.textContent, "最後一位組員");
+  assert.include(dialog.textContent, "組名可重新使用");
+  assert.include(dialog.textContent, "同名新組不會繼承原組作業");
+  assert.include(dialog.textContent, "教師仍可查看");
+  await act(async () => {
+    Array.from(dialog.querySelectorAll("button"))
+      .find((b) => b.textContent === "離開小組")!
+      .click();
+  });
+  assert.include(host.textContent, "已分組學生：0/2");
+  assert.include(host.textContent, "所有小組（0）");
+  assert.notInclude(host.textContent, "Alpha");
+  assert.include(host.textContent, "建立小組");
+  rerender(
+    <I18nProvider initialLanguage="zh-TW">
+      <GroupsPage
+        key="teacher"
+        accountId="teacher"
+        isAdmin
+        initial={{ ...afterLeave, groups: [{ ...group, members: [] }] }}
+      />
+    </I18nProvider>,
+  );
+  assert.include(host.textContent, "所有小組（1）");
+  assert.include(host.textContent, "已分組學生：0/2");
+  assert.include(host.textContent, "Alpha");
+  assert.include(host.textContent, "已解散");
+  assert.include(host.textContent, "已保留小組作業與設計歷程");
+});
+
+test("joining a disbanded group refreshes a stale student directory", async () => {
+  const group = { id: "group-1", name: "Alpha", members: [{ id: "peer", name: "Ada" }] };
+  const initial = { myGroupId: null, studentCount: 2, groups: [group] };
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(Response.json({ ...initial, groups: [] }));
+  vi.stubGlobal("fetch", fetchMock);
+  const { host } = mount(
+    <I18nProvider initialLanguage="en">
+      <GroupsPage accountId="student" initial={initial} />
+    </I18nProvider>,
+  );
+  await act(async () => {
+    Array.from(host.querySelectorAll("button"))
+      .find((b) => b.textContent === "Join group")!
+      .click();
+  });
+  assert.deepEqual(fetchMock.mock.calls[1], ["/api/groups", { cache: "no-store" }]);
+  assert.include(host.textContent, "This group is no longer available.");
+  assert.include(host.textContent, "Grouped students: 0/2");
+  assert.notInclude(host.textContent, "Alpha");
+  assert.notInclude(host.textContent, "Join group");
 });
 
 test("students without a group see group-required prompt and cannot edit or schedule writes", async () => {

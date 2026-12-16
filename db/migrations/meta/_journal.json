@@ -85,6 +85,13 @@
       "when": 1797254420057,
       "tag": "20261214132020_equal_shadowcat",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797408352241,
+      "tag": "20261216080552_equal_whiplash",
+      "breakpoints": true
     }
   ]
 }

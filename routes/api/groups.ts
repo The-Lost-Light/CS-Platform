@@ -12,11 +12,11 @@ const handle = defineHandler(async (c) => {
   if (isInactiveUser(user)) return c.json({ error: "unauthorized" }, 401);
 
   const method = c.req.method;
+  const admin = isAdmin(user);
   if (method === "POST" || method === "PATCH" || method === "DELETE") {
     if (!isSameOrigin(c.req.raw) || c.req.header("X-Workspace-Account") !== user.id) {
       return c.json({ error: "forbidden" }, 403);
     }
-    const admin = isAdmin(user);
     if (method === "POST" && admin) return c.json({ error: "forbidden" }, 403);
     if (method === "PATCH" && !admin) return c.json({ error: "forbidden" }, 403);
 
@@ -70,7 +70,7 @@ const handle = defineHandler(async (c) => {
     }
   }
 
-  return c.json(await listGroups(user.id));
+  return c.json(await listGroups(user.id, admin));
 });
 
 export const GET = handle;

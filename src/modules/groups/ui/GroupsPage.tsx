@@ -1,5 +1,10 @@
 import { useI18n, type MessageKey } from "@modules/i18n";
-import { GROUP_NAME_LIMIT, type CourseGroup, type GroupDirectory } from "@shared/courseGroups";
+import {
+  GROUP_NAME_LIMIT,
+  summarizeGroupDirectory,
+  type CourseGroup,
+  type GroupDirectory,
+} from "@shared/courseGroups";
 import {
   AvatarBadge,
   Button,
@@ -61,10 +66,7 @@ export function GroupsPage({
   const { notice, show: showNotice } = useTransientNotice<MessageKey>();
   const confirmDescriptionId = useId();
 
-  const myGroup = directory.myGroupId
-    ? (directory.groups.find((group) => group.id === directory.myGroupId) ?? null)
-    : null;
-  const totalMembers = directory.groups.reduce((sum, group) => sum + group.members.length, 0);
+  const { myGroup, memberCount } = summarizeGroupDirectory(directory);
   const query = search.trim().toLowerCase();
   const visibleGroups = query
     ? directory.groups.filter(
@@ -124,8 +126,9 @@ export function GroupsPage({
         headers: { "Content-Type": "application/json", "X-Workspace-Account": accountId },
         body: JSON.stringify(input),
       });
-      if (response.status === 409) {
-        const errorKey: MessageKey = "groups.conflict";
+      if (response.status === 409 || response.status === 404) {
+        const errorKey: MessageKey =
+          response.status === 404 ? "groups.unavailable" : "groups.conflict";
         if (inDialog) setDialogError(errorKey);
         else setBannerError(errorKey);
         const latest = await fetch("/api/groups", { cache: "no-store" });
@@ -155,11 +158,6 @@ export function GroupsPage({
         actions={
           <>
             <TransientNotice message={notice && t(notice)} />
-            {!isAdmin && !myGroup && (
-              <Button icon={Plus} disabled={busy} aria-haspopup="dialog" onClick={openCreateDialog}>
-                {t("groups.createAction")}
-              </Button>
-            )}
             {!isAdmin && myGroup && projectId && (
               <ButtonLink
                 href={`/projects/${encodeURIComponent(projectId)}`}
@@ -249,7 +247,10 @@ export function GroupsPage({
           title={t("groups.listTitle", { count: directory.groups.length })}
           actions={
             <Chip variant="outline" mono>
-              {t("groups.groupedMemberCount", { count: totalMembers })}
+              {t("groups.groupedMemberCount", {
+                count: memberCount,
+                total: directory.studentCount,
+              })}
             </Chip>
           }
         />
@@ -274,6 +275,7 @@ export function GroupsPage({
         >
           {visibleGroups.map((group) => {
             const isMine = directory.myGroupId === group.id;
+            const disbanded = isAdmin && group.members.length === 0;
             const memberNames = group.members
               .map((member) => member.name)
               .join(locale === "en" ? ", " : "、");
@@ -285,9 +287,15 @@ export function GroupsPage({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                       <h3 className="font-semibold text-on-surface wrap-anywhere">{group.name}</h3>
-                      <Chip variant={isMine ? "success" : "neutral"} size="sm">
-                        {t("groups.count", { count: group.members.length })}
-                      </Chip>
+                      {disbanded ? (
+                        <Chip variant="warning" size="sm">
+                          {t("groups.disbanded")}
+                        </Chip>
+                      ) : (
+                        <Chip variant={isMine ? "success" : "neutral"} size="sm">
+                          {t("groups.count", { count: group.members.length })}
+                        </Chip>
+                      )}
                       {isMine && (
                         <Chip variant="primary" size="sm">
                           {t("groups.mine")}
@@ -295,7 +303,7 @@ export function GroupsPage({
                       )}
                     </div>
                     <p className="text-xs sm:text-sm text-on-muted wrap-anywhere">
-                      {group.members.length > 0 ? memberNames : t("groups.noMembers")}
+                      {disbanded ? t("groups.disbandedHelp") : memberNames}
                     </p>
                   </div>
                 </div>
@@ -398,7 +406,9 @@ export function GroupsPage({
           }
         >
           <p id={confirmDescriptionId} className="text-sm leading-relaxed text-on-muted">
-            {t("groups.leaveHelp")}
+            {t(
+              dialog.group.members.length === 1 ? "groups.lastMemberLeaveHelp" : "groups.leaveHelp",
+            )}
           </p>
         </FormDialog>
       )}

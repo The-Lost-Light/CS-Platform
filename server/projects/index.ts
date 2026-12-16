@@ -14,7 +14,7 @@ import type {
   ProjectWorkspaceStatus,
 } from "@modules/projects";
 import { hasDatabaseError, isUniqueViolation } from "@server/errors";
-import { membershipGroup } from "@server/groups";
+import { membershipGroup, rosterStudent } from "@server/groups";
 import { EMPTY_GROUP_SUMMARY, type GroupSummary } from "@shared/courseGroups";
 import { and, db, eq, notInArray, sql } from "void/db";
 
@@ -49,14 +49,17 @@ function catalogWorkspaces(userId: string) {
 function groupSummaryQuery(userId: string) {
   return db
     .select({
-      groupCount: sql<number>`(SELECT COUNT(*) FROM ${courseGroups})`,
-      memberCount: sql<number>`(SELECT COUNT(*) FROM ${groupMembers} INNER JOIN ${userTable} ON ${userTable.id} = ${groupMembers.userId} WHERE ${userTable.deleted} = 0 AND COALESCE(${userTable.role}, 'user') != 'admin')`,
+      groupCount: sql<number>`CASE WHEN ${userTable.role} = 'admin'
+        THEN (SELECT COUNT(*) FROM ${courseGroups})
+        ELSE (SELECT COUNT(*) FROM active_course_group)
+      END`,
+      memberCount: sql<number>`(SELECT COUNT(*) FROM ${groupMembers} INNER JOIN ${userTable} ON ${userTable.id} = ${groupMembers.userId} WHERE ${rosterStudent})`,
       myGroupId: courseGroups.id,
       myGroupName: courseGroups.name,
-      membersJson: sql<string>`(SELECT COALESCE(json_group_array(json_object('id', m.id, 'name', m.name)), '[]') FROM (SELECT ${userTable.id} AS id, ${userTable.name} AS name FROM ${groupMembers} INNER JOIN ${userTable} ON ${userTable.id} = ${groupMembers.userId} WHERE ${groupMembers.groupId} = ${courseGroups.id} AND ${userTable.deleted} = 0 AND COALESCE(${userTable.role}, 'user') != 'admin' ORDER BY ${userTable.name}, ${userTable.id}) AS m)`,
+      membersJson: sql<string>`(SELECT COALESCE(json_group_array(json_object('id', m.id, 'name', m.name)), '[]') FROM (SELECT ${userTable.id} AS id, ${userTable.name} AS name FROM ${groupMembers} INNER JOIN ${userTable} ON ${userTable.id} = ${groupMembers.userId} WHERE ${groupMembers.groupId} = ${courseGroups.id} AND ${rosterStudent} ORDER BY ${userTable.name}, ${userTable.id}) AS m)`,
     })
     .from(userTable)
-    .leftJoin(groupMembers, eq(groupMembers.userId, userTable.id))
+    .leftJoin(groupMembers, and(eq(groupMembers.userId, userTable.id), rosterStudent))
     .leftJoin(courseGroups, eq(courseGroups.id, groupMembers.groupId))
     .where(eq(userTable.id, userId));
 }

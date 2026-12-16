@@ -265,6 +265,7 @@ const screens = {
       accountId="student-1"
       initial={{
         myGroupId: "group-1",
+        studentCount: 3,
         groups: [
           { id: "group-1", name: "Alpha", members: [{ id: "student-1", name: "Alex Chen" }] },
         ],

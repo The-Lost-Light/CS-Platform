@@ -16,7 +16,7 @@ import type {
   WorkspaceSnapshot,
 } from "@modules/workspace-model";
 import { isUniqueViolation } from "@server/errors";
-import { membershipGroup } from "@server/groups";
+import { membershipGroup, rosterStudent } from "@server/groups";
 import { availableProject, projectExists } from "@server/projects";
 import { db, eq, sql, and } from "void/db";
 
@@ -126,7 +126,7 @@ export async function listStudentWorkspaces(
       workspaces,
       and(eq(workspaces.userId, userTable.id), eq(workspaces.projectId, projectId)),
     )
-    .where(sql`${userTable.deleted} = 0 AND COALESCE(${userTable.role}, 'user') != 'admin'`)
+    .where(rosterStudent)
     .orderBy(
       sql`CASE WHEN ${workspaces.revision} IS NOT NULL THEN 0 ELSE 1 END`,
       userTable.name,
@@ -156,14 +156,7 @@ export async function listGroupWorkspaces(
     })
     .from(courseGroups)
     .leftJoin(groupMembers, eq(groupMembers.groupId, courseGroups.id))
-    .leftJoin(
-      userTable,
-      and(
-        eq(groupMembers.userId, userTable.id),
-        eq(userTable.deleted, false),
-        sql`COALESCE(${userTable.role}, 'user') != 'admin'`,
-      ),
-    )
+    .leftJoin(userTable, and(eq(groupMembers.userId, userTable.id), rosterStudent))
     .leftJoin(
       workspaces,
       and(eq(workspaces.userId, courseGroups.id), eq(workspaces.projectId, projectId)),

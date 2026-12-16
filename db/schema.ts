@@ -76,10 +76,15 @@ export const projectAttachmentParts = sqliteTable(
   ],
 );
 
-export const courseGroups = sqliteTable("course_group", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull().unique(),
-});
+// The name guards in the migration check the live roster, so disbanded groups keep their names.
+export const courseGroups = sqliteTable(
+  "course_group",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+  },
+  (t) => [index("course_group_name_idx").on(t.name)],
+);
 
 export const groupMembers = sqliteTable(
   "group_member",

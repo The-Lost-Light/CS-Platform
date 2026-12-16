@@ -538,7 +538,7 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
     )
     .run("student-1", "Student One", "s1@example.com", 0, 1000, 1000, "user", 0);
   sqlite.exec(
-    "INSERT INTO course_group VALUES ('group-a', 'Team A'); INSERT INTO group_member VALUES ('student-1', 'group-a');",
+    "INSERT INTO course_group VALUES ('group-a', 'Team A'), ('empty', 'Disbanded'); INSERT INTO group_member VALUES ('student-1', 'group-a');",
   );
   sqlite
     .prepare(

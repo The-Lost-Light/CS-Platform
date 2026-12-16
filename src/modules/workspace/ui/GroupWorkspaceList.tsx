@@ -208,8 +208,15 @@ export function GroupWorkspaceList({
                         size="md"
                       />
                       <div className="min-w-0">
-                        <div className="font-semibold text-on-surface group-hover:text-primary truncate transition-colors">
-                          {group.name}
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-on-surface group-hover:text-primary truncate transition-colors">
+                            {group.name}
+                          </span>
+                          {group.members.length === 0 && (
+                            <Chip variant="warning" size="sm" className="shrink-0">
+                              {t("groups.disbanded")}
+                            </Chip>
+                          )}
                         </div>
                         <div className="text-xs text-on-muted truncate">{memberText}</div>
                       </div>

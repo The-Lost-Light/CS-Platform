@@ -10,7 +10,7 @@ export const loader = defineHandler(async (c) => {
   c.header("Cache-Control", "private, no-store");
   c.set("shared", { sessionUser });
   return {
-    directory: await listGroups(sessionUser.id),
+    directory: await listGroups(sessionUser.id, sessionUser.role === "admin"),
     accountId: sessionUser.id,
     projectId: sessionUser.role !== "admin" ? c.req.query("project") : undefined,
   };

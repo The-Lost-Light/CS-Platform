@@ -567,12 +567,12 @@ try {
     "Passed course group membership, shared workspaces, isolation after leaving, recovery across 46 versions, and session comparisons over five individually readable edits.",
   );
 } finally {
-  const groupCleanupIds = [...groupIds.values()]
-    .filter((id) => /^group-[0-9a-f-]{36}$/.test(id))
-    .map((id) => `'${id}'`)
-    .join(",");
+  const [first, second] = accounts;
+  // Clean up even when the creation response failed to identify the new group.
   executeLocal(
-    `${groupCleanupIds ? `DELETE FROM course_group WHERE id IN (${groupCleanupIds});\n` : ""}DELETE FROM course_project WHERE id IN ('${testProjectIds[0]}', '${testProjectIds[1]}', '${personalProjectId}');\nDELETE FROM user WHERE id IN ('${accounts[0].id}', '${accounts[1].id}', '${accounts[2].id}');`,
+    `DELETE FROM course_group WHERE name IN ('${groupName(first)}', '${groupName(second)}', 'Renamed-${second.id}');
+     DELETE FROM course_project WHERE id IN ('${testProjectIds[0]}', '${testProjectIds[1]}', '${personalProjectId}');
+     DELETE FROM user WHERE id IN ('${first.id}', '${second.id}', '${accounts[2].id}');`,
   );
 }
 
@@ -723,6 +723,84 @@ async function checkGroups(workspace, other, firstCookie, secondCookie, adminCoo
   assert.equal((await put()).status, 404);
   assert.equal((await request(target, secondCookie)).status, 404);
   assert.equal((await read(workspace, firstCookie)).draft.designDoc, update.draft.designDoc);
+
+  const before = await read("/api/groups", secondCookie);
+  assert.deepEqual(before.groups.find((group) => group.id === groupId).members, afterLeave.members);
+  const roster = await read(
+    "/api/projects/" + personalProjectId + "/workspace?list=students",
+    adminCookie,
+  );
+  assert.equal(before.studentCount, roster.students.length);
+  const lastLeave = await request("/api/groups", firstCookie, "DELETE", { groupId }, first.id);
+  assert.equal(lastLeave.status, 200);
+  const studentView = await lastLeave.json();
+  assert.equal(studentView.myGroupId, null);
+  assert.equal(studentView.studentCount, before.studentCount);
+  assert.deepEqual(
+    studentView.groups,
+    before.groups.filter((group) => group.id !== groupId),
+  );
+  assert.deepEqual(await read("/api/groups", secondCookie), studentView);
+  assert.equal((await join()).status, 404);
+  assert.equal((await request(target, firstCookie)).status, 404);
+  const studentCatalog = await read("/api/projects?summary=1", firstCookie);
+  assert.equal(studentCatalog.groupSummary.groupCount, studentView.groups.length);
+  assert.equal(studentCatalog.groupSummary.memberCount, catalog.groupSummary.memberCount - 2);
+  assert.equal(studentCatalog.groupSummary.myGroup, null);
+
+  const teacherView = await read("/api/groups", adminCookie);
+  assert.equal(teacherView.studentCount, before.studentCount);
+  assert.deepEqual(
+    teacherView.groups.find((group) => group.id === groupId),
+    {
+      id: groupId,
+      name: groupName(first),
+      members: [],
+    },
+  );
+  const teacherCatalog = await read("/api/projects?summary=1", adminCookie);
+  assert.equal(teacherCatalog.groupSummary.groupCount, teacherView.groups.length);
+  const retained = await read(workspace + "?list=groups", adminCookie);
+  const archived = retained.groups.find((group) => group.id === groupId);
+  assert.deepEqual(archived.members, []);
+  assert.equal(archived.hasWorkspace, true);
+  assert.deepEqual((await read(target, adminCookie)).draft, update.draft);
+  const retainedHistory = await read(history, adminCookie);
+  assert.deepEqual(retainedHistory.members, []);
+  assert.deepEqual(retainedHistory.sessions, afterEdit.sessions);
+
+  // Two ungrouped students race to reuse the name. The winner starts with a fresh subject.
+  const name = groupName(first);
+  const attempts = await Promise.all([
+    request("/api/groups", firstCookie, "POST", { name }, first.id),
+    request("/api/groups", secondCookie, "POST", { name }, second.id),
+  ]);
+  assert.deepEqual(
+    attempts.map((r) => r.status).sort((a, b) => a - b),
+    [200, 409],
+  );
+  const winner = attempts.findIndex((response) => response.ok);
+  const created = await attempts[winner].json();
+  const newId = created.myGroupId;
+  assert.match(newId, /^group-/);
+  assert.notEqual(newId, groupId);
+  const sameName = (directory) => directory.groups.filter((group) => group.name === name);
+  assert.deepEqual(
+    sameName(created).map((group) => group.id),
+    [newId],
+  );
+  const fresh = await read(workspace, [firstCookie, secondCookie][winner]);
+  assert.equal(fresh.groupId, newId);
+  assert.equal(fresh.draft, null);
+  assert.equal(fresh.revision, null);
+  assert.equal((await request(target, [firstCookie, secondCookie][winner])).status, 404);
+  const both = sameName(await read("/api/groups", adminCookie));
+  assert.equal(both.length, 2);
+  assert.deepEqual(both.find((group) => group.id === groupId).members, []);
+  assert.equal(both.find((group) => group.id === newId).members[0].id, accounts[winner].id);
+  assert.equal((await read(history.replace(groupId, newId), adminCookie)).sessions.length, 0);
+  assert.deepEqual((await read(target, adminCookie)).draft, update.draft);
+  assert.deepEqual(await read(history, adminCookie), retainedHistory);
 }
 
 async function checkPersonalProject(workspace, firstCookie, secondCookie, adminCookie) {

@@ -16,9 +16,11 @@ export default {
   "groups.name": "小組名稱",
   "groups.create": "建立並加入",
   "groups.listTitle": "所有小組（{count}）",
-  "groups.groupedMemberCount": "已分組學生：{count}",
+  "groups.groupedMemberCount": "已分組學生：{count}/{total}",
   "groups.empty": "目前還沒有小組。",
   "groups.noMembers": "尚無組員",
+  "groups.disbanded": "已解散",
+  "groups.disbandedHelp": "僅教師可見，已保留小組作業與設計歷程。",
   "groups.mine": "我的小組",
   "groups.count": "{count} 位組員",
   "groups.join": "加入小組",
@@ -28,6 +30,8 @@ export default {
   "groups.confirmLeaveTitle": "確定要離開「{name}」？",
   "groups.leaveHelp":
     "離開後將立即失去此小組的工作區讀寫權限，已儲存的 README、C4 模型與 GitHub 倉庫設定會留在原組。",
+  "groups.lastMemberLeaveHelp":
+    "你是最後一位組員。離開後小組將解散，組名可重新使用。同名新組不會繼承原組作業。教師仍可查看原組的作業與設計歷程。",
   "groups.renameTitle": "修改小組名稱",
   "groups.deleteHelp":
     "這會解除此小組所有組員的分組狀態，並永久刪除該組在所有小組專案已儲存的工作區與設計歷程。",
@@ -37,6 +41,7 @@ export default {
   "groups.renamedNotice": "小組名稱已更新。",
   "groups.deletedNotice": "小組已刪除。",
   "groups.conflict": "小組名稱已被使用，或你的分組狀態已變更。請查看最新名單。",
+  "groups.unavailable": "此小組已不存在，請查看最新名單。",
   "groups.error": "無法更新小組資料，請再試一次。",
   "groups.required": "請先前往小組專區建立或加入小組，即可開始共同編輯這份作業。",
   "groups.goToGroups": "前往小組專區",

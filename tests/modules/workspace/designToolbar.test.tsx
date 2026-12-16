@@ -421,6 +421,7 @@ test("GroupWorkspaceList renders search, filter pills, and late/overdue indicato
   assert.ok(enHtml.includes(">Late<"));
   assert.ok(enHtml.includes(">Overdue<"));
   assert.ok(enHtml.includes("No members"));
+  assert.ok(enHtml.includes(">Disbanded<"));
 
   const zhHtml = renderToStaticMarkup(
     <I18nProvider initialLanguage="zh-TW">
@@ -440,6 +441,7 @@ test("GroupWorkspaceList renders search, filter pills, and late/overdue indicato
   assert.ok(zhHtml.includes(">逾期<"));
   assert.ok(zhHtml.includes(">已逾期<"));
   assert.ok(zhHtml.includes("尚無組員"));
+  assert.ok(zhHtml.includes(">已解散<"));
 });
 
 test("AssignmentPanel shows overdue and due-soon badges deterministically", () => {

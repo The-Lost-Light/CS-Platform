@@ -17,9 +17,12 @@ export default {
   "groups.name": "Group name",
   "groups.create": "Create and join",
   "groups.listTitle": "All groups ({count})",
-  "groups.groupedMemberCount": "Grouped students: {count}",
+  "groups.groupedMemberCount": "Grouped students: {count}/{total}",
   "groups.empty": "There are no groups yet.",
   "groups.noMembers": "No members",
+  "groups.disbanded": "Disbanded",
+  "groups.disbandedHelp":
+    "Only teachers can see this group, its saved work, and its design history.",
   "groups.mine": "My group",
   "groups.count": "{count} members",
   "groups.join": "Join group",
@@ -29,6 +32,8 @@ export default {
   "groups.confirmLeaveTitle": "Leave “{name}”?",
   "groups.leaveHelp":
     "You will lose edit access to this group’s workspaces immediately. All saved README documents, C4 models, and repository links will remain with the group.",
+  "groups.lastMemberLeaveHelp":
+    "You are the last member. Leaving will disband the group and free up its name. A new group with the same name starts with an empty workspace. Teachers can still view the original work and design history.",
   "groups.renameTitle": "Rename group",
   "groups.deleteHelp":
     "This unassigns all members of this group and permanently deletes its saved workspaces and design history across group projects.",
@@ -39,6 +44,7 @@ export default {
   "groups.deletedNotice": "Group deleted.",
   "groups.conflict":
     "This group name is already taken or your membership changed. Check the updated list.",
+  "groups.unavailable": "This group is no longer available. Check the updated list.",
   "groups.error": "Could not update groups. Try again.",
   "groups.required": "Create or join a group in Groups first to edit this assignment together.",
   "groups.goToGroups": "Open Groups",

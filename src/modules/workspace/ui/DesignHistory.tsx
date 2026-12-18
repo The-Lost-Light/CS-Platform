@@ -4,6 +4,7 @@ import { useI18n } from "@modules/i18n";
 import { formatTaipeiDateTime, isWorkspaceLate, type ProjectMode } from "@modules/projects";
 import type { SessionDocument, DesignVersion } from "@modules/workspace-model";
 import {
+  AvatarBadge,
   Button,
   Card,
   CardHeader,
@@ -66,7 +67,12 @@ function renderHistoryLayout(
     return (
       <>
         {renderHeader(slots)}
-        <div role="tabpanel" id="design-history-panel" aria-labelledby={`design-tab-${tab}`}>
+        <div
+          role="tabpanel"
+          id="design-history-panel"
+          aria-labelledby={`design-tab-${tab}`}
+          className="mt-6"
+        >
           {content}
         </div>
       </>
@@ -115,11 +121,14 @@ export function MissingScopeView({
   const peerPath = peerNodes ? c4Drilldown(peerNodes, scopeId).path : [];
   const missingName = peerPath.at(-1)?.label;
   return (
-    <div className="overflow-hidden rounded-2xl border border-outline-subtle bg-surface-sunken">
-      <CardHeader layoutClassName="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
+    <div className="overflow-hidden bg-surface-sunken">
+      <CardHeader
+        className="rounded-none"
+        layoutClassName="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+      >
         <C4Breadcrumb path={peerPath} activeScopeId={scopeId} onNavigate={onNavigate} />
       </CardHeader>
-      <div className="p-4">
+      <div className="p-5 sm:p-6">
         <EmptyState>
           {missingName
             ? t("history.missingScope", { name: missingName })
@@ -207,8 +216,15 @@ function VersionRangeBar({
       aria-label={hasSlider ? t("history.rangeLabel") : undefined}
       className="flex flex-nowrap items-center gap-3 sm:gap-4"
     >
-      <div id={leftMeta.id} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-        <span className="font-mono text-xs sm:text-sm font-semibold text-on-surface tabular-nums">
+      <div
+        id={leftMeta.id}
+        className="flex shrink-0 items-center gap-2 rounded-full border border-outline-subtle bg-surface px-3 py-1 shadow-m3-1 whitespace-nowrap"
+      >
+        <span
+          aria-hidden="true"
+          className="size-2.5 shrink-0 rounded-full border-2 border-primary bg-surface-solid"
+        />
+        <span className="font-mono text-xs font-semibold text-on-surface tabular-nums">
           {leftMeta.text}
         </span>
         {leftMeta.isLate && (
@@ -228,20 +244,20 @@ function VersionRangeBar({
             setHoveredStop(Math.abs(event.clientX - centerX) <= 22 ? stops[0].stop : null);
             return;
           }
-          const usable = rect.width - 18;
+          const usable = rect.width - 20;
           if (usable <= 0) return;
-          const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left - 9) / usable));
+          const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left - 10) / usable));
           const nearestIdx = Math.round(ratio * trackStopCount);
-          const stopX = rect.left + 9 + (nearestIdx / trackStopCount) * usable;
+          const stopX = rect.left + 10 + (nearestIdx / trackStopCount) * usable;
           setHoveredStop(Math.abs(event.clientX - stopX) <= 18 ? stops[nearestIdx].stop : null);
         }}
         onPointerLeave={() => setHoveredStop(null)}
         onPointerDown={(event) => {
           if (!hasSlider || total <= 2 || event.target !== event.currentTarget) return;
           const rect = event.currentTarget.getBoundingClientRect();
-          const usable = rect.width - 18;
+          const usable = rect.width - 20;
           if (usable <= 0) return;
-          const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left - 9) / usable));
+          const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left - 10) / usable));
           const clicked = Math.round(1 + ratio * span);
           if (Math.abs(clicked - from) <= Math.abs(clicked - to)) {
             updateFrom(clicked);
@@ -252,7 +268,7 @@ function VersionRangeBar({
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-[9px] top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-surface-container"
+          className="pointer-events-none absolute inset-x-[10px] top-1/2 h-2 -translate-y-1/2 rounded-full border border-outline-subtle/60 bg-surface-high"
         >
           {(hasSlider || stops.length >= 2) && (
             <div
@@ -262,7 +278,7 @@ function VersionRangeBar({
           )}
         </div>
 
-        <div className="pointer-events-none absolute inset-x-[9px] top-1/2 -translate-y-1/2">
+        <div className="pointer-events-none absolute inset-x-[10px] top-1/2 -translate-y-1/2">
           {visibleStops.map(({ stop, tooltip, idx }) => {
             const ratio = stops.length === 1 ? 0.5 : idx / trackStopCount;
             const active = hasSlider ? stop >= from && stop <= to : true;
@@ -343,16 +359,15 @@ function VersionRangeBar({
       {canCompare ? (
         <div
           id={rightMeta.id}
-          className="flex shrink-0 items-center justify-end gap-1.5 whitespace-nowrap"
+          className="flex shrink-0 items-center justify-end gap-2 rounded-full border border-primary-outline bg-primary-container px-3 py-1 text-on-primary-container shadow-m3-1 whitespace-nowrap"
         >
           {rightMeta.isLate && (
             <Chip size="sm" variant="danger">
               {t("workspace.groupLate")}
             </Chip>
           )}
-          <span className="font-mono text-xs sm:text-sm font-semibold text-on-surface tabular-nums">
-            {rightMeta.text}
-          </span>
+          <span className="font-mono text-xs font-semibold tabular-nums">{rightMeta.text}</span>
+          <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-primary" />
         </div>
       ) : (
         <span id={rightFallbackId} className="sr-only">
@@ -395,23 +410,32 @@ function VersionPane({
     !canExploreC4Node(snapshot!.model.nodes, paneScopeId);
 
   return (
-    <Card as="section" aria-labelledby={paneId} className="min-w-0 p-4 sm:p-5">
+    <Card as="section" overflowHidden aria-labelledby={paneId} className="min-w-0">
       {editorName && (
-        <p className="mb-3 flex items-baseline gap-2 text-xs text-on-muted">
-          <span className="shrink-0">{t("history.members.editor")}</span>
-          <span className="font-semibold text-on-surface wrap-anywhere">{editorName}</span>
-        </p>
+        <div className="flex items-center gap-2 border-b border-outline-tonal bg-surface-tonal px-5 py-2.5 text-xs text-on-muted">
+          <span className="shrink-0 font-medium">{t("history.members.editor")}</span>
+          <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-on-primary-container wrap-anywhere">
+            <AvatarBadge name={editorName} size="sm" className="size-5 text-[10px]" />
+            <span>{editorName}</span>
+          </span>
+        </div>
       )}
       {result.error ? (
-        <HistoryError retry={result.reload} />
+        <div className="p-5 sm:p-6">
+          <HistoryError retry={result.reload} />
+        </div>
       ) : !snapshot ? (
-        <LoadingPanel label={t("common.loading")} />
+        <div className="p-5 sm:p-6">
+          <LoadingPanel label={t("common.loading")} />
+        </div>
       ) : tab === "readme" ? (
-        <ReadmeComparison
-          source={snapshot.designDoc}
-          ranges={textChanges}
-          side={baseline ? "removed" : "added"}
-        />
+        <div className="p-5 sm:p-6">
+          <ReadmeComparison
+            source={snapshot.designDoc}
+            ranges={textChanges}
+            side={baseline ? "removed" : "added"}
+          />
+        </div>
       ) : missingScope ? (
         <MissingScopeView
           scopeId={paneScopeId}
@@ -428,13 +452,15 @@ function VersionPane({
           onNavigate={onNavigateScope}
           highlights={modelChanges}
           renderLevelSummary={(level) => (
-            <ModelSummary
-              level={level}
-              allNodes={snapshot.model.nodes}
-              peerNodes={peerNodes}
-              changes={modelChanges}
-              onNavigate={onNavigateScope}
-            />
+            <div className="border-t border-outline-subtle bg-surface/50 p-5 sm:p-6">
+              <ModelSummary
+                level={level}
+                allNodes={snapshot.model.nodes}
+                peerNodes={peerNodes}
+                changes={modelChanges}
+                onNavigate={onNavigateScope}
+              />
+            </div>
           )}
           model={snapshot.model}
           designTab="diagram"
@@ -655,10 +681,12 @@ function CompareVersions({
   if (!total) {
     return renderHistoryLayout(
       tab,
-      <Card as="section" className="p-6">
-        {t(props.projectMode === "personal" ? "history.studentEmpty" : "history.empty", {
-          document,
-        })}
+      <Card as="section" padded>
+        <EmptyState>
+          {t(props.projectMode === "personal" ? "history.studentEmpty" : "history.empty", {
+            document,
+          })}
+        </EmptyState>
       </Card>,
       renderHeader,
     );
@@ -718,9 +746,9 @@ function CompareVersions({
 
   const diffLegend = diff?.text ? (
     diff.identical ? (
-      <span role="status" className="text-xs text-on-muted">
+      <Chip variant="neutral" role="status">
         {t("history.identical")}
-      </span>
+      </Chip>
     ) : (
       <span role="status" className="inline-flex flex-wrap items-center gap-1.5 text-xs">
         <C4ChangeBadge kind="removed" showSymbol />
@@ -729,13 +757,13 @@ function CompareVersions({
     )
   ) : diff?.model ? (
     diff.model.identical ? (
-      <span role="status" className="text-xs text-on-muted">
+      <Chip variant="neutral" role="status">
         {t("history.identical")}
-      </span>
+      </Chip>
     ) : diff.model.layoutOnly ? (
-      <span role="status" className="text-xs text-on-muted">
+      <Chip variant="neutral" role="status">
         {t("history.layoutOnlyChanges")}
-      </span>
+      </Chip>
     ) : (
       <span role="status" className="inline-flex flex-wrap items-center gap-1.5 text-xs">
         <C4ChangeBadge kind="added" showSymbol />
@@ -810,7 +838,7 @@ function CompareVersions({
 
   return renderHistoryLayout(
     tab,
-    <section className="grid grid-cols-[repeat(2,minmax(17rem,1fr))] items-start gap-4 overflow-x-auto p-1">
+    <section className="grid grid-cols-[repeat(2,minmax(17rem,1fr))] items-start gap-5 sm:gap-6 overflow-x-auto p-1">
       <VersionPane
         paneId={leftPaneId}
         editorName={editorName(committedRange.from)}
@@ -824,7 +852,7 @@ function CompareVersions({
         onNavigateScope={(id) => navigateScope("left", id)}
       />
       {!canCompare ? (
-        <Card as="section" aria-labelledby={rightPaneId} className="min-w-0 p-4 sm:p-5">
+        <Card as="section" padded aria-labelledby={rightPaneId} className="min-w-0">
           <EmptyState>{t("history.singleSession", { document })}</EmptyState>
         </Card>
       ) : (

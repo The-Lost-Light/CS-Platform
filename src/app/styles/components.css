@@ -313,33 +313,37 @@
 
   /* Markdown Body */
   .history-change-badge {
-    @apply me-1 inline-block rounded px-1.5 py-0.5 text-xs font-semibold;
+    @apply inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold;
   }
-  .history-change-badge[data-change="added"],
-  .ui-markdown [data-change="added"] {
-    @apply bg-success-container text-on-success-container;
+  .history-change-badge[data-change="added"] {
+    @apply bg-success-container text-on-success-container border-success-outline/60;
   }
-  .history-change-badge[data-change="removed"],
-  .ui-markdown [data-change="removed"] {
-    @apply bg-danger-container text-on-danger-container;
+  .history-change-badge[data-change="removed"] {
+    @apply bg-danger-container text-on-danger-container border-danger-outline/60;
   }
   .history-change-badge[data-change="modified"] {
-    @apply bg-warning-container text-on-warning-container;
+    @apply bg-warning-container text-on-warning-container border-warning-outline/60;
+  }
+  .ui-markdown [data-change="added"] {
+    @apply rounded-xs bg-success-container px-0.5 text-on-success-container;
+  }
+  .ui-markdown [data-change="removed"] {
+    @apply rounded-xs bg-danger-container px-0.5 text-on-danger-container;
   }
   .history-nested-pill {
-    @apply inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold;
+    @apply inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold;
   }
   .history-nested-pill[data-nested-change="added"] {
-    @apply bg-success-container text-on-success-container;
+    @apply bg-success-container text-on-success-container border-success-outline/60;
   }
   .history-nested-pill[data-nested-change="modified"] {
-    @apply bg-warning-container text-on-warning-container;
+    @apply bg-warning-container text-on-warning-container border-warning-outline/60;
   }
   .history-nested-pill[data-nested-change="removed"] {
-    @apply bg-danger-container text-on-danger-container;
+    @apply bg-danger-container text-on-danger-container border-danger-outline/60;
   }
   .history-contrib-cell {
-    @apply size-3 sm:size-3.5 rounded-[3px] transition-transform duration-100;
+    @apply size-3 sm:size-3.5 rounded-[4px] transition-transform duration-100;
   }
   .history-contrib-cell[data-level="0"] {
     background-color: var(--surface-container);
@@ -379,20 +383,20 @@
     outline: none;
   }
   .history-dual-range::-webkit-slider-runnable-track {
-    height: 18px;
+    height: 20px;
     background: transparent;
     border: none;
   }
   .history-dual-range::-moz-range-track {
-    height: 18px;
+    height: 20px;
     background: transparent;
     border: none;
   }
   .history-dual-range::-webkit-slider-thumb {
     appearance: none;
     pointer-events: auto;
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     border-radius: 9999px;
     cursor: grab;
     box-shadow: var(--elevation-1);
@@ -402,8 +406,8 @@
   }
   .history-dual-range::-moz-range-thumb {
     pointer-events: auto;
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     border-radius: 9999px;
     cursor: grab;
     box-shadow: var(--elevation-1);
@@ -416,16 +420,20 @@
     cursor: default;
     opacity: 0.65;
   }
+  .history-dual-range:not(:disabled):hover::-webkit-slider-thumb,
+  .history-dual-range:not(:disabled):hover::-moz-range-thumb {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 16%, transparent);
+  }
   .history-dual-range:not(:disabled):active::-webkit-slider-thumb,
   .history-dual-range:not(:disabled):active::-moz-range-thumb {
     cursor: grabbing;
     transform: scale(1.12);
   }
   .history-dual-range:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 32%, transparent);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 28%, transparent);
   }
   .history-dual-range:focus-visible::-moz-range-thumb {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 32%, transparent);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary) 28%, transparent);
   }
   .history-dual-range-from::-webkit-slider-thumb {
     background-color: var(--surface-solid);

@@ -1,5 +1,5 @@
 import { useI18n } from "@modules/i18n";
-import { Chip, cn } from "@shared/ui";
+import { Chip, IconBadge, cn } from "@shared/ui";
 import { Users } from "lucide-react";
 import { useState } from "react";
 
@@ -49,10 +49,10 @@ export function MemberContributions({
   });
 
   return (
-    <div className="@container border-t border-outline-subtle pt-4">
-      <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-on-surface">
-        <Users aria-hidden="true" className="size-4 text-primary" />
-        {t("history.members.title")}
+    <div className="@container space-y-3.5">
+      <h4 className="flex items-center gap-2 text-sm font-bold text-on-surface">
+        <IconBadge icon={Users} tone="tonal" size="xs" />
+        <span>{t("history.members.title")}</span>
       </h4>
       <div className="grid items-center gap-5 @md:grid-cols-[28%_minmax(0,1fr)]">
         <div className="relative mx-auto aspect-square w-36 max-w-40 @md:w-full">
@@ -62,9 +62,9 @@ export function MemberContributions({
             role="img"
             aria-label={`${document} · ${t("history.members.total", { count: totalText })}`}
             fill="none"
-            strokeWidth="20"
+            strokeWidth="14"
           >
-            {!total && <circle cx="60" cy="60" r="48" stroke="var(--surface-container-high)" />}
+            {!total && <circle cx="60" cy="60" r="51" stroke="var(--surface-container-high)" />}
             {/* Use edit counts as arc lengths so rounding the displayed shares cannot leave a gap. */}
             {entries.map(
               ({ id, name, color, edits, share, start }, index) =>
@@ -73,7 +73,7 @@ export function MemberContributions({
                     key={id}
                     cx="60"
                     cy="60"
-                    r="48"
+                    r="51"
                     transform={`rotate(${(start / total) * 360 - 90} 60 60)`}
                     pathLength={total}
                     stroke={color}
@@ -103,23 +103,23 @@ export function MemberContributions({
             <span className="text-xs text-on-muted">{t("history.dashboard.totalEdits")}</span>
           </div>
         </div>
-        <div className="@container/legend min-w-0">
+        <div className="@container/legend min-w-0 overflow-hidden rounded-xl border border-outline-subtle bg-surface/90">
           <table
-            className="w-full table-fixed text-sm tabular-nums text-right"
+            className="w-full table-fixed border-collapse text-sm tabular-nums text-right"
             aria-label={`${document} ${t("history.members.title")}`}
           >
-            <thead className="text-xs text-on-muted">
+            <thead className="border-b border-outline-subtle bg-surface-sunken/80 text-xs font-semibold text-on-muted">
               <tr>
-                <th scope="col" className="text-left pb-2">
+                <th scope="col" className="py-2.5 pl-3 pr-2 text-left">
                   {t("history.members.name")}
                 </th>
-                <th scope="col" className="hidden @xs/legend:table-cell w-16 pb-2">
+                <th scope="col" className="hidden @xs/legend:table-cell w-16 px-2 py-2.5">
                   {t("history.dashboard.sessions")}
                 </th>
-                <th scope="col" className="w-16 pb-2">
+                <th scope="col" className="w-16 px-2 py-2.5">
                   {t("history.members.edits")}
                 </th>
-                <th scope="col" className="w-18 pb-2">
+                <th scope="col" className="w-18 py-2.5 pl-2 pr-3">
                   {t("history.members.share")}
                 </th>
               </tr>
@@ -129,13 +129,15 @@ export function MemberContributions({
                 <tr
                   key={id}
                   className={cn(
-                    "border-t border-outline-subtle",
-                    hovered === index && "bg-surface-tonal",
+                    "border-t border-outline-subtle first:border-t-0 transition-colors",
+                    hovered === index
+                      ? "bg-primary-container/50"
+                      : edits > 0 && "hover:bg-surface-hover",
                   )}
                   onPointerEnter={() => setHovered(edits ? index : null)}
                   onPointerLeave={() => setHovered(null)}
                 >
-                  <th scope="row" className="py-2.5 text-left">
+                  <th scope="row" className="py-2.5 pl-3 pr-2 text-left">
                     <div className="flex items-center gap-2">
                       <span
                         aria-hidden="true"
@@ -155,9 +157,11 @@ export function MemberContributions({
                       </div>
                     </div>
                   </th>
-                  <td className="hidden @xs/legend:table-cell text-on-muted">{sessions}</td>
-                  <td className="text-on-muted">{format.format(edits)}</td>
-                  <td className="font-semibold text-on-surface">{share}</td>
+                  <td className="hidden @xs/legend:table-cell px-2 py-2.5 text-on-muted">
+                    {sessions}
+                  </td>
+                  <td className="px-2 py-2.5 text-on-muted">{format.format(edits)}</td>
+                  <td className="py-2.5 pl-2 pr-3 font-semibold text-on-surface">{share}</td>
                 </tr>
               ))}
             </tbody>

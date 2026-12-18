@@ -580,6 +580,7 @@ test("ProjectWorkspace retains group navigation and back link in history mode", 
       </I18nProvider>
     </ThemeProvider>,
   );
+  assert.ok(html.startsWith('<div class="ui-workspace-shell">'));
   assert.ok(html.includes("Viewing: Team Beta"));
   assert.ok(html.includes("2 / 3"));
   assert.ok(html.includes('aria-label="Previous group: Team Alpha"'));

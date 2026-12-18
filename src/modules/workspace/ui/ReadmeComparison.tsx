@@ -1,6 +1,7 @@
 import { useI18n } from "@modules/i18n";
-import { MarkdownContent } from "@shared/ui";
+import { Chip, MarkdownContent } from "@shared/ui";
 import type { Element, ElementContent, Root, RootContent, Text } from "hast";
+import { ChevronRight } from "lucide-react";
 
 import { changedSourceLines, type TextRange } from "../model/readmeDiff";
 
@@ -83,13 +84,29 @@ export function ReadmeComparison({
   return (
     <>
       {lines.length > 0 && (
-        <details className="text-xs text-on-muted">
-          <summary className="cursor-pointer font-semibold">
-            {t(side === "added" ? "history.addedLines" : "history.removedLines", {
-              count: lines.length,
-            })}
+        <details className="group/lines mb-4 overflow-hidden rounded-xl border border-outline-subtle bg-surface-sunken text-xs text-on-muted">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 font-semibold text-on-surface transition-colors hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <ChevronRight
+                aria-hidden="true"
+                className="size-3.5 shrink-0 text-on-muted transition-transform group-open/lines:rotate-90"
+              />
+              <span>
+                {t(side === "added" ? "history.addedLines" : "history.removedLines", {
+                  count: lines.length,
+                })}
+              </span>
+            </span>
+            <Chip
+              size="sm"
+              variant={side === "added" ? "success" : "danger"}
+              mono
+              className="shrink-0"
+            >
+              {side === "added" ? `+${lines.length}` : `−${lines.length}`}
+            </Chip>
           </summary>
-          <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-surface-sunken p-2">
+          <pre className="max-h-52 overflow-auto border-t border-outline-subtle bg-surface/75 px-3.5 py-2.5 font-mono text-xs leading-relaxed text-on-surface">
             {lines.join("\n")}
           </pre>
         </details>

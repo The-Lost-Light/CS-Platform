@@ -404,6 +404,7 @@ test("C4 differences ignore layout moves by default and expose them when request
 
 test("identical versions are explicit and a pending peer never creates a false difference", async () => {
   const same = await renderHistory("readme", "same");
+  assert.include(same, "ui-chip-neutral");
   assert.include(same, "這兩個版本的內容相同");
   assert.notInclude(same, "data-change=");
   const loading = await renderHistory("readme", "loading");
@@ -668,6 +669,8 @@ test("progressMetrics computes README structure, C4 depth and completeness, cade
 
 test("DesignHistory renders dashboard with contribution graph and keeps comparison tabs concise", async () => {
   const dashHtml = await renderHistory("dashboard", "group-1", "2026-11-20 23:59");
+  assert.include(dashHtml, "ui-card-header");
+  assert.include(dashHtml, "ui-meta-pill");
   assert.include(dashHtml, "活躍紀錄");
   assert.include(dashHtml, "活躍天數");
   assert.include(dashHtml, "編輯階段");
@@ -881,6 +884,7 @@ test("group dashboards embed separate member shares in the two document cards", 
   assert.notInclude(await renderHistory("dashboard", "student"), "組員貢獻");
   for (const tab of ["readme", "diagram"] as const) {
     const comparison = await renderHistory(tab, "group-editors");
+    assert.include(comparison, "ui-avatar");
     assert.match(comparison, /編輯者.*小安.*編輯者.*小文/s);
     assert.notInclude(comparison, "組員貢獻");
     assert.notInclude(await renderHistory(tab, "student"), "編輯者");

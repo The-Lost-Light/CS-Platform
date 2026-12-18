@@ -114,10 +114,13 @@ export function C4Diagram({
       role={embeddedCanvasId ? undefined : "tabpanel"}
       id={embeddedCanvasId ? undefined : "design-panel-diagram"}
       aria-labelledby={embeddedCanvasId ? undefined : "design-tab-diagram"}
-      className="space-y-5"
+      className={embeddedCanvasId ? undefined : "space-y-5"}
     >
       <Frame className="overflow-hidden bg-surface-sunken">
-        <CardHeader layoutClassName="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
+        <CardHeader
+          className={embeddedCanvasId ? "rounded-none" : undefined}
+          layoutClassName="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+        >
           <C4Breadcrumb path={path} activeScopeId={scope?.id ?? ""} onNavigate={navigate} />
           {(!readOnly || !hideHelp) && (
             <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">

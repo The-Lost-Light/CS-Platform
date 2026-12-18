@@ -7,6 +7,7 @@ import {
   type C4Relationship,
 } from "@modules/c4-model";
 import { useI18n, type MessageKey } from "@modules/i18n";
+import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ModelChanges } from "../model/c4Diff";
@@ -60,7 +61,7 @@ function renderInlineText(text: string, ranges: TextRange[], side: "removed" | "
         <del
           key={i}
           data-change="removed"
-          className="rounded bg-danger-container px-0.5 text-on-danger-container line-through"
+          className="rounded-xs bg-danger-container px-1 text-on-danger-container line-through"
         >
           {slice}
         </del>
@@ -68,7 +69,7 @@ function renderInlineText(text: string, ranges: TextRange[], side: "removed" | "
         <ins
           key={i}
           data-change="added"
-          className="rounded bg-success-container px-0.5 text-on-success-container no-underline"
+          className="rounded-xs bg-success-container px-1 text-on-success-container no-underline"
         >
           {slice}
         </ins>
@@ -107,7 +108,7 @@ export function ModelSummary({
       : [];
   const nestedSection = nestedNodes.length > 0 && (
     <div>
-      <h4 className="font-semibold">
+      <h4 className="text-xs font-bold tracking-wide text-on-muted">
         {t("history.nestedChangesHeading", { count: nestedNodes.length })}
       </h4>
       <ul className="mt-2 flex flex-wrap gap-2">
@@ -118,10 +119,11 @@ export function ModelSummary({
               <button
                 type="button"
                 onClick={() => onNavigate?.(node.id)}
-                className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-outline-subtle bg-surface-sunken px-2.5 py-1 text-xs font-medium text-on-surface hover:bg-surface-hover cursor-pointer"
+                className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-outline-subtle bg-surface px-3.5 py-1.5 text-xs font-semibold text-on-surface shadow-m3-1 transition-colors hover:border-primary-outline hover:bg-primary-container hover:text-on-primary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary cursor-pointer"
               >
                 <span>{node.label || node.id}</span>
                 <C4SubtreePills counts={counts} />
+                <ChevronRight aria-hidden="true" className="size-3.5 opacity-70" />
               </button>
             </li>
           );
@@ -131,8 +133,11 @@ export function ModelSummary({
   );
   if (changes && !nodes.length && !relationships.length) {
     return (
-      <div className="space-y-3">
-        <p role="status" className="text-sm text-on-muted">
+      <div className="space-y-3.5">
+        <p
+          role="status"
+          className="rounded-xl border border-dashed border-outline bg-surface-sunken/70 px-4 py-3 text-xs sm:text-sm text-on-muted"
+        >
           {t("history.noLevelChanges")}
         </p>
         {nestedSection}
@@ -153,8 +158,10 @@ export function ModelSummary({
           : "history.edges";
     return (
       <div>
-        <h4 className="font-semibold">{t(heading, { count: visible.length })}</h4>
-        <ul className="mt-1.5 space-y-2">
+        <h4 className="text-xs font-bold tracking-wide text-on-muted">
+          {t(heading, { count: visible.length })}
+        </h4>
+        <ul className="mt-2 space-y-2.5">
           {visible.map((element) => {
             const change = changes?.[group].get(element.id);
             const isNode = "kind" in element;
@@ -164,7 +171,7 @@ export function ModelSummary({
             return (
               <li
                 key={element.id}
-                className="rounded-xl border border-outline-subtle bg-surface-sunken px-3 py-2 text-sm"
+                className="rounded-xl border border-outline-subtle bg-surface-sunken px-3.5 py-2.5 text-sm"
               >
                 <div className="flex flex-wrap items-center gap-1.5 font-medium wrap-break-word">
                   {change && <C4ChangeBadge kind={change.kind} />}
@@ -174,27 +181,27 @@ export function ModelSummary({
                   )}
                 </div>
                 {isNode && element.description && (!change || change.kind !== "modified") && (
-                  <p className="mt-1 text-xs text-on-muted whitespace-pre-wrap wrap-anywhere">
+                  <p className="mt-1.5 text-xs leading-relaxed text-on-muted whitespace-pre-wrap wrap-anywhere">
                     {element.description}
                   </p>
                 )}
                 {change && change.fields.length > 0 && (
-                  <dl className="mt-2 space-y-1 border-t border-outline-subtle pt-2 text-xs">
+                  <dl className="mt-2.5 space-y-1.5 border-t border-outline-subtle pt-2.5 text-xs">
                     {change.fields.map(({ field, before, after }) => {
                       const isDescription = field === "description" && before && after;
                       const textDiff = isDescription ? compareReadmes(before, after) : null;
                       return (
                         <div
                           key={field}
-                          className="grid grid-cols-[auto_1fr] items-baseline gap-x-2"
+                          className="grid grid-cols-[auto_1fr] items-baseline gap-x-2.5"
                         >
                           <dt className="font-semibold text-on-muted">{t(fieldLabels[field])}</dt>
                           <dd className="flex flex-wrap items-baseline gap-1.5 whitespace-pre-wrap wrap-anywhere">
                             <span
                               className={
                                 textDiff
-                                  ? "rounded bg-surface-high px-1.5 py-0.5 text-on-muted"
-                                  : "rounded bg-danger-container/60 px-1.5 py-0.5 text-on-danger-container line-through"
+                                  ? "rounded-lg border border-outline-subtle bg-surface-high px-2 py-0.5 text-on-muted"
+                                  : "rounded-lg border border-danger-outline/50 bg-danger-container/60 px-2 py-0.5 text-on-danger-container line-through"
                               }
                             >
                               {textDiff
@@ -207,8 +214,8 @@ export function ModelSummary({
                             <span
                               className={
                                 textDiff
-                                  ? "rounded bg-surface-high px-1.5 py-0.5 text-on-surface"
-                                  : "rounded bg-success-container/70 px-1.5 py-0.5 text-on-success-container"
+                                  ? "rounded-lg border border-outline-subtle bg-surface-high px-2 py-0.5 text-on-surface"
+                                  : "rounded-lg border border-success-outline/50 bg-success-container/70 px-2 py-0.5 text-on-success-container"
                               }
                             >
                               {textDiff
@@ -229,7 +236,7 @@ export function ModelSummary({
     );
   }
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5">
       {items(nodes, "nodes")}
       {items(relationships, "relationships")}
       {nestedSection}

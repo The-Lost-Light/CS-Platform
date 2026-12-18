@@ -64,7 +64,11 @@ function C4Card({ data, selected }: NodeProps<FlowNode>) {
         className="w-3! h-3! bg-secondary! border-2! border-surface!"
       />
       <div className="min-h-0 overflow-y-auto nowheel">
-        {data.change && <C4ChangeBadge kind={data.change} />}
+        {data.change && (
+          <div className="mb-1">
+            <C4ChangeBadge kind={data.change} />
+          </div>
+        )}
         <div className="text-sm font-bold text-on-surface wrap-break-word">{data.title}</div>
         {data.technology && <div className="c4-node-tech">[{data.technology}]</div>}
         <p className="mt-2 text-xs text-on-muted wrap-break-word whitespace-pre-wrap leading-relaxed">

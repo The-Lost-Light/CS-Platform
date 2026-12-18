@@ -296,7 +296,7 @@ export function ProjectWorkspace({
         icon={History}
         title={project.title}
         titleAttr={project.title}
-        className="relative z-10 mb-5"
+        className="relative z-10"
         actionsClassName="max-w-full self-start lg:self-auto"
         actions={
           <>
@@ -329,7 +329,7 @@ export function ProjectWorkspace({
     );
 
     return (
-      <PageContainer variant="workspace" className="w-full px-3 sm:px-6 xl:w-[90%]">
+      <PageContainer variant="workspace">
         <Suspense
           fallback={
             <>
@@ -338,6 +338,7 @@ export function ProjectWorkspace({
                 role="tabpanel"
                 id="design-history-panel"
                 aria-labelledby={`design-tab-${historyTab}`}
+                className="mt-6"
               >
                 <LoadingPanel label={t("common.loading")} />
               </div>

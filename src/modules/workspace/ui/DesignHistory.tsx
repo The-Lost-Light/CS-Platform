@@ -676,7 +676,7 @@ function CompareVersions({
   const sharedScope = diagramScopes.right || diagramScopes.left;
   const leftScope = syncScope ? sharedScope : diagramScopes.left;
   const rightScope = syncScope ? sharedScope : diagramScopes.right;
-  const document = tab === "readme" ? "README.md" : "C4 Model";
+  const document = tab === "readme" ? t("c4.designDoc") : "C4 Model";
 
   if (!total) {
     return renderHistoryLayout(

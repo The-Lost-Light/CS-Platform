@@ -195,7 +195,7 @@ test("history embeds two distinct read-only C4 canvases alongside their change s
 
 test("README history stays empty when the group has only edited C4", async () => {
   const html = await renderHistory("readme", "diagram-only");
-  assert.include(html, "尚無 README.md 修改紀錄");
+  assert.include(html, "尚無 設計說明 修改紀錄");
   assert.notMatch(html, /type="range"|ui-markdown/);
 });
 
@@ -483,7 +483,7 @@ test("history and workspace share the formatted README preview and empty state",
           designTab="readme"
           designDoc={source}
           readOnly
-          emptyReadOnlyMessage="此版 README.md 為空白。"
+          emptyReadOnlyMessage="此版設計說明為空白。"
         />
       </I18nProvider>,
     );
@@ -492,7 +492,7 @@ test("history and workspace share the formatted README preview and empty state",
         <ReadmeComparison source={source} side="added" />
       </I18nProvider>,
     );
-    assert.include(history, source.trim() ? "<table>" : "此版 README.md 為空白。");
+    assert.include(history, source.trim() ? "<table>" : "此版設計說明為空白。");
     assert.include(workspace, history);
   }
   const spaces = renderToStaticMarkup(
@@ -501,7 +501,7 @@ test("history and workspace share the formatted README preview and empty state",
     </I18nProvider>,
   );
   assert.include(spaces, "1 │ ");
-  assert.notInclude(spaces, "此版 README.md 為空白。");
+  assert.notInclude(spaces, "此版設計說明為空白。");
 });
 
 test("single editing session with multiple edits compares its first draft against its final draft", async () => {
@@ -681,7 +681,7 @@ test("DesignHistory renders dashboard with contribution graph and keeps comparis
   assert.include(dashHtml, 'data-date="2026-11-18"');
   assert.include(dashHtml, ">少<");
   assert.include(dashHtml, ">多<");
-  assert.include(dashHtml, "README.md");
+  assert.include(dashHtml, "設計說明");
   assert.include(dashHtml, "C4 Model");
 
   const emptyDashHtml = renderToStaticMarkup(
@@ -869,7 +869,7 @@ test("group dashboards embed separate member shares in the two document cards", 
   const [activity, readme, diagram] = cards;
   assert.notInclude(activity, "組員貢獻");
   assert.match(activity, /累計修改.*>25</s);
-  assert.include(readme, 'aria-label="README.md 組員貢獻"');
+  assert.include(readme, 'aria-label="設計說明 組員貢獻"');
   assert.include(readme, "共 10 次修改");
   assert.match(readme, /小安.*>50%.*小文.*已離組.*>50%/s);
   assert.include(diagram, 'aria-label="C4 Model 組員貢獻"');

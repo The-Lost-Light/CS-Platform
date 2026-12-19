@@ -23,9 +23,10 @@ export function ContributionGraph({
 
   function formatDaySummary(day: ContributionDay): string {
     if (day.edits > 0) {
+      const designDocLabel = t("c4.designDoc");
       const targets =
-        [day.readme ? "README" : "", day.diagram ? "C4" : ""].filter(Boolean).join(" + ") ||
-        "README + C4";
+        [day.readme ? designDocLabel : "", day.diagram ? "C4" : ""].filter(Boolean).join(" + ") ||
+        `${designDocLabel} + C4`;
       const parts = [
         t("history.contribution.dayActive", { date: day.date, count: day.edits, targets }),
       ];

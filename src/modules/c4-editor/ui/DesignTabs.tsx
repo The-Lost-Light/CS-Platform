@@ -28,7 +28,7 @@ export function DesignTabs<T extends string = DesignTab>({
         ...leadingOptions,
         {
           value: "readme" as T,
-          label: "README.md",
+          label: t("c4.designDoc"),
           icon: FileText,
           id: "design-tab-readme",
           ariaControls: panelId ?? "design-panel-readme",

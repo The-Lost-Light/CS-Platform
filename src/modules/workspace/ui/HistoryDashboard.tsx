@@ -155,6 +155,7 @@ export function HistoryDashboard({
   onOpenTab?: (tab: DesignTab) => void;
 }) {
   const { t } = useI18n();
+  const designDocTitle = t("c4.designDoc");
   const isPersonal = projectMode === "personal";
   if (!sessions.length && (isPersonal || !members.length)) {
     return (
@@ -197,7 +198,7 @@ export function HistoryDashboard({
           <CardHeader
             icon={FileText}
             headingAs="h3"
-            title="README.md"
+            title={designDocTitle}
             layoutClassName="flex flex-wrap items-center justify-between gap-3"
             actions={
               onOpenTab && readmeEntries.length > 0 ? (
@@ -218,7 +219,7 @@ export function HistoryDashboard({
             {!readmeEntries.length ? (
               <EmptyState className="py-8">
                 {t(isPersonal ? "history.studentEmpty" : "history.empty", {
-                  document: "README.md",
+                  document: designDocTitle,
                 })}
               </EmptyState>
             ) : loading || !latestReadme ? (
@@ -276,7 +277,7 @@ export function HistoryDashboard({
           {contributions && (
             <div className="border-t border-outline-subtle bg-surface-sunken/60 px-5 sm:px-6 py-5">
               <MemberContributions
-                document="README.md"
+                document={designDocTitle}
                 summary={contributions.readme}
                 legend={contributions.legend}
               />

@@ -31,7 +31,7 @@ export default {
   "groups.searchPlaceholder": "Filter by group or member name…",
   "groups.confirmLeaveTitle": "Leave “{name}”?",
   "groups.leaveHelp":
-    "You will lose edit access to this group’s workspaces immediately. All saved README documents, C4 models, and repository links will remain with the group.",
+    "You will lose edit access to this group’s workspaces immediately. All saved Design Docs, C4 models, and repository links will remain with the group.",
   "groups.lastMemberLeaveHelp":
     "You are the last member. Leaving will disband the group and free up its name. A new group with the same name starts with an empty workspace. Teachers can still view the original work and design history.",
   "groups.renameTitle": "Rename group",
@@ -75,7 +75,7 @@ export default {
   "history.members.unknown": "Unattributed",
   "history.members.editor": "Edited by",
   "history.members.method":
-    "Shares are calculated separately for README.md and C4 Model using each document’s saved edits. Edit counts do not measure time spent or quality.",
+    "Shares are calculated separately for Design Doc and C4 Model using each document’s saved edits. Edit counts do not measure time spent or quality.",
   "history.members.unknownHint":
     "Edits with missing or deleted authors count toward the total as unattributed edits.",
   "history.dashboard.onTime": "All before deadline",
@@ -128,7 +128,7 @@ export default {
   "history.empty": "No edits to {document} have been recorded for this group yet.",
   "history.studentEmpty": "No edits to {document} have been recorded for this student yet.",
   "history.error": "Could not load the design history.",
-  "history.blankReadme": "Empty README.md",
+  "history.blankReadme": "Empty Design Doc",
   "history.nodes": "Nodes ({count})",
   "history.edges": "Relationships ({count})",
   "draft.empty": "No work saved yet",
@@ -278,11 +278,11 @@ export default {
     "The submission deadline ({deadline} UTC+8) has passed. This workspace is now read-only.",
   "workspace.lastUpdatedAt": "Updated {time} (UTC+8)",
   "workspace.lateSavedAt": "Late · Updated {time} (UTC+8)",
-  "workspace.groupNoReadme": "This group has not written a README design document yet.",
-  "workspace.studentNoReadme": "This student has not written a README design document yet.",
+  "workspace.groupNoReadme": "This group has not written a Design Doc yet.",
+  "workspace.studentNoReadme": "This student has not written a Design Doc yet.",
   "workspace.groupNoRepo": "This group has not linked a GitHub repository yet.",
   "workspace.studentNoRepo": "This student has not linked a GitHub repository yet.",
-  "workspace.lockedNoReadme": "No README design document was saved before the deadline.",
+  "workspace.lockedNoReadme": "No Design Doc was saved before the deadline.",
   "workspace.lockedNoRepo": "No GitHub repository was linked before the deadline.",
   "github.editRepoUrl": "Change repository URL",
   "github.stars": "Stars",
@@ -363,7 +363,7 @@ export default {
   "c4.exportModel": "Export C4 JSON",
   "c4.importing": "Importing…",
   "c4.fileHelp":
-    "Export the entire model, including all levels, positions and relationships. Import replaces the current model; README is unchanged. JSON files up to 5 MB.",
+    "Export the entire model, including all levels, positions and relationships. Import replaces the current model; Design Doc is unchanged. JSON files up to 5 MB.",
   "c4.importSuccess": "C4 model imported successfully.",
   "c4.importError":
     "Cannot import this file. Use an exported C4 JSON file with valid nodes, hierarchy and relationships. The current model was not changed.",
@@ -388,7 +388,7 @@ export default {
   "c4.relationshipDescription": "Relationship description",
   "c4.readmeReading": "Reading",
   "c4.readmeSource": "Source",
-  "c4.designDoc": "Project description · README.md",
+  "c4.designDoc": "Design Doc",
   "settings.button": "Settings",
   "settings.title": "Settings",
   "settings.account.edit": "Edit current account",

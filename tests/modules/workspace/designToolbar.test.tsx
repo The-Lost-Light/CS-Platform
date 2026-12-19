@@ -278,7 +278,7 @@ test("ProjectWorkspace hides project index badge and displays group name and bac
       </I18nProvider>
     </ThemeProvider>,
   );
-  assert.ok(readmeHtml.includes("This group has not written a README design document yet."));
+  assert.ok(readmeHtml.includes("This group has not written a Design Doc yet."));
 
   const repoHtml = renderToStaticMarkup(
     <ThemeProvider>
@@ -483,7 +483,7 @@ test("ProjectWorkspace locks edits when deadlineLocked and renders group navigat
   assert.ok(lockedHtml.includes("已截止・已鎖定"));
   assert.ok(lockedHtml.includes("本專案已超過截止時間（2026-11-25 23:59 UTC+8）"));
   assert.ok(lockedHtml.includes("最後更新：2026-11-25 20:00 (UTC+8)"));
-  assert.ok(lockedHtml.includes("截止前尚未撰寫 README 設計文件。"));
+  assert.ok(lockedHtml.includes("截止前尚未撰寫設計說明。"));
   assert.ok(lockedHtml.includes("截止前尚未綁定 GitHub 倉庫。"));
   assert.ok(!lockedHtml.includes("尚未儲存作業"));
   assert.ok(!lockedHtml.includes("設計歷程"));
@@ -592,7 +592,7 @@ test("ProjectWorkspace retains group navigation and back link in history mode", 
   assert.ok(html.includes('id="design-tab-dashboard"'));
   assert.ok(html.includes('aria-selected="true"'));
   assert.ok(html.includes("Dashboard"));
-  assert.ok(html.includes('id="design-tab-readme"'));
+  assert.ok(html.includes('id="design-tab-readme"') && html.includes("Design Doc"));
   assert.ok(html.includes('id="design-tab-diagram"'));
 });
 
@@ -815,6 +815,6 @@ test("PersonalProject and ProjectWorkspace support student list and student read
   assert.ok(readOnlyHtml.includes('aria-label="Back to student list"'));
   assert.ok(readOnlyHtml.includes('aria-label="Previous student: Alice"'));
   assert.ok(readOnlyHtml.includes('aria-label="Next student: Charlie"'));
-  assert.ok(readOnlyHtml.includes("This student has not written a README design document yet."));
+  assert.ok(readOnlyHtml.includes("This student has not written a Design Doc yet."));
   assert.ok(readOnlyHtml.includes("This student has not linked a GitHub repository yet."));
 });

@@ -156,6 +156,11 @@ test("migrations create expected FK and sort/filter indexes cleanly", () => {
       partial: false,
       columns: ["expiresAt"],
     });
+    assert.deepEqual(getIndexColumns(sqlite, "commit_analysis", "commit_analysis_user_id_idx"), {
+      unique: false,
+      partial: false,
+      columns: ["user_id"],
+    });
   } finally {
     sqlite.close();
   }

@@ -1,4 +1,4 @@
-import { isInactiveUser } from "@server/access";
+import { isAdmin, isInactiveUser } from "@server/access";
 import {
   acquireGitHubUserQuota,
   fetchGitHubBranchesPage,
@@ -9,7 +9,7 @@ import {
   fetchGitHubFilePreview,
   GitHubRequestError,
 } from "@server/github";
-import { parseGitHubRepoUrl } from "@shared/githubRepoUrl";
+import { isGitCommitSha, parseGitHubRepoUrl } from "@shared/githubRepoUrl";
 import { defineHandler } from "void";
 import { requireAuth } from "void/auth";
 import { env } from "void/env";
@@ -47,7 +47,12 @@ export const GET = defineHandler(async (c) => {
     if (scope === "branch" || scope === "file") {
       if (scope === "file" && !path) return c.json({ error: "github.errors.invalidUrl" }, 400);
       if (!branch?.trim()) return c.json({ error: "github.errors.invalidUrl" }, 400);
-    } else if (scope === "branches") {
+    } else if (scope === "branches" || scope === "timeline") {
+      if (scope === "timeline") {
+        if (!isAdmin(user)) return c.json({ error: "forbidden" }, 403);
+        if (!branch || !isGitCommitSha(branch))
+          return c.json({ error: "github.errors.invalidUrl" }, 400);
+      }
       const parsed = parsePositivePage(page);
       if (parsed === null) return c.json({ error: "github.errors.invalidUrl" }, 400);
       validatedPage = parsed;
@@ -97,6 +102,7 @@ export const GET = defineHandler(async (c) => {
         token: env.GITHUB_TOKEN,
         branch,
         page: validatedPage,
+        timeline: scope === "timeline",
       });
       return c.json(commitsPage);
     }

@@ -31,7 +31,7 @@ import { HistoryDashboard } from "./HistoryDashboard";
 import { ModelSummary } from "./ModelSummary";
 import { ReadmeComparison } from "./ReadmeComparison";
 
-export type HistoryTab = "dashboard" | DesignTab;
+export type HistoryTab = "dashboard" | DesignTab | "analysis";
 
 function HistoryError({ retry }: { retry: () => void }) {
   const { t } = useI18n();
@@ -880,8 +880,11 @@ export function DesignHistory(props: HistoryProps) {
   const mode = props.projectMode ?? (props.accountId.startsWith("group-") ? "group" : "personal");
   const result = useAsyncLoad(
     (signal) => loadDesignSessions(props.projectId, props.accountId, signal, mode),
-    { key: JSON.stringify([props.projectId, props.accountId]) },
+    { key: JSON.stringify([props.projectId, props.accountId]), enabled: props.tab !== "analysis" },
   );
+  if (props.tab === "analysis") {
+    return renderHistoryLayout("analysis", null, props.renderHeader);
+  }
   if (result.error) {
     return renderHistoryLayout(
       props.tab,

@@ -13,6 +13,7 @@ export {
   type RepoCommit,
   type RepoCommitDetails,
   type RepoCommitsPage,
+  COMMITS_PER_PAGE,
   type RepoTag,
   MAX_FILE_PREVIEW_BYTES,
   type RepoFilePreview,
@@ -26,8 +27,11 @@ export {
   fetchGitHubCommitDetails,
   fetchGitHubCommitsPage,
   fetchGitHubProjectBundle,
+  fetchTimelinePage,
   getCachedCommitDetails,
   type GitHubProjectLoader,
 } from "./services/github";
 export { RepositoryConnection } from "./ui/RepositoryConnection";
+export { BranchSelector } from "./ui/BranchSelector";
+export { useBranchPagination } from "./hooks/useRepoDashboard";
 export { GitHubRepoDashboard } from "./ui/GitHubRepoDashboard";

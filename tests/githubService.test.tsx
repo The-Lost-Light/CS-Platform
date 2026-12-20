@@ -1049,7 +1049,9 @@ test("server ETag conditional caching handles 304 Not Modified while preserving 
 test("server commit detail cache shares immutable SHA responses across users and singleflight coalesces concurrent repo loads", async () => {
   const fixture = createRepoFixture();
   const [firstCommit] = fixture.commits;
+  const sha256Commit = { ...firstCommit, sha: "f".repeat(64) };
   let commitUpstreamHits = 0;
+  let sha256UpstreamHits = 0;
   let failCommit = false;
   const upstreamByPath = new Map<string, number>();
 
@@ -1063,6 +1065,10 @@ test("server commit detail cache shares immutable SHA responses across users and
     if (url.pathname.endsWith(`/commits/${firstCommit.sha}`)) {
       commitUpstreamHits++;
       return Response.json(firstCommit);
+    }
+    if (url.pathname.endsWith(`/commits/${sha256Commit.sha}`)) {
+      sha256UpstreamHits++;
+      return Response.json(sha256Commit);
     }
     if (url.pathname.includes("/commits/")) {
       if (failCommit) return new Response(null, { status: 500 });
@@ -1092,6 +1098,16 @@ test("server commit detail cache shares immutable SHA responses across users and
   assert.strictEqual(resStudent2.status, 200);
   assert.deepEqual(await resStudent1.json(), await resStudent2.json());
   assert.strictEqual(commitUpstreamHits, 1);
+
+  const sha256RouteUrl = new URL(
+    `https://course.example/api/github/repository?repo=owner/repo&commit=${sha256Commit.sha}`,
+  );
+  const sha256Res1 = await callRepositoryRoute(sha256RouteUrl, "student-1");
+  assert.strictEqual(sha256Res1.status, 200);
+  const sha256Res2 = await callRepositoryRoute(sha256RouteUrl, "student-2");
+  assert.strictEqual(sha256Res2.status, 200);
+  assert.deepEqual(await sha256Res1.json(), await sha256Res2.json());
+  assert.strictEqual(sha256UpstreamHits, 1);
 
   const retrySha = "c".repeat(40);
   const retryUrl = new URL(

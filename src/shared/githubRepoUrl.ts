@@ -17,6 +17,10 @@ export function isValidWorkspaceRepoUrl(rawInput: string): boolean {
   return !trimmed || parseGitHubRepoUrl(trimmed) !== null;
 }
 
+export function isGitCommitSha(value: string): boolean {
+  return /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value);
+}
+
 export function resolveWorkspaceRepoUrl(rawInput: string, fallback = ""): string {
   return isValidWorkspaceRepoUrl(rawInput) ? rawInput.trim() : fallback;
 }

@@ -175,3 +175,30 @@ export const designVersionParts = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.id, table.part] })],
 );
+
+// Persist validated AI reports without a FK to personal_workspace.revision so autosaves stay lightweight.
+export const commitAnalyses = sqliteTable(
+  "commit_analysis",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => workspaceSubjects.id, { onDelete: "cascade" }),
+    branch: text("branch").notNull(),
+    workspaceRevision: text("workspace_revision").notNull(),
+    repo: text("repo").notNull(),
+    headSha: text("head_sha").notNull(),
+    commitCount: integer("commit_count").notNull(),
+    fileCount: integer("file_count").notNull(),
+    shortened: integer("shortened", { mode: "boolean" }).notNull(),
+    model: text("model").notNull(),
+    content: text("content").notNull(),
+    analyzedAt: integer("analyzed_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.userId, table.branch] }),
+    index("commit_analysis_user_id_idx").on(table.userId),
+  ],
+);

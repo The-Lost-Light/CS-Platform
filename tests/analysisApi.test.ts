@@ -1,0 +1,348 @@
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+
+import { afterEach, assert, beforeEach, expect, test, vi } from "vite-plus/test";
+import type { CloudContext } from "void";
+
+import { GET, POST } from "../routes/api/admin/analysis";
+import { GET as github } from "../routes/api/github/repository";
+import { createMigratedDb } from "./fixtures/migratedDb";
+
+let sqlite: DatabaseSync;
+
+vi.mock("void/db", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("void/db")>();
+  const session = {
+    prepare(query: string) {
+      return {
+        bind(...params: SQLInputValue[]) {
+          const normalized = params.map((param) =>
+            typeof param === "boolean" ? Number(param) : param,
+          );
+          assert.isAtMost(normalized.length, 100, "D1 bound parameter limit");
+          const rows = () => sqlite.prepare(query).all(...normalized);
+          return {
+            all: async () => ({ results: rows() }),
+            raw: async () => rows().map((row) => Object.values(row)),
+            execute: () => ({ results: rows() }),
+          };
+        },
+      };
+    },
+    batch(statements: { execute: () => unknown }[]) {
+      sqlite.exec("BEGIN");
+      try {
+        const result = statements.map((statement) => statement.execute());
+        sqlite.exec("COMMIT");
+        return result;
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+  const binding = { withSession: () => session } as unknown as Parameters<
+    typeof actual.createDb
+  >[0];
+  return { ...actual, db: actual.createDb(binding) };
+});
+
+const env = vi.hoisted(() => ({
+  AI_API_URL: "https://ai.example/v1/chat/completions",
+  AI_MODEL: "course-model",
+  AI_API_KEY: "server-only",
+  GITHUB_TOKEN: "github-only",
+}));
+vi.mock("void/env", () => ({ env }));
+beforeEach(() => {
+  sqlite = createMigratedDb();
+});
+afterEach(() => {
+  sqlite.close();
+  vi.restoreAllMocks();
+});
+
+const site = "https://course.example";
+const payload = {
+  locale: "zh-TW",
+  origin: "https://ai.example",
+  model: env.AI_MODEL,
+  evidence: { commits: [{ number: 1, message: "Write tests" }], designDoc: "Students", c4: {} },
+};
+
+async function call(
+  handler: typeof GET,
+  { role = "admin", banned = false, origin = site, body = payload as unknown, query = "" } = {},
+) {
+  const headers = new Headers();
+  const raw = new Request(site + "/api/admin/analysis", {
+    method: "POST",
+    headers: { origin },
+    body: JSON.stringify(body),
+  });
+  const result = await handler({
+    get: (key: string) => (key === "user" ? { id: "test", role, banned } : null),
+    req: { raw, query: (key: string) => new URLSearchParams(query).get(key) ?? undefined },
+    header: (key: string, value: string) => headers.set(key, value),
+    json: (data: unknown, status = 200) => Response.json(data, { status, headers }),
+  } as unknown as CloudContext);
+  assert.instanceOf(result, Response);
+  return result;
+}
+
+test("analysis rejects inactive accounts, students, foreign origins and invalid evidence before fetch", async () => {
+  const outbound = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error());
+  assert.equal((await call(GET, { role: "user" })).status, 403);
+  assert.equal((await call(POST, { banned: true })).status, 401);
+  assert.equal((await call(POST, { role: "user" })).status, 403);
+  assert.equal((await call(POST, { origin: "https://other.example" })).status, 403);
+  assert.equal((await call(POST, { body: {} })).status, 400);
+  assert.equal((await call(POST, { body: "a".repeat(524288) })).status, 413);
+  assert.equal((await call(POST, { body: { ...payload, model: "changed" } })).status, 409);
+  assert.equal(
+    (await call(POST, { body: { ...payload, origin: "https://other.example" } })).status,
+    409,
+  );
+  expect(outbound).not.toHaveBeenCalled();
+});
+
+test("platform review exposes only origin and model and pins the server credential to its configured endpoint", async () => {
+  const config = await call(GET);
+  assert.equal(config.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await config.json(), {
+    provider: { origin: payload.origin, model: env.AI_MODEL },
+  });
+  const outbound = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(
+      Response.json({ choices: [{ message: { content: "report" } }], debug: env.AI_API_KEY }),
+    );
+  const result = await call(POST, {
+    body: { ...payload, endpoint: "https://other.example", apiKey: "browser-key" },
+  });
+  assert.deepEqual(await result.json(), { content: "report" });
+  assert.equal(result.headers.get("cache-control"), "private, no-store");
+  const [url, options] = outbound.mock.calls[0];
+  assert.equal(url, env.AI_API_URL);
+  assert.equal(new Headers(options?.headers).get("authorization"), "Bearer server-only");
+  assert.equal(options?.redirect, "manual");
+  assert.isUndefined(options?.credentials);
+  assert.isUndefined(options?.referrerPolicy);
+  assert.ok(typeof options?.body === "string");
+  const data = JSON.parse(options.body);
+  assert.equal(data.model, env.AI_MODEL);
+  assert.include(data.messages[0].content, "Traditional Chinese");
+  assert.deepEqual(JSON.parse(data.messages[1].content), payload.evidence);
+});
+
+test("AI errors hide provider bodies and distinguish quota, credentials and malformed responses", async () => {
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(new Response(env.AI_API_KEY, { status: 429 }))
+    .mockResolvedValueOnce(new Response(env.AI_API_KEY, { status: 401 }))
+    .mockResolvedValueOnce(
+      new Response(null, { status: 302, headers: { location: "https://other.example/leak" } }),
+    )
+    .mockResolvedValueOnce(Response.json({ message: env.AI_API_KEY }));
+  const limited = await call(POST);
+  assert.equal(limited.status, 429);
+  assert.deepEqual(await limited.json(), { error: "limited" });
+  assert.deepEqual(await (await call(POST)).json(), { error: "credentials" });
+  const redirected = await call(POST);
+  assert.equal(redirected.status, 502);
+  assert.deepEqual(await redirected.json(), { error: "connection" });
+  assert.deepEqual(await (await call(POST)).json(), { error: "format" });
+});
+
+test("server env controls availability and permits keyless HTTP only on loopback", async () => {
+  const initial = { ...env };
+  const outbound = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(Response.json({ choices: [{ message: { content: "ok" } }] }));
+  try {
+    for (const endpoint of [
+      "",
+      "file:///a",
+      "http://ai.example",
+      "https://key@ai.example",
+      "https://ai.example/?key=x",
+      "https://ai.example/#key",
+    ]) {
+      env.AI_API_URL = endpoint;
+      assert.deepEqual(await (await call(GET)).json(), { provider: null });
+      assert.equal((await call(POST)).status, 503);
+    }
+    env.AI_API_URL = "http://127.0.0.1:8080/v1/chat/completions";
+    env.AI_MODEL = " ";
+    assert.equal((await call(POST)).status, 503);
+    expect(outbound).not.toHaveBeenCalled();
+    env.AI_MODEL = "local";
+    env.AI_API_KEY = "";
+    const provider = { origin: "http://127.0.0.1:8080", model: "local" };
+    assert.deepEqual(await (await call(GET)).json(), { provider });
+    const result = await call(POST, { body: { ...payload, ...provider } });
+    assert.deepEqual(await result.json(), { content: "ok" });
+    assert.equal(outbound.mock.calls[0][0], env.AI_API_URL);
+    assert.isFalse(new Headers(outbound.mock.calls[0][1]?.headers).has("authorization"));
+  } finally {
+    Object.assign(env, initial);
+  }
+});
+
+test("timeline pages require an admin and a fixed SHA and use GitHub pagination links", async () => {
+  const head = "a".repeat(40);
+  const sha256 = "b".repeat(64);
+  const base = "scope=timeline&repo=owner/repo&page=2&branch=";
+  const query = base + head;
+  const outbound = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    Response.json([{ sha: head }], {
+      headers: { link: '<https://api.github.com/next>; rel="next"' },
+    }),
+  );
+  assert.equal((await call(github, { query, role: "user" })).status, 403);
+  for (const invalid of ["main", "a".repeat(39), "a".repeat(50), "a".repeat(65)]) {
+    assert.equal((await call(github, { query: base + invalid })).status, 400);
+  }
+  assert.deepEqual(await (await call(github, { query })).json(), {
+    commits: [{ sha: head }],
+    hasMore: true,
+  });
+  assert.equal(
+    outbound.mock.calls[0][0],
+    "https://api.github.com/repos/owner/repo/commits?sha=" + head + "&per_page=100&page=2",
+  );
+  outbound.mockResolvedValueOnce(
+    Response.json([{ sha: sha256 }], {
+      headers: { link: '<https://api.github.com/next>; rel="next"' },
+    }),
+  );
+  assert.deepEqual(await (await call(github, { query: base + sha256 })).json(), {
+    commits: [{ sha: sha256 }],
+    hasMore: true,
+  });
+  assert.equal(
+    outbound.mock.calls[1][0],
+    "https://api.github.com/repos/owner/repo/commits?sha=" + sha256 + "&per_page=100&page=2",
+  );
+});
+
+test("saved analyses persist per branch for matching workspace revisions and auto-expire on new saves", async () => {
+  sqlite.exec(`
+    INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt, deleted)
+      VALUES ('s1', 'Student', 's1@example.test', 0, 1, 1, 0);
+    INSERT INTO course_project (id, project_index, data, created_by, created_at, deleted)
+      VALUES ('p1', 1, '{"mode":"personal","title":"P1"}', 'admin', 1, 0);
+    INSERT INTO personal_workspace (revision, project_id, user_id, updated_at, history_version)
+      VALUES ('rev-1', 'p1', 's1', 100, 0);
+  `);
+  const validReport = {
+    designDoc: "Matches design",
+    c4: "",
+    stages: [{ end: 1, title: "Init", work: "Wrote tests", designDoc: "Aligned", c4: "" }],
+  };
+  const target = {
+    projectId: "p1",
+    subjectId: "s1",
+    workspaceRevision: "rev-1",
+    repo: "owner/repo",
+    branch: "main",
+    headSha: "a".repeat(64),
+    commitCount: 1,
+    fileCount: 0,
+    shortened: false,
+  };
+  const outbound = vi.spyOn(globalThis, "fetch");
+
+  assert.equal((await call(GET, { query: "projectId=p1" })).status, 400);
+  assert.equal((await call(GET, { query: "subjectId=s1" })).status, 400);
+  assert.deepEqual(await (await call(GET, { query: "projectId=p1&subjectId=s1" })).json(), {
+    provider: { origin: payload.origin, model: env.AI_MODEL },
+    analyses: [],
+  });
+
+  assert.equal(
+    (
+      await call(POST, {
+        body: { ...payload, target: { ...target, headSha: "short", commitCount: 0 } },
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await call(POST, {
+        body: { ...payload, target: { ...target, subjectId: "missing" } },
+      })
+    ).status,
+    404,
+  );
+  expect(outbound).not.toHaveBeenCalled();
+
+  outbound.mockResolvedValueOnce(
+    Response.json({ choices: [{ message: { content: "not json" } }] }),
+  );
+  const badFormat = await call(POST, { body: { ...payload, target } });
+  assert.equal(badFormat.status, 502);
+  assert.deepEqual(await badFormat.json(), { error: "format" });
+  const rawAiBody = outbound.mock.calls[0][1]?.body;
+  assert.ok(typeof rawAiBody === "string");
+  const aiBody = JSON.parse(rawAiBody);
+  assert.notInclude(JSON.stringify(aiBody), "workspaceRevision");
+  assert.deepEqual(await (await call(GET, { query: "projectId=p1&subjectId=s1" })).json(), {
+    provider: { origin: payload.origin, model: env.AI_MODEL },
+    analyses: [],
+  });
+
+  outbound.mockResolvedValueOnce(
+    Response.json({ choices: [{ message: { content: JSON.stringify(validReport) } }] }),
+  );
+  const mainSaved = await call(POST, { body: { ...payload, target } });
+  assert.equal(mainSaved.status, 200);
+  const mainJson = (await mainSaved.json()) as { content: string; analyzedAt?: number };
+  assert.equal(typeof mainJson.analyzedAt, "number");
+  assert.deepEqual(JSON.parse(mainJson.content), validReport);
+
+  const featureTarget = { ...target, branch: "feat/ui", headSha: "b".repeat(64) };
+  outbound.mockResolvedValueOnce(
+    Response.json({ choices: [{ message: { content: JSON.stringify(validReport) } }] }),
+  );
+  const featureSaved = await call(POST, { body: { ...payload, target: featureTarget } });
+  assert.equal(featureSaved.status, 200);
+
+  const updatedReport = { ...validReport, designDoc: "Updated comparison" };
+  outbound.mockResolvedValueOnce(
+    Response.json({ choices: [{ message: { content: JSON.stringify(updatedReport) } }] }),
+  );
+  const overwritten = await call(POST, { body: { ...payload, target } });
+  assert.equal(overwritten.status, 200);
+
+  const listed = (await (await call(GET, { query: "projectId=p1&subjectId=s1" })).json()) as {
+    analyses: Array<{ branch: string; content: string; headSha: string }>;
+  };
+  assert.equal(listed.analyses.length, 2);
+  assert.equal(
+    listed.analyses.find((a) => a.branch === "main")?.content,
+    JSON.stringify(updatedReport),
+  );
+  assert.equal(listed.analyses.find((a) => a.branch === "feat/ui")?.headSha, "b".repeat(64));
+
+  sqlite.exec(
+    "UPDATE personal_workspace SET revision = 'rev-2' WHERE project_id = 'p1' AND user_id = 's1'",
+  );
+  assert.deepEqual(await (await call(GET, { query: "projectId=p1&subjectId=s1" })).json(), {
+    provider: { origin: payload.origin, model: env.AI_MODEL },
+    analyses: [],
+  });
+
+  outbound.mockResolvedValueOnce(
+    Response.json({ choices: [{ message: { content: JSON.stringify(validReport) } }] }),
+  );
+  const stalePost = await call(POST, { body: { ...payload, target } });
+  assert.equal(stalePost.status, 200);
+  assert.isUndefined(((await stalePost.json()) as { analyzedAt?: number }).analyzedAt);
+  assert.deepEqual(await (await call(GET, { query: "projectId=p1&subjectId=s1" })).json(), {
+    provider: { origin: payload.origin, model: env.AI_MODEL },
+    analyses: [],
+  });
+
+  sqlite.exec("UPDATE course_project SET deleted = 1 WHERE id = 'p1'");
+  assert.equal((await call(POST, { body: { ...payload, target } })).status, 404);
+});

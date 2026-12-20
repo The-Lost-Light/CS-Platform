@@ -538,6 +538,8 @@ test("ProjectWorkspace locks edits when deadlineLocked and renders group navigat
   assert.ok(navHtml.includes("Open design history"));
   assert.ok(!navHtml.includes("Exit history mode"));
   assert.ok(!navHtml.includes('id="design-history-panel"'));
+  assert.ok(!navHtml.includes('id="workspace-tab-analysis"'));
+  assert.ok(!navHtml.includes("AI analysis"));
   assert.ok(!navHtml.includes("Updated 2026-11-26 01:15"));
   assert.ok(!navHtml.includes("Late · Updated"));
   assert.ok(navHtml.includes("2 / 3"));
@@ -594,15 +596,22 @@ test("ProjectWorkspace retains group navigation and back link in history mode", 
   assert.ok(html.includes("Dashboard"));
   assert.ok(html.includes('id="design-tab-readme"') && html.includes("Design Doc"));
   assert.ok(html.includes('id="design-tab-diagram"'));
+  assert.ok(html.includes('id="design-tab-analysis"') && html.includes("AI analysis"));
+  assert.ok(!html.includes('id="workspace-tab-analysis"'));
 });
 
-test("shouldAutoSyncRepo defers initial GitHub sync until the github tab is active outside history mode", () => {
+test("shouldAutoSyncRepo defers initial GitHub sync for the Repo tab outside history mode", () => {
   assert.isFalse(shouldAutoSyncRepo("assignment", false, "https://github.com/o/r", false));
   assert.isFalse(shouldAutoSyncRepo("design", false, "https://github.com/o/r", false));
   assert.isFalse(shouldAutoSyncRepo("github", true, "https://github.com/o/r", false));
   assert.isFalse(shouldAutoSyncRepo("github", false, "   ", false));
   assert.isTrue(shouldAutoSyncRepo("github", false, "https://github.com/o/r", false));
   assert.isFalse(shouldAutoSyncRepo("github", false, "https://github.com/o/r", true));
+  assert.isFalse(shouldAutoSyncRepo("design", true, "https://github.com/o/r", false, "dashboard"));
+  assert.isFalse(shouldAutoSyncRepo("design", true, "https://github.com/o/r", false, "readme"));
+  assert.isFalse(shouldAutoSyncRepo("design", true, "https://github.com/o/r", false, "diagram"));
+  assert.isTrue(shouldAutoSyncRepo("design", true, "https://github.com/o/r", false, "analysis"));
+  assert.isFalse(shouldAutoSyncRepo("design", true, "https://github.com/o/r", true, "analysis"));
 });
 
 test("ProjectWorkspace defers unvisited tabs while preserving README markup on initial render", () => {

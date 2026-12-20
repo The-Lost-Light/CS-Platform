@@ -11,16 +11,16 @@ import { useProjectDraft } from "./useProjectDraft";
 
 export type WorkspaceTab = "assignment" | "design" | "github";
 
-/** Defers initial GitHub synchronization until the Repo tab is opened outside history mode. */
+/** Both repository views (Repo tab and history AI analysis tab) share one initial sync. */
 export function shouldAutoSyncRepo(
   activeTab: WorkspaceTab,
-  suspendRepoSync: boolean,
+  inHistoryMode: boolean,
   initialRepoUrl: string,
   alreadySynced: boolean,
+  historyTab?: "dashboard" | DesignTab | "analysis",
 ): boolean {
-  return (
-    !alreadySynced && !suspendRepoSync && activeTab === "github" && Boolean(initialRepoUrl.trim())
-  );
+  const needsRepo = inHistoryMode ? historyTab === "analysis" : activeTab === "github";
+  return !alreadySynced && needsRepo && Boolean(initialRepoUrl.trim());
 }
 
 export function useProjectWorkspace(
@@ -29,7 +29,8 @@ export function useProjectWorkspace(
   initialActiveTab: WorkspaceTab = "assignment",
   initialDesignTab: DesignTab = "readme",
   record?: (change: Partial<PersonalWorkspace>, group?: symbol) => void,
-  suspendRepoSync = false,
+  inHistoryMode = false,
+  historyTab?: "dashboard" | DesignTab | "analysis",
 ) {
   const [initialRepoUrl, setInitialRepoUrl] = useState(snapshot.draft?.repoUrl ?? "");
   const repository = useRepository(initialRepoUrl, loadRepository, null, undefined, (repoUrl) =>
@@ -43,11 +44,13 @@ export function useProjectWorkspace(
     void repository.handleLoadRepo(repoUrl);
   });
   useEffect(() => {
-    if (shouldAutoSyncRepo(activeTab, suspendRepoSync, initialRepoUrl, autoSynced.current)) {
+    if (
+      shouldAutoSyncRepo(activeTab, inHistoryMode, initialRepoUrl, autoSynced.current, historyTab)
+    ) {
       autoSynced.current = true;
       triggerInitialSync(initialRepoUrl);
     }
-  }, [activeTab, initialRepoUrl, suspendRepoSync]);
+  }, [activeTab, historyTab, inHistoryMode, initialRepoUrl]);
   return {
     repository,
     applyRemote(this: void, next: PersonalWorkspace, previous: PersonalWorkspace) {

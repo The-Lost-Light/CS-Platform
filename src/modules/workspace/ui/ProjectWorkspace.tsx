@@ -38,6 +38,7 @@ import {
   LayoutDashboard,
   Lock,
   RefreshCw,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -52,6 +53,7 @@ import { SaveWorkspace } from "./SaveWorkspace";
 const LazyDesignHistory = lazy(() =>
   import("./DesignHistory").then((m) => ({ default: m.DesignHistory })),
 );
+const LazyCommitAnalysis = lazy(() => import("./CommitAnalysis"));
 
 const toolbarRowClass = "mt-4 -mx-5 sm:-mx-6 border-t border-outline-subtle px-5 sm:px-6 pt-4";
 
@@ -111,6 +113,12 @@ export function ProjectWorkspace({
   const [lastSavedAt, setLastSavedAt] = useState(snapshot.updatedAt);
   const [showHistory, setShowHistory] = useState(initialShowHistory);
   const [historyTab, setHistoryTab] = useState<HistoryTab>(initialHistoryTab);
+  const [visitedHistoryAnalysis, setVisitedHistoryAnalysis] = useState(
+    () => readOnly && initialShowHistory && initialHistoryTab === "analysis",
+  );
+  if (readOnly && showHistory && historyTab === "analysis" && !visitedHistoryAnalysis) {
+    setVisitedHistoryAnalysis(true);
+  }
   const historyButtonId = useId();
   const conflictDescriptionId = useId();
   const [dismissedConflict, setDismissedConflict] = useState<typeof autosave.status | null>(null);
@@ -151,6 +159,7 @@ export function ProjectWorkspace({
       initialDesignTab,
       autosave.update,
       readOnly && showHistory,
+      historyTab,
     );
   const { history, dispatchModel, designDoc, setDesignDoc } = draft;
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<WorkspaceTab>>(
@@ -171,9 +180,10 @@ export function ProjectWorkspace({
     onDesignTabChange?.(tab);
   }
   function handleHistoryTabChange(tab: HistoryTab) {
+    if (tab === "analysis") setVisitedHistoryAnalysis(true);
     setHistoryTab(tab);
     onHistoryTabChange?.(tab);
-    if (tab !== "dashboard") handleDesignTabChange(tab);
+    if (tab === "readme" || tab === "diagram") handleDesignTabChange(tab);
   }
   const c4File = useC4ModelFile({
     readOnly: effectiveReadOnly,
@@ -213,6 +223,7 @@ export function ProjectWorkspace({
       withTitle
       onClick={() => {
         setShowHistory(false);
+        setVisitedHistoryAnalysis(false);
         onShowHistoryChange?.(false);
         requestAnimationFrame(() => document.getElementById(historyButtonId)?.focus());
       }}
@@ -319,6 +330,15 @@ export function ProjectWorkspace({
                 ariaControls: "design-history-panel",
               },
             ]}
+            trailingOptions={[
+              {
+                value: "analysis",
+                label: t("analysis.tab"),
+                icon: Sparkles,
+                id: "design-tab-analysis",
+                ariaControls: "design-history-panel",
+              },
+            ]}
           />
           {slots?.toolbarActions && (
             <div className="flex flex-wrap items-center gap-2">{slots.toolbarActions}</div>
@@ -328,33 +348,58 @@ export function ProjectWorkspace({
       </PageHeaderCard>
     );
 
+    const isAnalysisTab = historyTab === "analysis";
+    const showAnalysisPanel = isAnalysisTab || visitedHistoryAnalysis;
+
     return (
       <PageContainer variant="workspace">
-        <Suspense
-          fallback={
-            <>
-              {renderHistoryHeader()}
-              <div
-                role="tabpanel"
-                id="design-history-panel"
-                aria-labelledby={`design-tab-${historyTab}`}
-                className="mt-6"
-              >
-                <LoadingPanel label={t("common.loading")} />
-              </div>
-            </>
-          }
-        >
-          <LazyDesignHistory
-            projectId={project.id}
-            accountId={snapshot.accountId}
-            projectMode={project.mode}
-            tab={historyTab}
-            dueDate={project.dueDate}
-            onSelectTab={handleHistoryTabChange}
-            renderHeader={renderHistoryHeader}
-          />
-        </Suspense>
+        {isAnalysisTab ? (
+          renderHistoryHeader()
+        ) : (
+          <Suspense
+            fallback={
+              <>
+                {renderHistoryHeader()}
+                <div
+                  role="tabpanel"
+                  id="design-history-panel"
+                  aria-labelledby={`design-tab-${historyTab}`}
+                  className="mt-6"
+                >
+                  <LoadingPanel label={t("common.loading")} />
+                </div>
+              </>
+            }
+          >
+            <LazyDesignHistory
+              projectId={project.id}
+              accountId={snapshot.accountId}
+              projectMode={project.mode}
+              tab={historyTab}
+              dueDate={project.dueDate}
+              onSelectTab={handleHistoryTabChange}
+              renderHeader={renderHistoryHeader}
+            />
+          </Suspense>
+        )}
+        {showAnalysisPanel && (
+          <div
+            role={isAnalysisTab ? "tabpanel" : undefined}
+            id={isAnalysisTab ? "design-history-panel" : undefined}
+            aria-labelledby={isAnalysisTab ? "design-tab-analysis" : undefined}
+            className="mt-6"
+            hidden={!isAnalysisTab}
+          >
+            <Suspense fallback={<LoadingPanel label={t("common.loading")} />}>
+              <LazyCommitAnalysis
+                projectId={project.id}
+                repository={repository}
+                snapshot={snapshot}
+                dueDate={project.dueDate}
+              />
+            </Suspense>
+          </div>
+        )}
       </PageContainer>
     );
   }
@@ -393,7 +438,7 @@ export function ProjectWorkspace({
               ariaLabel={t("workspace.tabs.label")}
               value={activeTab}
               onChange={handleActiveTabChange}
-              className="shrink-0"
+              className="max-w-full flex-wrap"
               options={[
                 {
                   value: "assignment",

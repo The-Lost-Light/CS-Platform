@@ -14,7 +14,7 @@ export function createLimitedBodyResponse(request: Request, maxBytes: number): R
 }
 
 export async function readLimitedJson(
-  request: Request,
+  request: Request | Response,
   maxBytes: number,
 ): Promise<{ ok: true; value: unknown } | { ok: false; error: "tooLarge" | "invalid" }> {
   const bodyText = await readLimitedText(request, maxBytes);
@@ -26,7 +26,7 @@ export async function readLimitedJson(
   }
 }
 
-export async function readLimitedText(request: Request, maxBytes: number) {
+export async function readLimitedText(request: Request | Response, maxBytes: number) {
   if (Number(request.headers.get("Content-Length")) > maxBytes) return null;
   const reader = request.body?.getReader();
   if (!reader) return "";

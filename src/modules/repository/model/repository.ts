@@ -96,6 +96,8 @@ export interface RepoCommitsPage {
   hasMore: boolean;
 }
 
+export const COMMITS_PER_PAGE = 12;
+
 export const MAX_FILE_PREVIEW_BYTES = 1024 * 1024;
 
 export type RepoFilePreview = { kind: "text"; text: string } | { kind: "unsupported" | "tooLarge" };

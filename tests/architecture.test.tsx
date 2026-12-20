@@ -142,8 +142,8 @@ test("lazy-loaded C4 diagram and design history boundaries stay free of static i
   const workspaceUi = readFileSync("src/modules/workspace/ui/ProjectWorkspace.tsx", "utf8");
   assert.notMatch(
     workspaceUi,
-    /(?:^|\n)\s*import\s+(?!type\b)[^;]*?from\s+["']\.\/DesignHistory["']/,
-    "ProjectWorkspace.tsx must load DesignHistory lazily via React.lazy",
+    /(?:^|\n)\s*import\s+(?!type\b)[^;]*?from\s+["']\.\/(?:DesignHistory|CommitAnalysis)["']/,
+    "ProjectWorkspace.tsx must load DesignHistory and CommitAnalysis lazily via React.lazy",
   );
 });
 

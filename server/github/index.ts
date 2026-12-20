@@ -7,8 +7,8 @@ import type {
   RepoCommitsPage,
   RepoFilePreview,
 } from "@modules/repository";
-import { MAX_FILE_PREVIEW_BYTES } from "@modules/repository";
-import { parseGitHubRepoUrl } from "@shared/githubRepoUrl";
+import { COMMITS_PER_PAGE, MAX_FILE_PREVIEW_BYTES } from "@modules/repository";
+import { isGitCommitSha, parseGitHubRepoUrl } from "@shared/githubRepoUrl";
 import { isRecord } from "@shared/isRecord";
 
 import {
@@ -306,7 +306,7 @@ export async function fetchGitHubCommitDetails(
     throw new GitHubRequestError(404, "github.errors.notFound");
   }
 
-  const isImmutableSha = /^[0-9a-f]{40}$/i.test(trimmedSha);
+  const isImmutableSha = isGitCommitSha(trimmedSha);
   if (isImmutableSha) {
     const cached = store.getCommitDetails(tokenId, parsed.fullKey, trimmedSha, page);
     if (cached) return cached;
@@ -354,20 +354,19 @@ export async function fetchGitHubCommitDetails(
   }
 }
 
-const COMMITS_PER_PAGE = 12;
-
 export async function fetchGitHubCommitsPage(
   rawUrl: string,
-  options: GitHubOptions & { branch?: string; page: number },
+  options: GitHubOptions & { branch?: string; page: number; timeline?: boolean },
 ): Promise<RepoCommitsPage> {
   const { branch, page } = options;
   const branchQuery = branch ? `sha=${encodeURIComponent(branch)}&` : "";
+  const size = options.timeline ? 100 : COMMITS_PER_PAGE;
   const { items: commits, hasMore } = await fetchListPage<RepoCommit>(
     rawUrl,
     options,
-    `commits?${branchQuery}per_page=${COMMITS_PER_PAGE}&page=${page}`,
+    `commits?${branchQuery}per_page=${size}&page=${page}`,
   );
-  return { commits, hasMore: hasMore || commits.length >= COMMITS_PER_PAGE };
+  return { commits, hasMore: hasMore || (!options.timeline && commits.length >= size) };
 }
 
 async function fetchListPage<T>(

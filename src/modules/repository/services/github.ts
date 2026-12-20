@@ -129,6 +129,11 @@ export async function fetchGitHubCommitsPage(
   return requestRepositoryJson<RepoCommitsPage>(params, signal);
 }
 
+export function fetchTimelinePage(repo: string, head: string, page: number, signal: AbortSignal) {
+  const params = repositoryParams(repo, { scope: "timeline", branch: head, page: pageParam(page) });
+  return requestRepositoryJson<RepoCommitsPage>(params, signal);
+}
+
 export async function fetchGitHubCommitDetails(
   rawUrl: string,
   sha: string,

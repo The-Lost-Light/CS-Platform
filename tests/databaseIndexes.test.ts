@@ -1,11 +1,10 @@
 import type { SQLInputValue } from "node:sqlite";
 
 import type { StoredProjectData } from "@db/schema";
-import { cleanupExpiredAuthRecords, listAccounts } from "@server/accounts";
+import { listAccounts } from "@server/accounts";
 import { listProjects } from "@server/projects";
 import { assert, beforeEach, test, vi } from "vite-plus/test";
 
-import { sessionTable, verificationTable } from "../.void/better-auth-schema";
 import { createMigratedDb } from "./fixtures/migratedDb";
 
 type SqlQuery = { sql: string; params: SQLInputValue[] };
@@ -613,23 +612,11 @@ test("listProjects and listAccounts use sort/deleted indexes without TEMP B-TREE
   }
 });
 
-test("cleanupExpiredAuthRecords and cascade delete use expiresAt and user_id indexes", async () => {
+test("expiresAt and user_id indexes accelerate expired auth cleanup and cascade delete", () => {
   const sqlite = createMigratedDb();
-  const capturedBatches: unknown[][] = [];
-  dbState.batch.mockImplementationOnce(async (statements) => {
-    capturedBatches.push(statements);
-    return [{}, {}];
-  });
 
   try {
     const cutoffMs = 5_000;
-    await cleanupExpiredAuthRecords(cutoffMs);
-    assert.strictEqual(capturedBatches.length, 1);
-    assert.deepEqual(
-      capturedBatches[0].map((stmt) => (stmt as { kind: string; table: unknown }).table),
-      [sessionTable, verificationTable],
-    );
-
     const sessionPlan = sqlite
       .prepare("EXPLAIN QUERY PLAN DELETE FROM session WHERE expiresAt < ?")
       .all(cutoffMs) as PlanRow[];

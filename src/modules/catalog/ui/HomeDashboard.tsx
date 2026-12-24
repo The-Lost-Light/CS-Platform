@@ -41,7 +41,6 @@ export function HomeDashboard({
   workspaceStatuses,
   onOpenProject,
   onOpenSubmissions,
-  onOpenGroupProjects,
   currentUser,
   onLogout,
   now,
@@ -50,7 +49,6 @@ export function HomeDashboard({
   workspaceStatuses?: Record<string, ProjectWorkspaceStatus>;
   onOpenProject: (project: Project) => void;
   onOpenSubmissions?: (project: Project) => void;
-  onOpenGroupProjects?: (project: Project) => void;
   currentUser: User;
   onLogout?: () => void | Promise<void>;
   now?: number;
@@ -217,10 +215,9 @@ export function HomeDashboard({
                       iconClassName="w-3.5 h-3.5"
                       className="px-3.5 py-2 shrink-0"
                       onClick={(event) => {
-                        const openSubmissions = onOpenSubmissions ?? onOpenGroupProjects;
-                        if (openSubmissions && isPlainLeftClick(event)) {
+                        if (onOpenSubmissions && isPlainLeftClick(event)) {
                           event.preventDefault();
-                          openSubmissions(proj);
+                          onOpenSubmissions(proj);
                         }
                       }}
                     >

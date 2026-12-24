@@ -6,7 +6,6 @@ export {
   readWorkspaceHead,
   loadWorkspaceWriteContext,
   saveWorkspace,
-  type WorkspaceWriteContext,
 } from "./store";
 export { WORKSPACE_PART_MAX_BYTES, splitWorkspaceContent } from "./parts";
 export {

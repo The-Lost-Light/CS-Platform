@@ -23,7 +23,7 @@ import {
 import {
   DesignHistory,
   MissingScopeView,
-  type HistoryTab,
+  type DesignHistoryTab,
 } from "@/modules/workspace/ui/DesignHistory";
 import { HistoryDashboard } from "@/modules/workspace/ui/HistoryDashboard";
 import { ModelSummary } from "@/modules/workspace/ui/ModelSummary";
@@ -128,7 +128,7 @@ vi.mock("@shared/useAsyncLoad", () => ({
   },
 }));
 
-async function renderHistory(tab: HistoryTab, account = "group-1", dueDate?: string) {
+async function renderHistory(tab: DesignHistoryTab, account = "group-1", dueDate?: string) {
   const stream = await renderToReadableStream(
     <I18nProvider initialLanguage="zh-TW">
       <DesignHistory projectId="project" accountId={account} tab={tab} dueDate={dueDate} />

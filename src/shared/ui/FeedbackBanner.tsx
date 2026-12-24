@@ -6,7 +6,7 @@ import { cn } from "./cn";
 
 export type FeedbackKind = "error" | "success" | "warning";
 
-export interface FeedbackBannerProps {
+interface FeedbackBannerProps {
   kind: FeedbackKind;
   children: ReactNode;
   action?: ReactNode;

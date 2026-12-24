@@ -547,11 +547,11 @@ test("ProjectWorkspace locks edits when deadlineLocked and renders group navigat
   assert.ok(navHtml.includes('aria-label="Next group: Team Charlie"'));
 });
 
-test("PersonalProject renders GroupWorkspaceList when initialShowGroupList is set for admin", () => {
+test("PersonalProject renders GroupWorkspaceList when initialShowList is set for admin", () => {
   const html = renderToStaticMarkup(
     <ThemeProvider>
       <I18nProvider initialLanguage="en">
-        <PersonalProject project={enProject} accountId="admin-1" isAdmin initialShowGroupList />
+        <PersonalProject project={enProject} accountId="admin-1" isAdmin initialShowList />
       </I18nProvider>
     </ThemeProvider>,
   );

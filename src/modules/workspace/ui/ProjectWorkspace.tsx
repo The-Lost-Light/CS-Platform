@@ -113,12 +113,6 @@ export function ProjectWorkspace({
   const [lastSavedAt, setLastSavedAt] = useState(snapshot.updatedAt);
   const [showHistory, setShowHistory] = useState(initialShowHistory);
   const [historyTab, setHistoryTab] = useState<HistoryTab>(initialHistoryTab);
-  const [visitedHistoryAnalysis, setVisitedHistoryAnalysis] = useState(
-    () => readOnly && initialShowHistory && initialHistoryTab === "analysis",
-  );
-  if (readOnly && showHistory && historyTab === "analysis" && !visitedHistoryAnalysis) {
-    setVisitedHistoryAnalysis(true);
-  }
   const historyButtonId = useId();
   const conflictDescriptionId = useId();
   const [dismissedConflict, setDismissedConflict] = useState<typeof autosave.status | null>(null);
@@ -154,7 +148,6 @@ export function ProjectWorkspace({
   const { repository, draft, activeTab, setActiveTab, designTab, setDesignTab, applyRemote } =
     useProjectWorkspace(
       snapshot,
-      undefined,
       initialActiveTab,
       initialDesignTab,
       autosave.update,
@@ -180,7 +173,6 @@ export function ProjectWorkspace({
     onDesignTabChange?.(tab);
   }
   function handleHistoryTabChange(tab: HistoryTab) {
-    if (tab === "analysis") setVisitedHistoryAnalysis(true);
     setHistoryTab(tab);
     onHistoryTabChange?.(tab);
     if (tab === "readme" || tab === "diagram") handleDesignTabChange(tab);
@@ -223,7 +215,6 @@ export function ProjectWorkspace({
       withTitle
       onClick={() => {
         setShowHistory(false);
-        setVisitedHistoryAnalysis(false);
         onShowHistoryChange?.(false);
         requestAnimationFrame(() => document.getElementById(historyButtonId)?.focus());
       }}
@@ -348,13 +339,27 @@ export function ProjectWorkspace({
       </PageHeaderCard>
     );
 
-    const isAnalysisTab = historyTab === "analysis";
-    const showAnalysisPanel = isAnalysisTab || visitedHistoryAnalysis;
-
     return (
       <PageContainer variant="workspace">
-        {isAnalysisTab ? (
-          renderHistoryHeader()
+        {historyTab === "analysis" ? (
+          <>
+            {renderHistoryHeader()}
+            <div
+              role="tabpanel"
+              id="design-history-panel"
+              aria-labelledby="design-tab-analysis"
+              className="mt-6"
+            >
+              <Suspense fallback={<LoadingPanel label={t("common.loading")} />}>
+                <LazyCommitAnalysis
+                  projectId={project.id}
+                  repository={repository}
+                  snapshot={snapshot}
+                  dueDate={project.dueDate}
+                />
+              </Suspense>
+            </div>
+          </>
         ) : (
           <Suspense
             fallback={
@@ -381,24 +386,6 @@ export function ProjectWorkspace({
               renderHeader={renderHistoryHeader}
             />
           </Suspense>
-        )}
-        {showAnalysisPanel && (
-          <div
-            role={isAnalysisTab ? "tabpanel" : undefined}
-            id={isAnalysisTab ? "design-history-panel" : undefined}
-            aria-labelledby={isAnalysisTab ? "design-tab-analysis" : undefined}
-            className="mt-6"
-            hidden={!isAnalysisTab}
-          >
-            <Suspense fallback={<LoadingPanel label={t("common.loading")} />}>
-              <LazyCommitAnalysis
-                projectId={project.id}
-                repository={repository}
-                snapshot={snapshot}
-                dueDate={project.dueDate}
-              />
-            </Suspense>
-          </div>
         )}
       </PageContainer>
     );

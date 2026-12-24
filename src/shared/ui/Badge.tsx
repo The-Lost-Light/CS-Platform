@@ -29,7 +29,7 @@ const badgeIconSizes: Record<IconBadgeSize, string> = {
   lg: "w-5 h-5",
 };
 
-export interface IconBadgeProps {
+interface IconBadgeProps {
   icon: LucideIcon;
   tone?: IconBadgeTone;
   size?: IconBadgeSize;
@@ -53,17 +53,16 @@ export function IconBadge({
   );
 }
 
-export type ChipVariant =
+type ChipVariant =
   | "primary"
   | "secondary"
   | "neutral"
   | "success"
   | "warning"
   | "danger"
-  | "code"
   | "outline";
 
-export type ChipSize = "sm" | "md";
+type ChipSize = "sm" | "md";
 
 const chipVariants: Record<ChipVariant, string> = {
   primary: "ui-chip-primary",
@@ -72,7 +71,6 @@ const chipVariants: Record<ChipVariant, string> = {
   success: "ui-chip-success",
   warning: "ui-chip-warning",
   danger: "ui-chip-danger",
-  code: "ui-code-badge",
   outline:
     "inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-elevated text-primary text-xs font-bold border border-primary-outline shrink-0",
 };
@@ -82,7 +80,7 @@ const chipSizes: Record<ChipSize, string> = {
   md: "",
 };
 
-export interface ChipProps extends HTMLAttributes<HTMLElement> {
+interface ChipProps extends HTMLAttributes<HTMLElement> {
   variant?: ChipVariant;
   size?: ChipSize;
   mono?: boolean;
@@ -113,7 +111,7 @@ export function Chip({
   );
 }
 
-export interface AvatarBadgeProps {
+interface AvatarBadgeProps {
   name?: string | null;
   size?: "sm" | "md";
   className?: string;

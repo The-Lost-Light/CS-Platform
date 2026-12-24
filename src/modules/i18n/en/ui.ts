@@ -1,13 +1,7 @@
 export default {
   "groups.title": "Groups",
-  "groups.totalCount": "Groups: {count}",
   "groups.homeUngroupedTitle": "Not in a group yet",
   "groups.statusUngrouped": "Ungrouped",
-  "groups.homeUngroupedHint":
-    "Open Groups to create or join a group and collaborate on group projects",
-  "groups.homeAdminTitle": "Course groups & rosters",
-  "groups.homeAdminHint":
-    "{count} groups · {memberCount} grouped students — view rosters, rename, or delete groups",
   "groups.description":
     "Join one course group to collaborate on group projects. Leaving a group keeps its saved work with the group.",
   "groups.adminDescription": "View course group rosters, rename groups, or remove unused groups.",
@@ -314,7 +308,6 @@ export default {
   "workspace.deadlineLockedNotice":
     "The submission deadline ({deadline} UTC+8) has passed. This workspace is now read-only.",
   "workspace.lastUpdatedAt": "Updated {time} (UTC+8)",
-  "workspace.lateSavedAt": "Late · Updated {time} (UTC+8)",
   "workspace.groupNoReadme": "This group has not written a Design Doc yet.",
   "workspace.studentNoReadme": "This student has not written a Design Doc yet.",
   "workspace.groupNoRepo": "This group has not linked a GitHub repository yet.",
@@ -386,7 +379,6 @@ export default {
   "github.diff.noPatch":
     "No text diff is available for this file (it may be binary, too large, or only renamed).",
   "github.branchLabel": "Branch: ",
-  "home.projectCount": "Projects: {count}",
   "home.statusSaved": "Saved",
   "home.statusNotStarted": "Not started",
   "home.lastSaved": "Updated {time}",

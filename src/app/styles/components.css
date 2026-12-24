@@ -246,10 +246,6 @@
     @apply bg-danger-container text-on-danger-container;
   }
 
-  .ui-code-badge {
-    @apply inline-flex items-center justify-center min-w-7 tabular-nums px-2.5 py-0.5 rounded-lg bg-primary-container text-on-primary-container font-mono text-xs font-bold shrink-0;
-  }
-
   /* Form Fields */
   .ui-field-label {
     @apply block text-xs font-semibold text-on-muted;

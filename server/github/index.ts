@@ -25,7 +25,6 @@ export {
   createGitHubUserRateLimiter,
   GITHUB_USER_MAX_CONCURRENT,
   GITHUB_USER_MAX_REQUESTS,
-  GITHUB_USER_WINDOW_MS,
   resetGitHubUserRateLimiter,
 } from "./rateLimit";
 

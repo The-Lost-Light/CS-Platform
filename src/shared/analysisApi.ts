@@ -126,7 +126,7 @@ export function isSavedAnalysisCurrent(
   );
 }
 
-export interface RawAnalysisStage {
+interface RawAnalysisStage {
   end: number;
   title: string;
   work: string;
@@ -134,7 +134,7 @@ export interface RawAnalysisStage {
   c4: string;
 }
 
-export interface RawAnalysisReport {
+interface RawAnalysisReport {
   designDoc: string;
   c4: string;
   stages: RawAnalysisStage[];

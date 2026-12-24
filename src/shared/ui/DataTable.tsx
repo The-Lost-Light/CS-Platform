@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { EmptyState } from "./Card";
 
-export interface DataTableProps {
+interface DataTableProps {
   headers: readonly ReactNode[];
   isEmpty: boolean;
   emptyMessage: ReactNode;

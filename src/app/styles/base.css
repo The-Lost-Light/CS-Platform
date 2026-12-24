@@ -11,11 +11,6 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  option {
-    background-color: var(--surface-solid);
-    color: var(--on-surface);
-  }
-
   ::selection {
     background-color: var(--primary-container);
     color: var(--on-primary-container);

@@ -4,7 +4,7 @@ import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { IconBadge, type IconBadgeSize, type IconBadgeTone } from "./Badge";
 import { cn } from "./cn";
 
-export interface PageContainerProps {
+interface PageContainerProps {
   as?: "div" | "section";
   variant?: "default" | "workspace";
   className?: string;
@@ -26,7 +26,7 @@ export function PageContainer({
   );
 }
 
-export interface CardProps extends HTMLAttributes<HTMLElement> {
+interface CardProps extends HTMLAttributes<HTMLElement> {
   as?: "section" | "div" | "aside";
   overflowHidden?: boolean;
   padded?: boolean;
@@ -58,7 +58,7 @@ export function Card({
   );
 }
 
-export interface CardHeaderProps {
+interface CardHeaderProps {
   as?: "header" | "div";
   icon?: LucideIcon;
   iconTone?: IconBadgeTone;
@@ -120,7 +120,7 @@ export function CardHeader({
   );
 }
 
-export interface PageHeaderCardProps {
+interface PageHeaderCardProps {
   as?: "section" | "div";
   icon: LucideIcon;
   title: string;
@@ -190,7 +190,7 @@ export function PageHeaderCard({
   );
 }
 
-export interface PanelProps extends HTMLAttributes<HTMLElement> {
+interface PanelProps extends HTMLAttributes<HTMLElement> {
   as?: "div" | "ul" | "section";
 }
 

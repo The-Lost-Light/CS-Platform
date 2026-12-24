@@ -165,8 +165,4 @@ export async function fetchGitHubCommitDetails(
   return details;
 }
 
-export type GitHubProjectLoader = typeof fetchGitHubProjectBundle;
-export type GitHubBranchLoader = typeof fetchGitHubBranchSnapshot;
-export type GitHubBranchesPageLoader = typeof fetchGitHubBranchesPage;
-export type GitHubCommitsPageLoader = typeof fetchGitHubCommitsPage;
 export type GitHubCommitDetailsLoader = typeof fetchGitHubCommitDetails;

@@ -8,11 +8,11 @@ import {
   type RepoCommitDetails,
 } from "../model/repository";
 import {
+  fetchGitHubBranchesPage,
+  fetchGitHubCommitsPage,
   getCachedCommitDetails,
   getCommitCacheKey,
-  type GitHubBranchesPageLoader,
   type GitHubCommitDetailsLoader,
-  type GitHubCommitsPageLoader,
 } from "../services/github";
 
 function mergeCommitDetails(commit: RepoCommit, details?: RepoCommitDetails): RepoCommit {
@@ -39,10 +39,7 @@ function usePendingSet() {
   return { pending, add, remove };
 }
 
-export function useBranchPagination(
-  repoBundle: RepoBundle,
-  loadBranchesPage: GitHubBranchesPageLoader,
-) {
+export function useBranchPagination(repoBundle: RepoBundle) {
   const [branchPagination, setBranchPagination] = useState<{
     source: RepoBundle["branches"];
     branches: RepoBundle["branches"];
@@ -79,7 +76,7 @@ export function useBranchPagination(
     const requestId = ++branchLoadRequest.current;
     setLoadingBranchesSource(source);
     try {
-      const pageResult = await loadBranchesPage(targetRepo, pageToFetch);
+      const pageResult = await fetchGitHubBranchesPage(targetRepo, pageToFetch);
       if (branchLoadRequest.current !== requestId) return;
       setBranchPagination((prev) => {
         const current = prev?.source === source ? prev : initialBranchState;
@@ -115,12 +112,10 @@ export function useRepoCommitList({
   repoBundle,
   detailsCacheRef,
   loadCommitDetails,
-  loadCommitsPage,
 }: {
   repoBundle: RepoBundle;
   detailsCacheRef: RefObject<Map<string, RepoCommitDetails>>;
   loadCommitDetails: GitHubCommitDetailsLoader;
-  loadCommitsPage: GitHubCommitsPageLoader;
 }) {
   const { repo, selectedBranch } = repoBundle;
   const initialTotal = repoBundle.totalCommits ?? repoBundle.commits.length;
@@ -235,7 +230,7 @@ export function useRepoCommitList({
     if (isLoadingMore || reachedEnd) return;
     setIsLoadingMore(true);
     try {
-      const pageResult = await loadCommitsPage(repo.full_name, selectedBranch, nextPage);
+      const pageResult = await fetchGitHubCommitsPage(repo.full_name, selectedBranch, nextPage);
       const existingShas = new Set(commits.map((c) => c.sha));
       const freshCommits = pageResult.commits
         .filter((c) => !existingShas.has(c.sha))

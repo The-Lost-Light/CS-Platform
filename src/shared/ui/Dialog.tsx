@@ -7,7 +7,7 @@ import { CardHeader } from "./Card";
 import { cn } from "./cn";
 import { FeedbackBanner } from "./FeedbackBanner";
 
-export interface DialogProps {
+interface DialogProps {
   title: string;
   icon: LucideIcon;
   iconTone?: IconBadgeTone;
@@ -127,7 +127,7 @@ export function Dialog({
   );
 }
 
-export interface FormDialogProps extends Omit<DialogProps, "open" | "closeOnBackdropClick"> {
+interface FormDialogProps extends Omit<DialogProps, "open" | "closeOnBackdropClick"> {
   pending: boolean;
   error?: ReactNode;
   cancelLabel: string;

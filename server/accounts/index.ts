@@ -5,13 +5,7 @@ import { getAuth, requireAuth } from "void/auth";
 
 import { changeAccountPassword, updateAccount, type AccountTarget } from "./store";
 
-export {
-  changeAccountPassword,
-  cleanupExpiredAuthRecords,
-  deleteAccount,
-  listAccounts,
-  type AccountTarget,
-} from "./store";
+export { changeAccountPassword, deleteAccount, listAccounts, type AccountTarget } from "./store";
 
 const MAX_ACCOUNT_BODY_BYTES = 4 * 1024;
 

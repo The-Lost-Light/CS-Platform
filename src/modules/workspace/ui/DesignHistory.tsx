@@ -31,7 +31,8 @@ import { HistoryDashboard } from "./HistoryDashboard";
 import { ModelSummary } from "./ModelSummary";
 import { ReadmeComparison } from "./ReadmeComparison";
 
-export type HistoryTab = "dashboard" | DesignTab | "analysis";
+export type DesignHistoryTab = "dashboard" | DesignTab;
+export type HistoryTab = DesignHistoryTab | "analysis";
 
 function HistoryError({ retry }: { retry: () => void }) {
   const { t } = useI18n();
@@ -51,14 +52,14 @@ type HistoryProps = {
   projectId: string;
   accountId: string;
   projectMode?: ProjectMode;
-  tab: HistoryTab;
+  tab: DesignHistoryTab;
   dueDate?: string;
   onSelectTab?: (tab: DesignTab) => void;
   renderHeader?: (slots: HistoryHeaderSlots) => ReactNode;
 };
 
 function renderHistoryLayout(
-  tab: HistoryTab,
+  tab: DesignHistoryTab,
   content: ReactNode,
   renderHeader?: (slots: HistoryHeaderSlots) => ReactNode,
   slots: HistoryHeaderSlots = { toolbarActions: null, rangeBar: null },
@@ -880,11 +881,8 @@ export function DesignHistory(props: HistoryProps) {
   const mode = props.projectMode ?? (props.accountId.startsWith("group-") ? "group" : "personal");
   const result = useAsyncLoad(
     (signal) => loadDesignSessions(props.projectId, props.accountId, signal, mode),
-    { key: JSON.stringify([props.projectId, props.accountId]), enabled: props.tab !== "analysis" },
+    { key: JSON.stringify([props.projectId, props.accountId]) },
   );
-  if (props.tab === "analysis") {
-    return renderHistoryLayout("analysis", null, props.renderHeader);
-  }
   if (result.error) {
     return renderHistoryLayout(
       props.tab,

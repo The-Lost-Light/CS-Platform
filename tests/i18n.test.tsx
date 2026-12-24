@@ -75,13 +75,13 @@ test("theme palette validation defaults to Mist Blue and preserves Soft Lavender
 
 test("semantic keys resolve in both languages and interpolation preserves literal code", () => {
   const input = "${value} {count} <script> $&";
-  assert.strictEqual(t("home.projectCount", { count: input }), `Projects: ${input}`);
-  assert.strictEqual(createTranslator("zh-TW")("home.projectCount", { count: 3 }), "專案數：3");
+  assert.strictEqual(t("groups.count", { count: input }), `${input} members`);
+  assert.strictEqual(createTranslator("zh-TW")("groups.count", { count: 3 }), "3 位組員");
   assert.strictEqual(t("auth.title"), "Sign in to Course Assignment Platform");
   assert.strictEqual(createTranslator("zh-TW")("auth.title"), "登入課程作業系統");
   assert.strictEqual(t("language.autoDetected", { language: "English" }), "Auto (English)");
-  assert.strictEqual(t("home.projectCount"), "Projects: {count}");
-  assert.strictEqual(t("home.projectCount", { count: undefined }), "Projects: ");
+  assert.strictEqual(t("groups.count"), "{count} members");
+  assert.strictEqual(t("groups.count", { count: undefined }), " members");
 });
 
 test("unknown keys fall back safely and literal text is rejected by the typed translator", () => {

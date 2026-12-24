@@ -1,9 +1,5 @@
 import type { DesignTab } from "@modules/c4-editor";
-import {
-  useRepository,
-  fetchGitHubProjectBundle,
-  type GitHubProjectLoader,
-} from "@modules/repository";
+import { useRepository } from "@modules/repository";
 import type { WorkspaceSnapshot, PersonalWorkspace } from "@modules/workspace-model";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -25,7 +21,6 @@ export function shouldAutoSyncRepo(
 
 export function useProjectWorkspace(
   snapshot: WorkspaceSnapshot,
-  loadRepository: GitHubProjectLoader = fetchGitHubProjectBundle,
   initialActiveTab: WorkspaceTab = "assignment",
   initialDesignTab: DesignTab = "readme",
   record?: (change: Partial<PersonalWorkspace>, group?: symbol) => void,
@@ -33,9 +28,7 @@ export function useProjectWorkspace(
   historyTab?: "dashboard" | DesignTab | "analysis",
 ) {
   const [initialRepoUrl, setInitialRepoUrl] = useState(snapshot.draft?.repoUrl ?? "");
-  const repository = useRepository(initialRepoUrl, loadRepository, null, undefined, (repoUrl) =>
-    record?.({ repoUrl }),
-  );
+  const repository = useRepository(initialRepoUrl, (repoUrl) => record?.({ repoUrl }));
   const draft = useProjectDraft(snapshot.draft, record);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialActiveTab);
   const [designTab, setDesignTab] = useState<DesignTab>(initialDesignTab);

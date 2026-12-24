@@ -9,14 +9,14 @@ export interface SessionUser {
   role: string;
 }
 
-export interface InitialCatalogData {
+interface InitialCatalogData {
   userId: string;
   hasContent: boolean;
   projects: Project[];
   workspaceStatuses: Record<string, ProjectWorkspaceStatus>;
 }
 
-export interface AppSharedData {
+interface AppSharedData {
   sessionUser: SessionUser | null;
   initialCatalog?: InitialCatalogData | null;
 }
@@ -27,7 +27,7 @@ declare module "void" {
   }
 }
 
-export function isDeletedUser(user: object): boolean {
+function isDeletedUser(user: object): boolean {
   return "deleted" in user && Boolean(user.deleted);
 }
 
@@ -83,7 +83,7 @@ export function isAdmin(user: object): boolean {
   return !isInactiveUser(user) && "role" in user && user.role === "admin";
 }
 
-export function allowsAdminMutation(user: object, request: Request): boolean {
+function allowsAdminMutation(user: object, request: Request): boolean {
   return isAdmin(user) && isSameOrigin(request);
 }
 

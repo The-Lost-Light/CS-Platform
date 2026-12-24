@@ -3,18 +3,18 @@ import { isValidPasswordLength, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from 
 
 export const MAX_ACCOUNT_NAME_LENGTH = 100;
 export const MAX_ACCOUNT_EMAIL_LENGTH = 254;
-export const ACCOUNT_ROLES = ["user", "admin"] as const;
+const ACCOUNT_ROLES = ["user", "admin"] as const;
 
 export type AccountRole = (typeof ACCOUNT_ROLES)[number];
 
-export interface CreateAccountInput {
+interface CreateAccountInput {
   name: string;
   email: string;
   password: string;
   role: AccountRole;
 }
 
-export type CreateAccountParseResult =
+type CreateAccountParseResult =
   | { ok: true; value: CreateAccountInput }
   | { ok: false; message: string };
 

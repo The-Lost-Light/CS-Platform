@@ -12,7 +12,7 @@ export const traditionalChineseMessages = {
 } satisfies Messages;
 
 export type Locale = "en" | "zh-TW";
-export const DEFAULT_LOCALE: Locale = "en";
+const DEFAULT_LOCALE: Locale = "en";
 const messages: Record<Locale, Messages> = {
   en: englishMessages,
   "zh-TW": traditionalChineseMessages,

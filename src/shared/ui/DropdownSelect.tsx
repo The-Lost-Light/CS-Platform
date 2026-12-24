@@ -22,7 +22,7 @@ export interface DropdownSelectOption<T extends string = string> {
   title?: string;
 }
 
-export interface DropdownSelectProps<T extends string = string> {
+interface DropdownSelectProps<T extends string = string> {
   id?: string;
   name?: string;
   value?: T;
@@ -41,7 +41,6 @@ export interface DropdownSelectProps<T extends string = string> {
   menuClassName?: string;
   chevronClassName?: string;
   matchTriggerWidth?: boolean;
-  showChevron?: boolean;
   trailingIcon?: ReactNode;
   triggerContent?: (
     selectedOption: DropdownSelectOption<T> | undefined,
@@ -70,7 +69,6 @@ export function DropdownSelect<T extends string = string>({
   menuClassName,
   chevronClassName,
   matchTriggerWidth = false,
-  showChevron = true,
   trailingIcon,
   triggerContent,
   menuHeader,
@@ -214,17 +212,16 @@ export function DropdownSelect<T extends string = string>({
             <span className="truncate">{selectedOption?.label ?? currentValue}</span>
           </span>
         )}
-        {trailingIcon ??
-          (showChevron && (
-            <ChevronDown
-              aria-hidden="true"
-              className={cn(
-                "shrink-0 transition-transform",
-                chevronClassName ?? "w-4 h-4 text-on-subtle",
-                isOpen && "rotate-180",
-              )}
-            />
-          ))}
+        {trailingIcon ?? (
+          <ChevronDown
+            aria-hidden="true"
+            className={cn(
+              "shrink-0 transition-transform",
+              chevronClassName ?? "w-4 h-4 text-on-subtle",
+              isOpen && "rotate-180",
+            )}
+          />
+        )}
       </button>
 
       {isOpen && (

@@ -1,18 +1,18 @@
-export const GITHUB_USER_WINDOW_MS = 60_000;
+const GITHUB_USER_WINDOW_MS = 60_000;
 export const GITHUB_USER_MAX_REQUESTS = 30;
 export const GITHUB_USER_MAX_CONCURRENT = 6;
-export const GITHUB_RATE_LIMIT_MAX_USERS = 5_000;
+const GITHUB_RATE_LIMIT_MAX_USERS = 5_000;
 
 interface UserBucket {
   timestamps: number[];
   inFlight: number;
 }
 
-export interface RateLimitLease {
+interface RateLimitLease {
   release: () => void;
 }
 
-export type RateLimitAcquireResult =
+type RateLimitAcquireResult =
   | { allowed: true; lease: RateLimitLease }
   | { allowed: false; retryAfterSeconds: number };
 

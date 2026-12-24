@@ -307,16 +307,6 @@ export async function getProjectMode(id: string): Promise<ProjectMode | null> {
   return row ? row.mode : null;
 }
 
-export async function getProjectDeadline(id: string): Promise<{ dueDate: string } | null> {
-  if (!id) return null;
-  const [row] = await db
-    .select({ dueDate: sql<string>`json_extract(${projects.data}, '$.dueDate')` })
-    .from(projects)
-    .where(and(eq(projects.id, id), eq(projects.deleted, false)))
-    .limit(1);
-  return row ? { dueDate: row.dueDate ?? "" } : null;
-}
-
 export function availableProject(id: string) {
   return sql`EXISTS (SELECT 1 FROM ${projects} WHERE ${projects.id} = ${id} AND ${projects.deleted} = 0)`;
 }

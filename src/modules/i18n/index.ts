@@ -1,7 +1,6 @@
 export { I18nProvider, useI18n, type LanguagePreference } from "./I18nProvider";
 export {
   createTranslator,
-  DEFAULT_LOCALE,
   englishMessages,
   isMessageKey,
   resolveLocale,

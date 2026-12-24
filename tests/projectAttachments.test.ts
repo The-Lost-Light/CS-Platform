@@ -5,7 +5,6 @@ import { projectAttachmentParts, projectAttachments, type StoredProjectData } fr
 import {
   downloadProjectAttachment,
   getProjectById,
-  getProjectDeadline,
   listCatalogSummary,
   listProjects,
   saveProject,
@@ -717,26 +716,16 @@ test("listCatalogSummary omits Markdown content via json_extract and getProjectB
   }
 });
 
-test("getProjectDeadline and streaming downloadProjectAttachment minimize D1 reads and chunk memory", async () => {
+test("streaming downloadProjectAttachment decodes chunks incrementally", async () => {
   const sqlite = createSeededDb();
-  const capturedSelects: SqlQuery[] = [];
-  const capturedPlans: PlanRow[][] = [];
 
   dbState.select.mockImplementation(async (statement) => {
     const query = statement.toSQL();
     const params = toSqliteParams(query.params);
-    capturedSelects.push({ ...query, params });
-    capturedPlans.push(
-      sqlite.prepare(`EXPLAIN QUERY PLAN ${query.sql}`).all(...params) as PlanRow[],
-    );
     return sqlite
       .prepare(query.sql)
       .all(...params)
-      .map((row) =>
-        query.sql.includes("json_extract")
-          ? { dueDate: Object.values(row)[0] ?? "" }
-          : Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value])),
-      );
+      .map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value])));
   });
   dbState.batch.mockImplementation(async (statements) =>
     statements.map((stmt) =>
@@ -762,12 +751,6 @@ test("getProjectDeadline and streaming downloadProjectAttachment minimize D1 rea
   );
 
   try {
-    const deadline = await getProjectDeadline("proj-a");
-    assert.deepEqual(deadline, { dueDate: "2026-12-31 23:59" });
-    assert.include(capturedSelects[0]?.sql, "json_extract");
-    assert.isNull(await getProjectDeadline("proj-deleted"));
-    assert.isNull(await getProjectDeadline(""));
-
     const streamedResponse = await downloadProjectAttachment("proj-a", "att-b");
     assert.ok(streamedResponse?.body);
     const reader = streamedResponse.body.getReader();

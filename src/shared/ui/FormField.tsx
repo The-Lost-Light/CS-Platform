@@ -4,7 +4,7 @@ import type { InputHTMLAttributes, ReactNode } from "react";
 import { cn } from "./cn";
 import { DropdownSelect, type DropdownSelectOption } from "./DropdownSelect";
 
-export interface FormFieldProps {
+interface FormFieldProps {
   label: ReactNode;
   htmlFor?: string;
   help?: ReactNode;
@@ -59,7 +59,7 @@ export function FormField({
   return field;
 }
 
-export interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
+interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
   icon?: LucideIcon;
   iconTone?: "subtle" | "primary";
   trailing?: ReactNode;
@@ -113,7 +113,7 @@ export function TextInput({
   );
 }
 
-export interface SelectFieldProps<T extends string = string> {
+interface SelectFieldProps<T extends string = string> {
   id?: string;
   name?: string;
   value?: T;

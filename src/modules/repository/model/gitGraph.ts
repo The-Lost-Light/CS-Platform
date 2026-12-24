@@ -9,23 +9,23 @@ export const GIT_GRAPH_COLORS = [
   "var(--git-graph-branch-5)",
 ] as const;
 
-export interface GitGraphBranchRef {
+interface GitGraphBranchRef {
   name: string;
   isDefault: boolean;
   isSelected: boolean;
 }
 
-export interface GitGraphTagRef {
+interface GitGraphTagRef {
   name: string;
 }
 
-export interface GitGraphLaneSegment {
+interface GitGraphLaneSegment {
   col: number;
   colorIndex: number;
   branchName: string;
 }
 
-export interface GitGraphCurveSegment {
+interface GitGraphCurveSegment {
   fromCol: number;
   toCol: number;
   colorIndex: number;
@@ -54,7 +54,7 @@ export interface GitGraphModel {
   maxColumns: number;
 }
 
-export interface BuildGitGraphInput {
+interface BuildGitGraphInput {
   commits: readonly RepoCommit[];
   branches?: readonly RepoBranch[];
   knownBranches?: readonly RepoBranch[];

@@ -30,12 +30,12 @@ export interface PlatformProvider {
   model: string;
 }
 
-export interface PlatformAnalysisState {
+interface PlatformAnalysisState {
   provider: PlatformProvider | null;
   analyses: SavedCommitAnalysis[];
 }
 
-export interface AnalysisContext {
+interface AnalysisContext {
   projectId: string;
   subjectId: string;
   workspaceRevision: string | null;
@@ -48,7 +48,7 @@ export async function loadPlatformAnalysis(
   subjectId: string,
   signal: AbortSignal,
 ): Promise<PlatformAnalysisState> {
-  const query = projectId && subjectId ? `?${new URLSearchParams({ projectId, subjectId })}` : "";
+  const query = `?${new URLSearchParams({ projectId, subjectId })}`;
   const response = await fetch(ADMIN_API + query, { signal, cache: "no-store" });
   if (!response.ok) throw new AnalysisError("config");
   const data = await response.json();
@@ -70,10 +70,6 @@ export async function loadPlatformAnalysis(
       ? data.analyses.filter(isSavedCommitAnalysis)
       : [];
   return { provider, analyses };
-}
-
-export async function loadPlatformProvider(signal: AbortSignal): Promise<PlatformProvider | null> {
-  return (await loadPlatformAnalysis("", "", signal)).provider;
 }
 
 export async function loadTimelineBatch(

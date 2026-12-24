@@ -10,7 +10,7 @@ export {
   type StudentWorkspaceSummary,
   type WorkspaceSnapshot,
 } from "@modules/workspace-model";
-export { shouldAutoSyncRepo, type WorkspaceTab } from "./hooks/useProjectWorkspace";
+export { shouldAutoSyncRepo } from "./hooks/useProjectWorkspace";
 export { GroupWorkspaceList } from "./ui/GroupWorkspaceList";
 export { PersonalProject } from "./ui/PersonalProject";
 export { ProjectWorkspace } from "./ui/ProjectWorkspace";

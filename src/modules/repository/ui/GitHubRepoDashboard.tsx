@@ -2,30 +2,19 @@ import { useRef, useState, type RefObject } from "react";
 
 import { useBranchPagination, useRepoCommitList } from "../hooks/useRepoDashboard";
 import type { RepoBundle, RepoCommitDetails } from "../model/repository";
-import {
-  fetchGitHubBranchesPage,
-  fetchGitHubCommitDetails,
-  fetchGitHubCommitsPage,
-  type GitHubBranchesPageLoader,
-  type GitHubCommitDetailsLoader,
-  type GitHubCommitsPageLoader,
-} from "../services/github";
+import { fetchGitHubCommitDetails, type GitHubCommitDetailsLoader } from "../services/github";
 import { CommitHistory } from "./CommitHistory";
 import { RepositoryTree } from "./RepositoryTree";
 
 interface BranchControl {
   onBranchChange: (branch: string) => void;
   isLoading?: boolean;
-  loadBranchesPage?: GitHubBranchesPageLoader;
   loadCommitDetails?: GitHubCommitDetailsLoader;
-  loadCommitsPage?: GitHubCommitsPageLoader;
 }
 
 export function GitHubRepoDashboard({
   repoBundle,
-  loadBranchesPage = fetchGitHubBranchesPage,
   loadCommitDetails = fetchGitHubCommitDetails,
-  loadCommitsPage = fetchGitHubCommitsPage,
   ...control
 }: { repoBundle: RepoBundle | null } & BranchControl) {
   const detailsCacheRef = useRef(new Map<string, RepoCommitDetails>());
@@ -35,9 +24,7 @@ export function GitHubRepoDashboard({
     <GitHubRepoDashboardContent
       repoBundle={repoBundle}
       detailsCacheRef={detailsCacheRef}
-      loadBranchesPage={loadBranchesPage}
       loadCommitDetails={loadCommitDetails}
-      loadCommitsPage={loadCommitsPage}
       {...control}
     />
   );
@@ -46,18 +33,14 @@ export function GitHubRepoDashboard({
 function GitHubRepoDashboardContent({
   repoBundle,
   detailsCacheRef,
-  loadBranchesPage,
   loadCommitDetails,
-  loadCommitsPage,
   ...control
 }: {
   repoBundle: RepoBundle;
   detailsCacheRef: RefObject<Map<string, RepoCommitDetails>>;
-  loadBranchesPage: GitHubBranchesPageLoader;
   loadCommitDetails: GitHubCommitDetailsLoader;
-  loadCommitsPage: GitHubCommitsPageLoader;
-} & Omit<BranchControl, "loadBranchesPage" | "loadCommitDetails" | "loadCommitsPage">) {
-  const branchPagination = useBranchPagination(repoBundle, loadBranchesPage);
+} & Omit<BranchControl, "loadCommitDetails">) {
+  const branchPagination = useBranchPagination(repoBundle);
 
   return (
     <LoadedGitHubRepoDashboard
@@ -72,7 +55,6 @@ function GitHubRepoDashboardContent({
       }}
       detailsCacheRef={detailsCacheRef}
       loadCommitDetails={loadCommitDetails}
-      loadCommitsPage={loadCommitsPage}
       {...control}
     />
   );
@@ -89,7 +71,6 @@ function LoadedGitHubRepoDashboard({
   onBranchChange,
   isLoading,
   loadCommitDetails,
-  loadCommitsPage,
 }: {
   repoBundle: RepoBundle;
   branches: RepoBundle["branches"];
@@ -99,15 +80,13 @@ function LoadedGitHubRepoDashboard({
   onLoadMoreBranches: () => void;
   detailsCacheRef: RefObject<Map<string, RepoCommitDetails>>;
   loadCommitDetails: GitHubCommitDetailsLoader;
-  loadCommitsPage: GitHubCommitsPageLoader;
-} & Omit<BranchControl, "loadBranchesPage" | "loadCommitDetails" | "loadCommitsPage">) {
+} & Omit<BranchControl, "loadCommitDetails">) {
   const { repo, tags, totalTags, fileTree, selectedBranch } = repoBundle;
   const [fileTreeSearch, setFileTreeSearch] = useState("");
   const commitList = useRepoCommitList({
     repoBundle,
     detailsCacheRef,
     loadCommitDetails,
-    loadCommitsPage,
   });
 
   return (

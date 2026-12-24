@@ -24,7 +24,7 @@ export function isPlainLeftClick(event: {
 
 export type ButtonVariant = "primary" | "tonal" | "outlined" | "ghost" | "danger" | "danger-tonal";
 
-export type ButtonSize = "sm" | "md" | "lg";
+type ButtonSize = "sm" | "md" | "lg";
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary: "ui-btn-primary",
@@ -78,7 +78,7 @@ function renderButtonContent({
   );
 }
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   icon?: LucideIcon;
@@ -112,7 +112,7 @@ export function Button({
 
 type LinkProps = ComponentProps<typeof Link>;
 
-export interface ButtonLinkProps extends Omit<LinkProps, "className"> {
+interface ButtonLinkProps extends Omit<LinkProps, "className"> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   icon?: LucideIcon;
@@ -138,8 +138,8 @@ export function ButtonLink({
   );
 }
 
-export type IconButtonSize = "sm" | "md";
-export type IconButtonVariant = "ghost" | "surface";
+type IconButtonSize = "sm" | "md";
+type IconButtonVariant = "ghost" | "surface";
 
 const iconButtonSizes: Record<IconButtonSize, string> = {
   sm: "w-7 h-7",
@@ -152,7 +152,7 @@ const iconButtonVariants: Record<IconButtonVariant, string> = {
     "ui-btn-icon rounded-lg bg-surface-container hover:bg-primary-container text-on-muted hover:text-on-primary-container border border-outline-subtle",
 };
 
-export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon: LucideIcon;
   label: string;
   withTitle?: boolean;
@@ -186,7 +186,7 @@ export function IconButton({
   );
 }
 
-export interface IconLinkProps extends Omit<LinkProps, "className"> {
+interface IconLinkProps extends Omit<LinkProps, "className"> {
   icon: LucideIcon;
   label: string;
   withTitle?: boolean;

@@ -2,12 +2,8 @@ import type source from "../en/ui";
 
 export default {
   "groups.title": "小組專區",
-  "groups.totalCount": "小組數：{count}",
   "groups.homeUngroupedTitle": "尚未加入小組",
   "groups.statusUngrouped": "待分組",
-  "groups.homeUngroupedHint": "前往小組專區建立或加入小組，與組員共同完成小組專案作業",
-  "groups.homeAdminTitle": "課程小組與成員名單",
-  "groups.homeAdminHint": "共 {count} 組 · {memberCount} 位已分組學生，可檢視名單、改名或刪除小組",
   "groups.description":
     "每人可加入一個小組，所有小組專案由同組成員共同編輯。離開小組後，作業會留在原組。",
   "groups.adminDescription": "檢視全班各組名單，並可修改小組名稱或刪除小組。",
@@ -300,7 +296,6 @@ export default {
   "workspace.deadlineLockedNotice":
     "本專案已超過截止時間（{deadline} UTC+8），目前為唯讀鎖定狀態，無法再修改內容。",
   "workspace.lastUpdatedAt": "最後更新：{time} (UTC+8)",
-  "workspace.lateSavedAt": "逾期更新：{time} (UTC+8)",
   "workspace.groupNoReadme": "此小組尚未撰寫設計說明。",
   "workspace.studentNoReadme": "此學生尚未撰寫設計說明。",
   "workspace.groupNoRepo": "此小組尚未綁定 GitHub 倉庫。",
@@ -370,7 +365,6 @@ export default {
   "github.diff.noFiles": "此 Commit 沒有變更檔案。",
   "github.diff.noPatch": "此檔案沒有可顯示的文字差異（可能是二進位檔案、檔案過大或僅重新命名）。",
   "github.branchLabel": "分支：",
-  "home.projectCount": "專案數：{count}",
   "home.statusSaved": "已儲存",
   "home.statusNotStarted": "尚未開始",
   "home.lastSaved": "最後更新 {time}",

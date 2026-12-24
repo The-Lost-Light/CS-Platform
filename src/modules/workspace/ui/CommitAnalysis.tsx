@@ -1,7 +1,6 @@
 import { useI18n } from "@modules/i18n";
 import {
   BranchSelector,
-  fetchGitHubBranchesPage,
   useBranchPagination,
   type RepoBundle,
   type useRepository,
@@ -25,7 +24,7 @@ function BranchPicker({
   busy: boolean;
   onChange: (branch: string) => void;
 }) {
-  const pages = useBranchPagination(bundle, fetchGitHubBranchesPage);
+  const pages = useBranchPagination(bundle);
   return (
     <BranchSelector
       {...pages}
@@ -39,12 +38,12 @@ function BranchPicker({
 }
 
 export default function CommitAnalysis({
-  projectId = "",
+  projectId,
   repository,
   snapshot,
   dueDate,
 }: {
-  projectId?: string;
+  projectId: string;
   repository: ReturnType<typeof useRepository>;
   snapshot: WorkspaceSnapshot;
   dueDate: string;

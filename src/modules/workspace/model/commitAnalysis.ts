@@ -126,13 +126,13 @@ interface Comparison {
   c4: string;
 }
 
-export interface AnalysisStage extends Comparison {
+interface AnalysisStage extends Comparison {
   title: string;
   work: string;
   entries: TimelineEntry[];
 }
 
-export interface AnalysisReport extends Comparison {
+interface AnalysisReport extends Comparison {
   stages: AnalysisStage[];
 }
 

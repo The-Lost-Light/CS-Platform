@@ -7,12 +7,7 @@ import {
 import { useEffect, useState } from "react";
 
 import type { RepoBundle } from "../model/repository";
-import {
-  fetchGitHubBranchSnapshot,
-  fetchGitHubProjectBundle,
-  type GitHubBranchLoader,
-  type GitHubProjectLoader,
-} from "../services/github";
+import { fetchGitHubBranchSnapshot, fetchGitHubProjectBundle } from "../services/github";
 
 function isAbortError(err: unknown): boolean {
   return typeof err === "object" && err !== null && "name" in err && err.name === "AbortError";
@@ -68,13 +63,7 @@ function toRepoError(err: unknown): { key: MessageKey } | { message: string } {
     : { key: "workspace.errors.syncFailed" };
 }
 
-export function useRepository(
-  defaultRepoUrl: string,
-  loadRepository: GitHubProjectLoader = fetchGitHubProjectBundle,
-  initialRepoBundle: RepoBundle | null = null,
-  loadBranch?: GitHubBranchLoader,
-  onUrlChange?: (url: string) => void,
-) {
+export function useRepository(defaultRepoUrl: string, onUrlChange?: (url: string) => void) {
   const [repoUrlInput, setRepoUrlInputState] = useState(defaultRepoUrl);
   const [repoUrl, setRepoUrl] = useState(() => resolveWorkspaceRepoUrl(defaultRepoUrl));
   const setRepoUrlInput = (next: string) => {
@@ -82,7 +71,7 @@ export function useRepository(
     setRepoUrl((current) => resolveWorkspaceRepoUrl(next, current));
     if (isValidWorkspaceRepoUrl(next)) onUrlChange?.(next.trim());
   };
-  const [repoBundle, setRepoBundle] = useState<RepoBundle | null>(initialRepoBundle);
+  const [repoBundle, setRepoBundle] = useState<RepoBundle | null>(null);
   const [isEditingRepo, setIsEditingRepo] = useState(false);
   const [isLoadingRepo, setIsLoadingRepo] = useState(false);
   const [repoError, setRepoError] = useState<{ key: MessageKey } | { message: string } | null>(
@@ -90,20 +79,6 @@ export function useRepository(
   );
   const [runner] = useState(() => createLatestRequestRunner());
   useEffect(() => () => runner.abort(), [runner]);
-  const resolveBranch: GitHubBranchLoader =
-    loadBranch ??
-    (loadRepository === fetchGitHubProjectBundle
-      ? fetchGitHubBranchSnapshot
-      : async (targetUrl, branch, signal) => {
-          const bundle = await loadRepository(targetUrl, branch, signal);
-          return {
-            selectedBranch: bundle.selectedBranch,
-            commits: bundle.commits,
-            totalCommits: bundle.totalCommits ?? bundle.commits.length,
-            fileTree: bundle.fileTree,
-            rateLimit: bundle.rateLimit,
-          };
-        });
 
   function loadLatest<T>(load: (signal: AbortSignal) => Promise<T>, apply: (value: T) => void) {
     return runner.run(load, {
@@ -124,7 +99,7 @@ export function useRepository(
         repoBundle.repo.full_name.toLowerCase();
     const targetBranch = branch ?? (sameRepo ? repoBundle.selectedBranch : undefined);
     return loadLatest(
-      (signal) => loadRepository(targetUrl, targetBranch, signal),
+      (signal) => fetchGitHubProjectBundle(targetUrl, targetBranch, signal),
       (bundle) => {
         setRepoBundle(bundle);
         setIsEditingRepo(false);
@@ -136,7 +111,7 @@ export function useRepository(
     if (!repoBundle) return;
     const targetRepo = repoBundle.repo.full_name;
     return loadLatest(
-      (signal) => resolveBranch(targetRepo, branch, signal),
+      (signal) => fetchGitHubBranchSnapshot(targetRepo, branch, signal),
       (snapshot) => {
         setRepoBundle((current) =>
           current && current.repo.full_name.toLowerCase() === targetRepo.toLowerCase()

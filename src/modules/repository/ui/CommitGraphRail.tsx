@@ -5,7 +5,7 @@ import { GIT_GRAPH_COLORS, type GitGraphRow } from "../model/gitGraph";
 const LANE_WIDTH = 16;
 const PAD_X = 12;
 const NODE_Y = 22;
-export const COMMIT_GRAPH_HEADER_HEIGHT = 44;
+const COMMIT_GRAPH_HEADER_HEIGHT = 44;
 
 const colX = (col: number) => PAD_X + col * LANE_WIDTH;
 const laneColor = (colorIndex: number) => GIT_GRAPH_COLORS[colorIndex % GIT_GRAPH_COLORS.length];

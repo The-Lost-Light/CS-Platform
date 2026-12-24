@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode, Ref } from "react
 
 import { cn } from "./cn";
 
-export interface MenuProps extends HTMLAttributes<HTMLDivElement> {
+interface MenuProps extends HTMLAttributes<HTMLDivElement> {
   ref?: Ref<HTMLDivElement>;
   children: ReactNode;
 }
@@ -16,7 +16,7 @@ export function Menu({ ref, className, children, ...props }: MenuProps) {
   );
 }
 
-export interface MenuItemProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface MenuItemProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   ref?: Ref<HTMLButtonElement>;
   icon?: LucideIcon;
   iconClassName?: string;

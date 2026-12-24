@@ -24,7 +24,7 @@ import { userTable } from "../../.void/better-auth-schema";
 import { prepareDesignHistory, readStoredVersion } from "./history";
 import { splitWorkspaceContent } from "./parts";
 
-export interface WorkspaceWriteContext {
+interface WorkspaceWriteContext {
   dueDate: string;
   revision: string | null;
   updatedAt: number | null;

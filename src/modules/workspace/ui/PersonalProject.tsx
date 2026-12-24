@@ -25,12 +25,9 @@ export function PersonalProject({
   project,
   accountId,
   isAdmin = false,
-  initialShowList,
-  initialSubjectId,
+  initialShowList = false,
+  initialSubjectId = "",
   onSubjectChange,
-  initialShowGroupList = false,
-  initialGroupId = "",
-  onGroupChange,
   onWorkspaceSaved,
 }: {
   project: Project;
@@ -39,18 +36,12 @@ export function PersonalProject({
   initialShowList?: boolean;
   initialSubjectId?: string;
   onSubjectChange?: (subjectId: string) => void;
-  initialShowGroupList?: boolean;
-  initialGroupId?: string;
-  onGroupChange?: (groupId: string) => void;
   onWorkspaceSaved?: (projectId: string, updatedAt: number, groupId?: string) => void;
 }) {
   const { t } = useI18n();
   const isGroupProject = project.mode === "group";
-  const showList = initialShowList ?? initialShowGroupList;
-  const initialTargetId = initialSubjectId ?? initialGroupId;
-  const notifyTargetChange = onSubjectChange ?? onGroupChange;
 
-  const urlKey = `${showList}:${initialTargetId}`;
+  const urlKey = `${initialShowList}:${initialSubjectId}`;
   const [viewOverride, setViewOverride] = useState<{
     base: string;
     mode: "self" | "list" | "target";
@@ -58,15 +49,15 @@ export function PersonalProject({
   } | null>(null);
   const defaultMode: "self" | "list" | "target" = !isAdmin
     ? "self"
-    : initialTargetId
+    : initialSubjectId
       ? "target"
-      : showList
+      : initialShowList
         ? "list"
         : "self";
   const activeView =
     isAdmin && viewOverride && viewOverride.base === urlKey
       ? viewOverride
-      : { mode: defaultMode, subjectId: isAdmin ? initialTargetId : "" };
+      : { mode: defaultMode, subjectId: isAdmin ? initialSubjectId : "" };
 
   const [selfTab, setSelfTab] = useState<WorkspaceTab>("assignment");
   const [targetTab, setTargetTab] = useState<WorkspaceTab>("design");
@@ -108,7 +99,7 @@ export function PersonalProject({
       mode: nextSubjectId ? "target" : "list",
       subjectId: nextSubjectId,
     });
-    notifyTargetChange?.(nextSubjectId);
+    onSubjectChange?.(nextSubjectId);
   }
 
   if (showingList) {

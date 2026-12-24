@@ -10,7 +10,7 @@ import {
 import { cn } from "./cn";
 import { SourceText } from "./SourceText";
 
-export interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   mono?: boolean;
   compact?: boolean;
   language?: string;

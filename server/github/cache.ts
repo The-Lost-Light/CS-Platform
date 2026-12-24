@@ -2,9 +2,9 @@ import type { RepoCommitDetails } from "@modules/repository";
 
 export const ETAG_CACHE_TTL_MS = 60 * 60 * 1000;
 export const MAX_ETAG_CACHE_BODY_CHARS = 2 * 1024 * 1024;
-export const COMMIT_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-export const MAX_COMMIT_CACHE_PATCH_CHARS = 1_000_000;
-export const VISIBILITY_CACHE_TTL_MS = 10 * 60 * 1000;
+const COMMIT_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const MAX_COMMIT_CACHE_PATCH_CHARS = 1_000_000;
+const VISIBILITY_CACHE_TTL_MS = 10 * 60 * 1000;
 const TOKEN_ID_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface HttpResponseSnapshot {
@@ -14,7 +14,7 @@ export interface HttpResponseSnapshot {
   bodyText: string;
 }
 
-export interface CachedEtagResponse extends HttpResponseSnapshot {
+interface CachedEtagResponse extends HttpResponseSnapshot {
   etag: string;
 }
 
@@ -29,7 +29,7 @@ export function snapshotToResponse(snapshot: HttpResponseSnapshot): Response {
   });
 }
 
-export class BoundedCache<V> {
+class BoundedCache<V> {
   private readonly map = new Map<string, { value: V; expiresAt: number }>();
 
   constructor(private readonly maxEntries: number) {}
@@ -68,7 +68,7 @@ export class BoundedCache<V> {
   }
 }
 
-export class GitHubCacheStore {
+class GitHubCacheStore {
   readonly etagResponses = new BoundedCache<CachedEtagResponse>(1000);
   readonly inFlight = new Map<string, Promise<HttpResponseSnapshot>>();
   readonly commitDetails = new BoundedCache<RepoCommitDetails>(500);

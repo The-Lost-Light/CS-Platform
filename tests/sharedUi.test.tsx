@@ -71,11 +71,12 @@ test("Badge components render IconBadge, Chip variants, and AvatarBadge fallback
   assert.match(iconBadgeHtml, /^<span class="ui-icon-badge-warning w-11 h-11 rounded-xl">/);
 
   const chipHtml = renderToStaticMarkup(
-    <Chip variant="code" size="sm" mono>
+    <Chip variant="outline" size="sm" mono>
       CS-101
     </Chip>,
   );
-  assert.match(chipHtml, /^<span class="ui-code-badge px-2 py-0\.5 text-\[11px\] font-mono">/);
+  assert.ok(chipHtml.includes("border-primary-outline"));
+  assert.ok(chipHtml.includes("px-2 py-0.5 text-[11px] font-mono"));
   assert.ok(chipHtml.includes("CS-101"));
 
   const avatarFallback = renderToStaticMarkup(<AvatarBadge name="" size="sm" />);

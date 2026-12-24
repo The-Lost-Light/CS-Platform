@@ -20,7 +20,7 @@ export interface InitialCatalogSnapshot extends CatalogPayload {
   hasContent: boolean;
 }
 
-export interface UseCatalogStateOptions {
+interface UseCatalogStateOptions {
   userId?: string;
   initialCatalog?: InitialCatalogSnapshot | null;
   deferFetch?: boolean;

@@ -2,7 +2,7 @@ import { cloneElement, isValidElement, useId, type ReactNode } from "react";
 
 import { cn } from "./cn";
 
-export interface TooltipProps {
+interface TooltipProps {
   label: ReactNode;
   children: ReactNode;
   tone?: "default" | "danger";

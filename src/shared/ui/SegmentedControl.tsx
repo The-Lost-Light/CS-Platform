@@ -12,7 +12,7 @@ export interface SegmentedOption<T extends string> {
   ariaControls?: string;
 }
 
-export interface SegmentedControlProps<T extends string> {
+interface SegmentedControlProps<T extends string> {
   options: readonly SegmentedOption<T>[];
   value: T;
   onChange: (value: T) => void;

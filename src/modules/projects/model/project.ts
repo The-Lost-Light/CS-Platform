@@ -30,7 +30,7 @@ export interface Project {
 
 export const MAX_ATTACHMENTS = 8;
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
-export const MAX_CONTENT_LENGTH = 40000;
+const MAX_CONTENT_LENGTH = 40000;
 
 export const PROJECT_FIELD_LIMITS = {
   title: 120,

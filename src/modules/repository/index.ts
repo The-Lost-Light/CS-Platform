@@ -1,12 +1,5 @@
+export { buildGitGraph, GIT_GRAPH_COLORS, parseMergedBranchNames } from "./model/gitGraph";
 export {
-  buildGitGraph,
-  GIT_GRAPH_COLORS,
-  parseMergedBranchNames,
-  type GitGraphModel,
-  type GitGraphRow,
-} from "./model/gitGraph";
-export {
-  type RepoBranch,
   type RepoBranchesPage,
   type RepoBranchSnapshot,
   type RepoBundle,
@@ -14,7 +7,6 @@ export {
   type RepoCommitDetails,
   type RepoCommitsPage,
   COMMITS_PER_PAGE,
-  type RepoTag,
   MAX_FILE_PREVIEW_BYTES,
   type RepoFilePreview,
 } from "./model/repository";
@@ -29,7 +21,6 @@ export {
   fetchGitHubProjectBundle,
   fetchTimelinePage,
   getCachedCommitDetails,
-  type GitHubProjectLoader,
 } from "./services/github";
 export { RepositoryConnection } from "./ui/RepositoryConnection";
 export { BranchSelector } from "./ui/BranchSelector";

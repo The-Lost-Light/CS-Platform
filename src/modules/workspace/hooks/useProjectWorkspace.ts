@@ -7,15 +7,15 @@ import { useProjectDraft } from "./useProjectDraft";
 
 export type WorkspaceTab = "assignment" | "design" | "github";
 
-/** Both repository views (Repo tab and history AI analysis tab) share one initial sync. */
+/** Both repository views (Repo tab and history Dashboard AI analysis section) share one initial sync. */
 export function shouldAutoSyncRepo(
   activeTab: WorkspaceTab,
   inHistoryMode: boolean,
   initialRepoUrl: string,
   alreadySynced: boolean,
-  historyTab?: "dashboard" | DesignTab | "analysis",
+  historyTab?: "dashboard" | DesignTab,
 ): boolean {
-  const needsRepo = inHistoryMode ? historyTab === "analysis" : activeTab === "github";
+  const needsRepo = inHistoryMode ? historyTab === "dashboard" : activeTab === "github";
   return !alreadySynced && needsRepo && Boolean(initialRepoUrl.trim());
 }
 
@@ -25,7 +25,7 @@ export function useProjectWorkspace(
   initialDesignTab: DesignTab = "readme",
   record?: (change: Partial<PersonalWorkspace>, group?: symbol) => void,
   inHistoryMode = false,
-  historyTab?: "dashboard" | DesignTab | "analysis",
+  historyTab?: "dashboard" | DesignTab,
 ) {
   const [initialRepoUrl, setInitialRepoUrl] = useState(snapshot.draft?.repoUrl ?? "");
   const repository = useRepository(initialRepoUrl, (repoUrl) => record?.({ repoUrl }));

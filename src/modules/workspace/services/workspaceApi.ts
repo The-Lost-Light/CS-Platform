@@ -213,6 +213,9 @@ export async function loadDesignSessions(
       signal,
       mode,
     );
+    if (!Array.isArray(page.sessions) || (page.next !== null && typeof page.next !== "number")) {
+      throw new Error("History unavailable");
+    }
     if (after === 0) members = page.members;
     for (const session of page.sessions) appendDesignSession(sessions, session);
     after = page.next;

@@ -339,7 +339,7 @@
     @apply bg-danger-container text-on-danger-container border-danger-outline/60;
   }
   .history-contrib-cell {
-    @apply size-3 sm:size-3.5 rounded-[4px] transition-transform duration-100;
+    @apply size-2.5 sm:size-3 rounded-[3px] transition-transform duration-100;
   }
   .history-contrib-cell[data-level="0"] {
     background-color: var(--surface-container);

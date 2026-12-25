@@ -18,7 +18,7 @@ import {
   analyzeTimeline,
   loadTimelineBatch,
 } from "../../../src/modules/workspace/services/commitAnalysis";
-import type { HistoryTab } from "../../../src/modules/workspace/ui/DesignHistory";
+import type { DesignHistoryTab } from "../../../src/modules/workspace/ui/DesignHistory";
 import { ProjectWorkspace } from "../../../src/modules/workspace/ui/ProjectWorkspace";
 import { sampleC4Nodes } from "../../fixtures/c4Model";
 import { sampleProjects } from "../../fixtures/projects";
@@ -145,10 +145,10 @@ test("absent design references suppress fabricated comparisons while keeping the
 });
 
 test("timeline sync is deferred, paginates by immutable head and resumes after three pages", async () => {
-  assert.isTrue(shouldAutoSyncRepo("design", true, draft.repoUrl, false, "analysis"));
-  assert.isFalse(shouldAutoSyncRepo("design", true, draft.repoUrl, false, "dashboard"));
-  assert.isFalse(shouldAutoSyncRepo("design", false, draft.repoUrl, false, "analysis"));
-  assert.isFalse(shouldAutoSyncRepo("design", true, draft.repoUrl, true, "analysis"));
+  assert.isTrue(shouldAutoSyncRepo("design", true, draft.repoUrl, false, "dashboard"));
+  assert.isFalse(shouldAutoSyncRepo("design", true, draft.repoUrl, false, "readme"));
+  assert.isFalse(shouldAutoSyncRepo("design", false, draft.repoUrl, false, "dashboard"));
+  assert.isFalse(shouldAutoSyncRepo("design", true, draft.repoUrl, true, "dashboard"));
   const head = fixture.commits[0].sha;
   const sha256Head = "d".repeat(64);
   let expectedHead = head;
@@ -216,7 +216,7 @@ async function renderWorkspace(
   revision = "v1",
   keySuffix = "",
   showHistory = readOnly,
-  historyTab: HistoryTab = "analysis",
+  historyTab: DesignHistoryTab = "dashboard",
 ) {
   root ??= createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () => {
@@ -247,10 +247,18 @@ function isAnalysisUrl(url: string | URL | Request) {
   );
 }
 
+function isDesignHistoryUrl(url: string | URL | Request) {
+  return new URL(
+    url instanceof Request ? url.url : url,
+    "https://course.example",
+  ).pathname.endsWith("/design-history");
+}
+
 test("teacher timeline works without AI and sends reviews only to the configured platform API", async () => {
   const provider = { origin: "https://model.example", model: "my-model" };
   let configured = false;
   const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    if (isDesignHistoryUrl(url)) return Response.json({ sessions: [], next: null });
     if (isAnalysisUrl(url)) {
       if (init?.method !== "POST") return Response.json({ provider: configured ? provider : null });
       return Response.json({ content: JSON.stringify({ ...report, designDoc: "<img src=x>" }) });
@@ -261,7 +269,7 @@ test("teacher timeline works without AI and sends reviews only to the configured
     ).searchParams.get("commit");
     return Response.json(sha ? fixture.commits.find((entry) => entry.sha === sha) : fixture);
   });
-  await renderWorkspace(false, "self", "v1", "", true, "analysis");
+  await renderWorkspace(false, "self", "v1", "", true, "dashboard");
   assert.isNull(document.querySelector("#workspace-tab-analysis"));
   assert.isNull(document.querySelector("#design-tab-analysis"));
   assert.isNull(document.querySelector("#design-history-panel"));
@@ -273,19 +281,20 @@ test("teacher timeline works without AI and sends reviews only to the configured
   await act(async () => {
     await vi.dynamicImportSettled();
   });
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
   assert.equal(
     document.querySelector("#design-tab-dashboard")?.getAttribute("aria-selected"),
     "true",
   );
-  assert.ok(document.querySelector("#design-tab-analysis"));
-  await act(async () => {
-    (document.querySelector("#design-tab-analysis") as HTMLButtonElement).click();
-  });
-  await act(async () => {
-    await vi.dynamicImportSettled();
-  });
+  assert.isNull(document.querySelector("#design-tab-analysis"));
   assert.isTrue(button("Start AI analysis").disabled);
   const initialPanel = document.querySelector("#design-history-panel")!;
+  assert.include(
+    initialPanel.textContent,
+    "No design history has been recorded for this student yet.",
+  );
   assert.include(initialPanel.textContent, "AI_API_URL");
   assert.include(initialPanel.textContent, "2 Commits");
   assert.isNull(initialPanel.querySelector("input"));
@@ -324,6 +333,7 @@ test("teacher timeline works without AI and sends reviews only to the configured
 test("switching submissions aborts an in-flight review and discards the previous report", async () => {
   let pending: AbortSignal | undefined;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    if (isDesignHistoryUrl(url)) return Response.json({ sessions: [], next: null });
     if (isAnalysisUrl(url)) {
       if (init?.method === "POST") {
         pending = init.signal!;
@@ -361,6 +371,7 @@ test("saved analysis renders without calling AI when unchanged and invalidates o
   const updatedReport = { ...report, designDoc: "Freshly re-analyzed comparison" };
   let repoData = fixture;
   const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    if (isDesignHistoryUrl(url)) return Response.json({ sessions: [], next: null });
     if (isAnalysisUrl(url)) {
       if (init?.method === "POST") {
         return Response.json({

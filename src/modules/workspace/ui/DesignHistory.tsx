@@ -32,7 +32,6 @@ import { ModelSummary } from "./ModelSummary";
 import { ReadmeComparison } from "./ReadmeComparison";
 
 export type DesignHistoryTab = "dashboard" | DesignTab;
-export type HistoryTab = DesignHistoryTab | "analysis";
 
 function HistoryError({ retry }: { retry: () => void }) {
   const { t } = useI18n();
@@ -56,6 +55,7 @@ type HistoryProps = {
   dueDate?: string;
   onSelectTab?: (tab: DesignTab) => void;
   renderHeader?: (slots: HistoryHeaderSlots) => ReactNode;
+  dashboardFooter?: ReactNode;
 };
 
 function renderHistoryLayout(
@@ -492,38 +492,12 @@ function DashboardContainer({
   const latestVersion = lastSession
     ? Math.max(lastSession.readme?.version ?? 0, lastSession.diagram?.version ?? 0)
     : 0;
-  const firstReadmeVersion = versions.readme[0]?.firstVersion ?? 0;
-  const firstDiagramVersion = versions.diagram[0]?.firstVersion ?? 0;
 
   const latestResult = useVersion(projectId, accountId, latestVersion, projectMode);
-  const firstReadmeResult = useVersion(
-    projectId,
-    accountId,
-    firstReadmeVersion > 0 && firstReadmeVersion !== latestVersion ? firstReadmeVersion : 0,
-    projectMode,
-  );
-  const firstDiagramResult = useVersion(
-    projectId,
-    accountId,
-    firstDiagramVersion > 0 &&
-      firstDiagramVersion !== latestVersion &&
-      firstDiagramVersion !== firstReadmeVersion
-      ? firstDiagramVersion
-      : 0,
-    projectMode,
-  );
 
   if (latestResult.error) return <HistoryError retry={latestResult.reload} />;
 
   const latest = latestResult.data ?? null;
-  const firstReadme =
-    firstReadmeVersion === latestVersion ? latest : (firstReadmeResult.data ?? null);
-  const firstDiagram =
-    firstDiagramVersion === latestVersion
-      ? latest
-      : firstDiagramVersion === firstReadmeVersion
-        ? firstReadme
-        : (firstDiagramResult.data ?? null);
 
   return (
     <HistoryDashboard
@@ -532,8 +506,6 @@ function DashboardContainer({
       readmeEntries={versions.readme}
       diagramEntries={versions.diagram}
       latest={latest}
-      firstReadme={firstReadme}
-      firstDiagram={firstDiagram}
       loading={latestVersion > 0 && !latest}
       dueDate={dueDate}
       projectMode={projectMode}
@@ -883,6 +855,34 @@ export function DesignHistory(props: HistoryProps) {
     (signal) => loadDesignSessions(props.projectId, props.accountId, signal, mode),
     { key: JSON.stringify([props.projectId, props.accountId]) },
   );
+  if (props.tab === "dashboard") {
+    const historySection = result.error ? (
+      <HistoryError retry={result.reload} />
+    ) : !result.data ? (
+      <LoadingPanel label={t("common.loading")} />
+    ) : (
+      <DashboardContainer
+        projectId={props.projectId}
+        accountId={props.accountId}
+        projectMode={mode}
+        versions={result.data}
+        dueDate={props.dueDate}
+        onSelectTab={props.onSelectTab}
+      />
+    );
+    return renderHistoryLayout(
+      props.tab,
+      props.dashboardFooter ? (
+        <div className="space-y-6">
+          {historySection}
+          {props.dashboardFooter}
+        </div>
+      ) : (
+        historySection
+      ),
+      props.renderHeader,
+    );
+  }
   if (result.error) {
     return renderHistoryLayout(
       props.tab,
@@ -894,20 +894,6 @@ export function DesignHistory(props: HistoryProps) {
     return renderHistoryLayout(
       props.tab,
       <LoadingPanel label={t("common.loading")} />,
-      props.renderHeader,
-    );
-  }
-  if (props.tab === "dashboard") {
-    return renderHistoryLayout(
-      props.tab,
-      <DashboardContainer
-        projectId={props.projectId}
-        accountId={props.accountId}
-        projectMode={mode}
-        versions={result.data}
-        dueDate={props.dueDate}
-        onSelectTab={props.onSelectTab}
-      />,
       props.renderHeader,
     );
   }

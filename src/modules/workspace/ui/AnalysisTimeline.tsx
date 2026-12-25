@@ -9,8 +9,8 @@ import {
 } from "@shared/analysisApi";
 import { isGitCommitSha } from "@shared/githubRepoUrl";
 import { Button, Card, CardHeader, Chip, EmptyState, FeedbackBanner, Panel } from "@shared/ui";
-import { FileText, GitCommitHorizontal, History, Network, Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import { FileText, GitCommitHorizontal, Network, Sparkles } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import {
   commitTimeline,
@@ -34,6 +34,8 @@ interface TimelineProps {
   savedAnalysis: SavedCommitAnalysis | null;
   onSavedAnalysis?: (saved: SavedCommitAnalysis) => void;
   dueDate: string;
+  repoControls: ReactNode;
+  statusNotices: ReactNode;
 }
 
 export function AnalysisTimeline(props: TimelineProps) {
@@ -97,7 +99,20 @@ export function AnalysisTimeline(props: TimelineProps) {
     activePage === null && matchingHeadAnalysis && matchingHeadAnalysis.commitCount === rows.length
       ? restoreSavedReport(matchingHeadAnalysis, rows, draft)
       : null;
-  if (!rows.length) return <EmptyState>{t("analysis.noCommits")}</EmptyState>;
+  if (!rows.length) {
+    return (
+      <Card as="section">
+        <CardHeader icon={Sparkles} title={t("analysis.title")} truncateTitle={false} />
+        <div className="p-5 sm:p-6 space-y-5">
+          <Panel className="p-4 space-y-3">
+            {props.repoControls}
+            {props.statusNotices}
+          </Panel>
+          <EmptyState>{t("analysis.noCommits")}</EmptyState>
+        </div>
+      </Card>
+    );
+  }
   return (
     <Review
       key={rows.length}
@@ -125,6 +140,8 @@ function Review({
   restoredReport,
   onSavedAnalysis,
   loadEarlier,
+  repoControls,
+  statusNotices,
 }: TimelineProps & {
   rows: TimelineEntry[];
   loading: boolean;
@@ -211,10 +228,10 @@ function Review({
   }
 
   return (
-    <Card>
+    <Card as="section">
       <CardHeader
-        icon={History}
-        title={t("analysis.timeline")}
+        icon={Sparkles}
+        title={t("analysis.title")}
         truncateTitle={false}
         layoutClassName="flex flex-wrap items-center justify-between gap-3"
         actions={
@@ -253,18 +270,22 @@ function Review({
         }
       />
       <div className="p-5 sm:p-6 space-y-5">
-        <div className="flex flex-wrap gap-2 items-center text-xs text-on-muted">
-          <Chip variant="primary">{t("github.commitCount", { count: rows.length })}</Chip>
-          <span className="font-mono">
-            {rows[0].time || t("analysis.unknown")} → {rows.at(-1)?.time || t("analysis.unknown")}
-          </span>
-          <span>{t("analysis.zone")}</span>
-          {dueDate && (
-            <span>
-              {t("project.deadline")} · {dueDate}
+        <Panel className="p-4 space-y-3">
+          {repoControls}
+          <div className="flex flex-wrap gap-2 items-center text-xs text-on-muted">
+            <Chip variant="primary">{t("github.commitCount", { count: rows.length })}</Chip>
+            <span className="font-mono">
+              {rows[0].time || t("analysis.unknown")} → {rows.at(-1)?.time || t("analysis.unknown")}
             </span>
-          )}
-        </div>
+            <span>{t("analysis.zone")}</span>
+            {dueDate && (
+              <span>
+                {t("project.deadline")} · {dueDate}
+              </span>
+            )}
+          </div>
+          {statusNotices}
+        </Panel>
         {loading ? (
           <p role="status">{t("common.loading")}</p>
         ) : (

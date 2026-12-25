@@ -669,9 +669,16 @@ test("progressMetrics computes README structure, C4 depth and completeness, cade
 
 test("DesignHistory renders dashboard with contribution graph and keeps comparison tabs concise", async () => {
   const dashHtml = await renderHistory("dashboard", "group-1", "2026-11-20 23:59");
+  assert.equal(dashHtml.match(/class="ui-card[ "]/g)?.length, 1);
+  assert.notInclude(dashHtml, "history-nested-pill");
   assert.include(dashHtml, "ui-card-header");
-  assert.include(dashHtml, "ui-meta-pill");
+  assert.notInclude(dashHtml, "ui-panel");
+  assert.notInclude(dashHtml, "ui-meta-pill");
+  assert.include(dashHtml, "lg:divide-x");
+  assert.include(dashHtml, "設計概覽");
+  assert.include(dashHtml, "lg:grid-cols-3");
   assert.include(dashHtml, "活躍紀錄");
+  assert.notInclude(dashHtml, "修改次數無法衡量");
   assert.include(dashHtml, "活躍天數");
   assert.include(dashHtml, "編輯階段");
   assert.include(dashHtml, "累計修改");
@@ -691,8 +698,6 @@ test("DesignHistory renders dashboard with contribution graph and keeps comparis
         readmeEntries={[]}
         diagramEntries={[]}
         latest={null}
-        firstReadme={null}
-        firstDiagram={null}
         loading={false}
       />
     </I18nProvider>,
@@ -864,22 +869,24 @@ test("member shares count edits and sessions independently for README and C4", (
 
 test("group dashboards embed separate member shares in the two document cards", async () => {
   const dashboard = await renderHistory("dashboard", "group-editors");
-  const cards: string[] = dashboard.match(/<section\b[^>]*>.*?<\/section>/gs) ?? [];
-  assert.lengthOf(cards, 3);
-  const [activity, readme, diagram] = cards;
+  assert.equal(dashboard.match(/class="ui-card[ "]/g)?.length, 1);
+  const panels = dashboard.split('data-document="');
+  assert.lengthOf(panels, 3);
+  const [activity, readme, diagram] = panels;
   assert.notInclude(activity, "組員貢獻");
   assert.match(activity, /累計修改.*>25</s);
+  assert.notInclude(dashboard, "<table");
   assert.include(readme, 'aria-label="設計說明 組員貢獻"');
   assert.include(readme, "共 10 次修改");
-  assert.match(readme, /小安.*>50%.*小文.*已離組.*>50%/s);
+  assert.match(readme, /小安.*>5<.*>50%.*小文.*已離組.*>5<.*>50%/s);
   assert.include(diagram, 'aria-label="C4 Model 組員貢獻"');
   assert.include(diagram, "共 15 次修改");
-  assert.match(diagram, /小文.*已離組.*>66.7%.*小安.*>33.3%/s);
-  for (const card of [readme, diagram]) {
-    assert.include(card, "修改占比");
-    assert.match(card, /小傑.*>0%/s);
+  assert.match(diagram, /小文.*已離組.*>10<.*>66.7%.*小安.*>5<.*>33.3%/s);
+  for (const panel of [readme, diagram]) {
+    assert.match(panel, /小傑.*>0<.*>0%/s);
   }
   assert.notInclude(dashboard, "未歸屬");
+  assert.notInclude(dashboard, "修改次數無法衡量");
   assert.include(await renderHistory("dashboard", "group-1"), "未歸屬");
   assert.notInclude(await renderHistory("dashboard", "student"), "組員貢獻");
   for (const tab of ["readme", "diagram"] as const) {
@@ -910,15 +917,14 @@ test("group cards retain zero shares for members without edits in that document"
         readmeEntries={[]}
         diagramEntries={[]}
         latest={null}
-        firstReadme={null}
-        firstDiagram={null}
         loading={false}
       />
     </I18nProvider>,
   );
-  const tables = empty.match(/<table\b[^>]*>.*?<\/table>/gs) ?? [];
-  assert.lengthOf(tables, 2);
-  for (const table of tables) assert.match(table, /Member contributions.*Sam.*>0%/s);
+  const lists =
+    empty.match(/<ul\b[^>]*aria-label="[^"]*Member contributions"[^>]*>.*?<\/ul>/gs) ?? [];
+  assert.lengthOf(lists, 2);
+  for (const list of lists) assert.match(list, /Sam.*>0<.*>0%/s);
   assert.lengthOf(empty.match(/role="img" aria-label="[^"]+ · Total edits · 0"/g) ?? [], 2);
   assert.notInclude(empty, "stroke-dasharray");
   assert.notMatch(empty, /NaN|Infinity/);

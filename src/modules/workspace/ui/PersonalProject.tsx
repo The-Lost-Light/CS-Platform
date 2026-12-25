@@ -16,7 +16,7 @@ import {
   type GroupStatusFilter,
 } from "../model/groupList";
 import { filterStudentWorkspaces, sortStudentWorkspaces } from "../model/studentList";
-import type { HistoryTab } from "./DesignHistory";
+import type { DesignHistoryTab } from "./DesignHistory";
 import { GroupWorkspaceList } from "./GroupWorkspaceList";
 import { ProjectWorkspace, type GroupNavigation } from "./ProjectWorkspace";
 import { StudentWorkspaceList } from "./StudentWorkspaceList";
@@ -65,7 +65,7 @@ export function PersonalProject({
   const [listSearch, setListSearch] = useState("");
   const [listStatusFilter, setListStatusFilter] = useState<GroupStatusFilter>("all");
   const [showHistory, setShowHistory] = useState(false);
-  const [historyTab, setHistoryTab] = useState<HistoryTab>("dashboard");
+  const [historyTab, setHistoryTab] = useState<DesignHistoryTab>("dashboard");
   const now = useLiveNow([project.dueDate]);
   const [serverDeadlineLocked, setServerDeadlineLocked] = useState(false);
 

@@ -38,7 +38,6 @@ import {
   LayoutDashboard,
   Lock,
   RefreshCw,
-  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -47,7 +46,7 @@ import { lazy, Suspense, useEffectEvent, useId, useState, type ReactNode } from 
 import { useProjectWorkspace, type WorkspaceTab } from "../hooks/useProjectWorkspace";
 import { useWorkspaceAutosave } from "../hooks/useWorkspaceAutosave";
 import { AssignmentPanel } from "./AssignmentPanel";
-import type { HistoryTab } from "./DesignHistory";
+import type { DesignHistoryTab } from "./DesignHistory";
 import { SaveWorkspace } from "./SaveWorkspace";
 
 const LazyDesignHistory = lazy(() =>
@@ -95,8 +94,8 @@ export function ProjectWorkspace({
   initialDesignTab?: DesignTab;
   initialShowHistory?: boolean;
   onShowHistoryChange?: (show: boolean) => void;
-  initialHistoryTab?: HistoryTab;
-  onHistoryTabChange?: (tab: HistoryTab) => void;
+  initialHistoryTab?: DesignHistoryTab;
+  onHistoryTabChange?: (tab: DesignHistoryTab) => void;
   readOnly?: boolean;
   deadlineLocked?: boolean;
   onDeadlineLocked?: () => void;
@@ -112,7 +111,7 @@ export function ProjectWorkspace({
   const { t } = useI18n();
   const [lastSavedAt, setLastSavedAt] = useState(snapshot.updatedAt);
   const [showHistory, setShowHistory] = useState(initialShowHistory);
-  const [historyTab, setHistoryTab] = useState<HistoryTab>(initialHistoryTab);
+  const [historyTab, setHistoryTab] = useState<DesignHistoryTab>(initialHistoryTab);
   const historyButtonId = useId();
   const conflictDescriptionId = useId();
   const [dismissedConflict, setDismissedConflict] = useState<typeof autosave.status | null>(null);
@@ -172,7 +171,7 @@ export function ProjectWorkspace({
     setDesignTab(tab);
     onDesignTabChange?.(tab);
   }
-  function handleHistoryTabChange(tab: HistoryTab) {
+  function handleHistoryTabChange(tab: DesignHistoryTab) {
     setHistoryTab(tab);
     onHistoryTabChange?.(tab);
     if (tab === "readme" || tab === "diagram") handleDesignTabChange(tab);
@@ -321,15 +320,6 @@ export function ProjectWorkspace({
                 ariaControls: "design-history-panel",
               },
             ]}
-            trailingOptions={[
-              {
-                value: "analysis",
-                label: t("analysis.tab"),
-                icon: Sparkles,
-                id: "design-tab-analysis",
-                ariaControls: "design-history-panel",
-              },
-            ]}
           />
           {slots?.toolbarActions && (
             <div className="flex flex-wrap items-center gap-2">{slots.toolbarActions}</div>
@@ -339,54 +329,45 @@ export function ProjectWorkspace({
       </PageHeaderCard>
     );
 
+    const analysisSection = (
+      <Suspense fallback={<LoadingPanel label={t("common.loading")} />}>
+        <LazyCommitAnalysis
+          projectId={project.id}
+          repository={repository}
+          snapshot={snapshot}
+          dueDate={project.dueDate}
+        />
+      </Suspense>
+    );
+
     return (
       <PageContainer variant="workspace">
-        {historyTab === "analysis" ? (
-          <>
-            {renderHistoryHeader()}
-            <div
-              role="tabpanel"
-              id="design-history-panel"
-              aria-labelledby="design-tab-analysis"
-              className="mt-6"
-            >
-              <Suspense fallback={<LoadingPanel label={t("common.loading")} />}>
-                <LazyCommitAnalysis
-                  projectId={project.id}
-                  repository={repository}
-                  snapshot={snapshot}
-                  dueDate={project.dueDate}
-                />
-              </Suspense>
-            </div>
-          </>
-        ) : (
-          <Suspense
-            fallback={
-              <>
-                {renderHistoryHeader()}
-                <div
-                  role="tabpanel"
-                  id="design-history-panel"
-                  aria-labelledby={`design-tab-${historyTab}`}
-                  className="mt-6"
-                >
-                  <LoadingPanel label={t("common.loading")} />
-                </div>
-              </>
-            }
-          >
-            <LazyDesignHistory
-              projectId={project.id}
-              accountId={snapshot.accountId}
-              projectMode={project.mode}
-              tab={historyTab}
-              dueDate={project.dueDate}
-              onSelectTab={handleHistoryTabChange}
-              renderHeader={renderHistoryHeader}
-            />
-          </Suspense>
-        )}
+        <Suspense
+          fallback={
+            <>
+              {renderHistoryHeader()}
+              <div
+                role="tabpanel"
+                id="design-history-panel"
+                aria-labelledby={`design-tab-${historyTab}`}
+                className="mt-6"
+              >
+                <LoadingPanel label={t("common.loading")} />
+              </div>
+            </>
+          }
+        >
+          <LazyDesignHistory
+            projectId={project.id}
+            accountId={snapshot.accountId}
+            projectMode={project.mode}
+            tab={historyTab}
+            dueDate={project.dueDate}
+            onSelectTab={handleHistoryTabChange}
+            renderHeader={renderHistoryHeader}
+            dashboardFooter={analysisSection}
+          />
+        </Suspense>
       </PageContainer>
     );
   }

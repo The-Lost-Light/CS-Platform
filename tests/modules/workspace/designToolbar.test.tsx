@@ -596,7 +596,7 @@ test("ProjectWorkspace retains group navigation and back link in history mode", 
   assert.ok(html.includes("Dashboard"));
   assert.ok(html.includes('id="design-tab-readme"') && html.includes("Design Doc"));
   assert.ok(html.includes('id="design-tab-diagram"'));
-  assert.ok(html.includes('id="design-tab-analysis"') && html.includes("AI analysis"));
+  assert.ok(!html.includes('id="design-tab-analysis"'));
   assert.ok(!html.includes('id="workspace-tab-analysis"'));
 });
 
@@ -607,11 +607,10 @@ test("shouldAutoSyncRepo defers initial GitHub sync for the Repo tab outside his
   assert.isFalse(shouldAutoSyncRepo("github", false, "   ", false));
   assert.isTrue(shouldAutoSyncRepo("github", false, "https://github.com/o/r", false));
   assert.isFalse(shouldAutoSyncRepo("github", false, "https://github.com/o/r", true));
-  assert.isFalse(shouldAutoSyncRepo("design", true, "https://github.com/o/r", false, "dashboard"));
+  assert.isTrue(shouldAutoSyncRepo("design", true, "https://github.com/o/r", false, "dashboard"));
+  assert.isFalse(shouldAutoSyncRepo("design", true, "https://github.com/o/r", true, "dashboard"));
   assert.isFalse(shouldAutoSyncRepo("design", true, "https://github.com/o/r", false, "readme"));
   assert.isFalse(shouldAutoSyncRepo("design", true, "https://github.com/o/r", false, "diagram"));
-  assert.isTrue(shouldAutoSyncRepo("design", true, "https://github.com/o/r", false, "analysis"));
-  assert.isFalse(shouldAutoSyncRepo("design", true, "https://github.com/o/r", true, "analysis"));
 });
 
 test("ProjectWorkspace defers unvisited tabs while preserving README markup on initial render", () => {

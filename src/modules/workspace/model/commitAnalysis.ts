@@ -10,6 +10,7 @@ import {
   parseRawAnalysisContent,
   type AnalysisIdentityHints,
   type RawArchitectureGraph,
+  type RawRadarDimensions,
   type SavedCommitAnalysis,
 } from "@shared/analysisApi";
 import { isGitCommitSha } from "@shared/githubRepoUrl";
@@ -430,6 +431,7 @@ interface AnalysisStage {
 interface AnalysisReport {
   effort: string;
   knowledge: string;
+  dimensions: RawRadarDimensions;
   stages: AnalysisStage[];
   architectureGraph: RawArchitectureGraph;
 }
@@ -466,6 +468,7 @@ export function parseReport(
   return {
     effort: data.effort,
     knowledge: data.knowledge,
+    dimensions: data.dimensions,
     stages,
     architectureGraph: data.architectureGraph,
   };

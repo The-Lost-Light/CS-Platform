@@ -7,6 +7,8 @@ import { assert, test } from "vite-plus/test";
 import { splitPatch } from "@/modules/repository/model/diff";
 import { buildRepoFileTree } from "@/modules/repository/model/fileTree";
 import { BranchSelector } from "@/modules/repository/ui/BranchSelector";
+import { CommitDiffDialog } from "@/modules/repository/ui/CommitDiffDialog";
+import { CommitDiffFiles } from "@/modules/repository/ui/CommitDiffFiles";
 import { CommitHistory } from "@/modules/repository/ui/CommitHistory";
 import { RepoDiff } from "@/modules/repository/ui/RepoDiff";
 import { RepoFileTree } from "@/modules/repository/ui/RepoFileTree";
@@ -485,4 +487,71 @@ test("CommitHistory renders Load more files button only when hasMoreFiles is tru
     </I18nProvider>,
   );
   assert.ok(!completeHtml.includes("Load more files"));
+});
+
+test("CommitDiffFiles and CommitDiffDialog reuse diff rendering with default-open files and retry", () => {
+  const snapshot = createRepoFixture();
+  const commit = snapshot.commits[0];
+  const fourFiles = Array.from({ length: 4 }, (_, index) => ({
+    filename: `src/file-${index}.ts`,
+    status: "modified",
+    additions: 1,
+    deletions: 1,
+    changes: 2,
+    patch: "@@ -1 +1 @@\n-old\n+new",
+  }));
+
+  const filesHtml = renderToStaticMarkup(
+    <I18nProvider initialLanguage="en">
+      <CommitDiffFiles
+        files={fourFiles}
+        isLoading={false}
+        diffMode="unified"
+        defaultOpenCount={3}
+      />
+    </I18nProvider>,
+  );
+  assert.strictEqual((filesHtml.match(/<details\b[^>]*\bopen(?:=""|(?=\s|>))/g) ?? []).length, 3);
+  assert.strictEqual((filesHtml.match(/<details\b/g) ?? []).length, 4);
+
+  const retryHtml = renderToStaticMarkup(
+    <I18nProvider initialLanguage="en">
+      <CommitDiffFiles diffError isLoading={false} diffMode="unified" onRetry={() => {}} />
+    </I18nProvider>,
+  );
+  assert.ok(retryHtml.includes("Could not load all commit changes"));
+  assert.ok(retryHtml.includes("Retry"));
+
+  const dialogHtml = renderToStaticMarkup(
+    <I18nProvider initialLanguage="en">
+      <CommitDiffDialog
+        repo={snapshot.repo.full_name}
+        commit={{
+          sha: commit.sha,
+          message: "Refactor diff view\nExtract shared diff components",
+          author: "Test Author",
+          time: "2026-01-01 08:00",
+          branchName: "main",
+          isLate: true,
+          lateLabel: "After deadline",
+        }}
+        onDismiss={() => {}}
+      />
+    </I18nProvider>,
+  );
+  assert.ok(dialogHtml.includes("max-w-4xl"));
+  assert.ok(dialogHtml.includes("Refactor diff view"));
+  assert.ok(dialogHtml.includes("Extract shared diff components"));
+  assert.ok(dialogHtml.includes(commit.sha.slice(0, 8)));
+  assert.ok(dialogHtml.includes("Test Author"));
+  assert.ok(dialogHtml.includes("After deadline"));
+  assert.ok(dialogHtml.includes("Branch: "));
+  assert.ok(dialogHtml.includes("View on GitHub"));
+  assert.ok(
+    dialogHtml.includes(
+      `href="https://github.com/${snapshot.repo.full_name}/commit/${commit.sha}"`,
+    ),
+  );
+  assert.ok(dialogHtml.includes("Unified"));
+  assert.ok(dialogHtml.includes("Split"));
 });

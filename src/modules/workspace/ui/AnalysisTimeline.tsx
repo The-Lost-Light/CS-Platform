@@ -1,6 +1,11 @@
 import { useI18n, type MessageKey } from "@modules/i18n";
 import { formatTaipeiDateTime, isWorkspaceLate, type Project } from "@modules/projects";
-import { COMMITS_PER_PAGE, createLatestRequestRunner, type RepoBundle } from "@modules/repository";
+import {
+  CommitDiffDialog,
+  COMMITS_PER_PAGE,
+  createLatestRequestRunner,
+  type RepoBundle,
+} from "@modules/repository";
 import type { PersonalWorkspace } from "@modules/workspace-model";
 import {
   AnalysisError,
@@ -13,7 +18,7 @@ import {
 import { isGitCommitSha } from "@shared/githubRepoUrl";
 import { Button, Card, CardHeader, Chip, cn, EmptyState, FeedbackBanner, Panel } from "@shared/ui";
 import { useAsyncLoad } from "@shared/useAsyncLoad";
-import { Compass, GitCommitHorizontal, GraduationCap, Sparkles } from "lucide-react";
+import { Compass, ExternalLink, GitCommitHorizontal, GraduationCap, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import {
@@ -36,6 +41,7 @@ import {
 } from "../services/commitAnalysis";
 import type { DesignHistorySessions } from "../services/workspaceApi";
 import { ArchitectureEvolutionFlow } from "./ArchitectureEvolutionFlow";
+import { LearningRadarChart } from "./LearningRadarChart";
 
 interface TimelineProps {
   project: Project;
@@ -260,11 +266,14 @@ function Review({
   const [error, setError] = useState<MessageKey | null>(null);
   const [report, setReport] = useState<StoredAnalysisReport | null>(null);
   const [selectedStage, setSelectedStage] = useState<number | null>(null);
+  const [activeCommit, setActiveCommit] = useState<TimelineEntry | null>(null);
   useEffect(() => () => runner.abort(), [runner]);
   const restoreText = useCallback((text: string) => anonymizer.restore(text), [anonymizer]);
   const repo = bundle.repo.full_name;
   const dueDate = project.dueDate;
   const activeReport = report ?? restoredReport;
+  const visibleActiveCommit =
+    activeCommit && rows.some((row) => row.sha === activeCommit.sha) ? activeCommit : null;
   const effectiveStage = activeReport
     ? selectedStage && selectedStage <= activeReport.stages.length
       ? selectedStage
@@ -337,31 +346,54 @@ function Review({
               aria-hidden="true"
               className="absolute -left-[11px] top-0 size-5 bg-surface-elevated text-primary"
             />
-            <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-xs text-on-muted">
-              <span className="font-mono">{entry.time || t("analysis.unknown")}</span>
-              {isWorkspaceLate(dueDate, entry.timestamp) && (
-                <Chip size="sm" variant="warning">
-                  {t("analysis.late")}
-                </Chip>
-              )}
-              <bdi>{entry.author}</bdi>
-              <a
-                className="text-primary font-mono hover:underline"
-                target="_blank"
-                rel="noopener noreferrer"
-                href={`https://github.com/${repo}/commit/${entry.sha}`}
-              >
-                {entry.sha.slice(0, 8)}
-              </a>
-              {samples.has(entry.sha) && (
-                <Chip size="sm" variant="secondary">
-                  #{samples.get(entry.sha)}
-                </Chip>
-              )}
+            <div
+              data-commit-entry={entry.sha}
+              onClick={(event) => {
+                if (event.target instanceof Element && event.target.closest("a, button")) {
+                  return;
+                }
+                setActiveCommit(entry);
+              }}
+              className="group rounded-xl border border-transparent px-2.5 py-1.5 -mx-2.5 transition-colors cursor-pointer hover:border-outline-subtle hover:bg-surface-hover"
+            >
+              <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-xs text-on-muted">
+                <span className="font-mono">{entry.time || t("analysis.unknown")}</span>
+                {isWorkspaceLate(dueDate, entry.timestamp) && (
+                  <Chip size="sm" variant="warning">
+                    {t("analysis.late")}
+                  </Chip>
+                )}
+                <bdi>{entry.author}</bdi>
+                <button
+                  type="button"
+                  data-commit-diff-trigger={entry.sha}
+                  aria-haspopup="dialog"
+                  aria-label={t("github.diff.viewCommit", { sha: entry.sha.slice(0, 8) })}
+                  onClick={() => setActiveCommit(entry)}
+                  className="inline-flex items-center gap-1 font-mono font-semibold text-primary hover:underline cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  {entry.sha.slice(0, 8)}
+                </button>
+                <a
+                  className="inline-flex items-center gap-1 text-on-muted hover:text-primary transition-colors"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={t("github.viewOnGitHub")}
+                  title={t("github.viewOnGitHub")}
+                  href={`https://github.com/${repo}/commit/${entry.sha}`}
+                >
+                  <ExternalLink aria-hidden="true" className="size-3.5" />
+                </a>
+                {samples.has(entry.sha) && (
+                  <Chip size="sm" variant="secondary">
+                    #{samples.get(entry.sha)}
+                  </Chip>
+                )}
+              </div>
+              <p className="mt-1 text-sm text-on-surface whitespace-pre-wrap">
+                {entry.message || "—"}
+              </p>
             </div>
-            <p className="mt-1 text-sm text-on-surface whitespace-pre-wrap">
-              {entry.message || "—"}
-            </p>
           </li>
         ))}
       </ol>
@@ -460,26 +492,6 @@ function Review({
                 " " +
                   t("analysis.savedAt", { time: formatTaipeiDateTime(activeReport.analyzedAt) })}
             </p>
-            <div className="grid md:grid-cols-2 gap-4">
-              <Panel className="p-4 space-y-2 min-w-0">
-                <h3 className="flex items-center gap-2 font-bold text-sm text-primary">
-                  <Compass className="size-4 shrink-0" />
-                  {t("analysis.effort")}
-                </h3>
-                <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
-                  {anonymizer.restore(activeReport.effort)}
-                </p>
-              </Panel>
-              <Panel className="p-4 space-y-2 min-w-0">
-                <h3 className="flex items-center gap-2 font-bold text-sm text-primary">
-                  <GraduationCap className="size-4 shrink-0" />
-                  {t("analysis.knowledge")}
-                </h3>
-                <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
-                  {anonymizer.restore(activeReport.knowledge)}
-                </p>
-              </Panel>
-            </div>
             <div className="grid lg:grid-cols-12 gap-5 items-start">
               <div className="lg:col-span-7 lg:sticky lg:top-4 min-w-0">
                 <ArchitectureEvolutionFlow
@@ -589,9 +601,46 @@ function Review({
                 </ol>
               </div>
             </div>
+            <div className="grid md:grid-cols-2 gap-4">
+              <Panel className="p-4 space-y-2 min-w-0">
+                <h3 className="flex items-center gap-2 font-bold text-sm text-primary">
+                  <Compass className="size-4 shrink-0" />
+                  {t("analysis.effort")}
+                </h3>
+                <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
+                  {anonymizer.restore(activeReport.effort)}
+                </p>
+              </Panel>
+              <Panel className="p-4 space-y-2 min-w-0">
+                <h3 className="flex items-center gap-2 font-bold text-sm text-primary">
+                  <GraduationCap className="size-4 shrink-0" />
+                  {t("analysis.knowledge")}
+                </h3>
+                <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
+                  {anonymizer.restore(activeReport.knowledge)}
+                </p>
+              </Panel>
+            </div>
+            <LearningRadarChart dimensions={activeReport.dimensions} restoreText={restoreText} />
           </>
         )}
       </div>
+      {visibleActiveCommit && (
+        <CommitDiffDialog
+          key={`${repo}:${visibleActiveCommit.sha}`}
+          repo={repo}
+          commit={{
+            sha: visibleActiveCommit.sha,
+            message: visibleActiveCommit.message,
+            author: visibleActiveCommit.author || undefined,
+            time: visibleActiveCommit.time || t("analysis.unknown"),
+            branchName: bundle.selectedBranch,
+            isLate: isWorkspaceLate(dueDate, visibleActiveCommit.timestamp),
+            lateLabel: t("analysis.late"),
+          }}
+          onDismiss={() => setActiveCommit(null)}
+        />
+      )}
     </Card>
   );
 }

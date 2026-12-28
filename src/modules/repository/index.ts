@@ -26,3 +26,7 @@ export { RepositoryConnection } from "./ui/RepositoryConnection";
 export { BranchSelector } from "./ui/BranchSelector";
 export { useBranchPagination } from "./hooks/useRepoDashboard";
 export { GitHubRepoDashboard } from "./ui/GitHubRepoDashboard";
+export { CommitDiffDialog, type CommitDiffTarget } from "./ui/CommitDiffDialog";
+export { CommitDiffFiles } from "./ui/CommitDiffFiles";
+export { RepoDiff } from "./ui/RepoDiff";
+export type { DiffMode } from "./model/diff";

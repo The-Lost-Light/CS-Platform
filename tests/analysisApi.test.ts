@@ -278,6 +278,13 @@ test("saved analyses persist per branch for matching workspace revisions and aut
   const validReport = {
     effort: "Incremental progress across setup and testing",
     knowledge: "Applied unit testing and structured workflow",
+    dimensions: {
+      agency: { score: 4, note: "Initiated structured testing early." },
+      thinking: { score: 4, note: "Considered boundary cases clearly." },
+      problemSolving: { score: 4, note: "Iterated cleanly through setup issues." },
+      architecture: { score: 4, note: "Kept system roles clearly separated." },
+      knowledge: { score: 4, note: "Applied unit testing fundamentals." },
+    },
     stages: [
       {
         end: 1,
@@ -305,7 +312,21 @@ test("saved analyses persist per branch for matching workspace revisions and aut
   const missingGraphReport = {
     effort: validReport.effort,
     knowledge: validReport.knowledge,
+    dimensions: validReport.dimensions,
     stages: validReport.stages,
+  };
+  const missingDimensionsReport = {
+    effort: validReport.effort,
+    knowledge: validReport.knowledge,
+    stages: validReport.stages,
+    architectureGraph: validReport.architectureGraph,
+  };
+  const invalidDimensionScoreReport = {
+    ...validReport,
+    dimensions: {
+      ...validReport.dimensions,
+      agency: { score: 6, note: "Out of range score." },
+    },
   };
   const invalidStageGraphReport = {
     ...validReport,
@@ -398,6 +419,24 @@ test("saved analyses persist per branch for matching workspace revisions and aut
   assert.deepEqual(await badGraphStage.json(), { error: "format" });
 
   outbound.mockResolvedValueOnce(
+    Response.json({
+      choices: [{ message: { content: JSON.stringify(missingDimensionsReport) } }],
+    }),
+  );
+  const missingDimensions = await call(POST, { body: { ...payload, target } });
+  assert.equal(missingDimensions.status, 502);
+  assert.deepEqual(await missingDimensions.json(), { error: "format" });
+
+  outbound.mockResolvedValueOnce(
+    Response.json({
+      choices: [{ message: { content: JSON.stringify(invalidDimensionScoreReport) } }],
+    }),
+  );
+  const badDimensionScore = await call(POST, { body: { ...payload, target } });
+  assert.equal(badDimensionScore.status, 502);
+  assert.deepEqual(await badDimensionScore.json(), { error: "format" });
+
+  outbound.mockResolvedValueOnce(
     Response.json({ choices: [{ message: { content: JSON.stringify(validReport) } }] }),
   );
   const mainSaved = await call(POST, { body: { ...payload, target } });
@@ -473,6 +512,13 @@ test("server anonymizes group, member, former editor, repo, email, phone, and st
   const validReport = {
     effort: "Team effort summary",
     knowledge: "Applied SQL and Docker",
+    dimensions: {
+      agency: { score: 5, note: "Proactively iterated on setup and documentation." },
+      thinking: { score: 4, note: "Weighed schema constraints thoughtfully." },
+      problemSolving: { score: 4, note: "Worked through container wiring step by step." },
+      architecture: { score: 4, note: "Structured system responsibilities clearly." },
+      knowledge: { score: 5, note: "Applied SQL and Docker Compose effectively." },
+    },
     stages: [
       {
         end: 1,

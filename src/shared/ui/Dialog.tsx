@@ -18,6 +18,7 @@ interface DialogProps {
   onDismiss: () => void;
   open?: boolean;
   pending?: boolean;
+  size?: "md" | "lg" | "xl";
   wide?: boolean;
   closeOnBackdropClick?: boolean;
   role?: "alertdialog";
@@ -37,6 +38,7 @@ export function Dialog({
   onDismiss,
   open = true,
   pending = false,
+  size,
   wide = false,
   closeOnBackdropClick = false,
   role,
@@ -73,7 +75,7 @@ export function Dialog({
       aria-describedby={describedBy}
       className={cn(
         "ui-dialog fixed inset-0 m-auto w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] p-0 overflow-hidden open:flex flex-col",
-        wide ? "max-w-2xl" : "max-w-md",
+        size === "xl" ? "max-w-4xl" : size === "lg" || wide ? "max-w-2xl" : "max-w-md",
       )}
       onClick={(event) => {
         if (closeOnBackdropClick && !pending && event.target === ref.current) {

@@ -1,10 +1,8 @@
 import { useI18n } from "@modules/i18n";
-import { Button, FeedbackBanner } from "@shared/ui";
-import { ChevronRight, LoaderCircle } from "lucide-react";
 
 import type { DiffMode } from "../model/diff";
 import type { RepoCommit } from "../model/repository";
-import { RepoDiff } from "./RepoDiff";
+import { CommitDiffFiles } from "./CommitDiffFiles";
 
 export function CommitExpandedDetails({
   commit,
@@ -60,68 +58,17 @@ export function CommitExpandedDetails({
         )}
       </div>
 
-      {isLoadingCommit ? (
-        <div className="flex items-center gap-2 text-xs text-on-muted py-2">
-          <LoaderCircle aria-hidden="true" className="w-4 h-4 animate-spin shrink-0" />
-          <span>{t("common.loading")}</span>
-        </div>
-      ) : (
-        <>
-          {(commit.diffError || !commit.files) && (
-            <FeedbackBanner kind="error" className="text-xs">
-              {t("github.diff.loadFailed")}
-            </FeedbackBanner>
-          )}
-          {!commit.diffError && commit.files?.length === 0 && (
-            <p className="text-xs text-on-muted">{t("github.diff.noFiles")}</p>
-          )}
-          {commit.files?.map((f) => (
-            <details
-              key={f.filename}
-              className="group/file rounded-xl border border-outline-subtle overflow-hidden bg-surface"
-            >
-              <summary className="ui-diff-file-summary">
-                <div className="flex items-center gap-2 min-w-0">
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="w-3.5 h-3.5 text-on-muted shrink-0 transition-transform group-open/file:rotate-90"
-                  />
-                  <span className="text-on-surface truncate">{f.filename}</span>
-                </div>
-                <span className="shrink-0">
-                  <span className="text-success">+{f.additions}</span>{" "}
-                  <span className="text-danger">-{f.deletions}</span>
-                </span>
-              </summary>
-              <div className="border-t border-outline-subtle">
-                {f.patch ? (
-                  <RepoDiff patch={f.patch} mode={diffMode} />
-                ) : (
-                  <p className="p-3 text-xs text-on-muted">{t("github.diff.noPatch")}</p>
-                )}
-              </div>
-            </details>
-          ))}
-          {commit.hasMoreFiles && onLoadMoreCommitFiles && (
-            <div className="pt-1 flex justify-center">
-              <Button
-                variant="outlined"
-                loading={loadingMoreFilesCommitSha === commit.sha}
-                disabled={loadingMoreFilesCommitSha === commit.sha}
-                onClick={() => onLoadMoreCommitFiles(commit.sha)}
-                iconClassName="w-3.5 h-3.5"
-                className="w-full"
-              >
-                <span>
-                  {loadingMoreFilesCommitSha === commit.sha
-                    ? t("common.loading")
-                    : t("github.diff.loadMoreFiles")}
-                </span>
-              </Button>
-            </div>
-          )}
-        </>
-      )}
+      <CommitDiffFiles
+        files={commit.files}
+        diffError={commit.diffError}
+        hasMoreFiles={commit.hasMoreFiles}
+        isLoading={isLoadingCommit}
+        isLoadingMoreFiles={loadingMoreFilesCommitSha === commit.sha}
+        onLoadMoreFiles={
+          onLoadMoreCommitFiles ? () => onLoadMoreCommitFiles(commit.sha) : undefined
+        }
+        diffMode={diffMode}
+      />
     </>
   );
 }

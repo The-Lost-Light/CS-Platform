@@ -1,4 +1,5 @@
 import { useI18n } from "@modules/i18n";
+import type { Project } from "@modules/projects";
 import {
   BranchSelector,
   useBranchPagination,
@@ -20,6 +21,7 @@ import { useAsyncLoad } from "@shared/useAsyncLoad";
 import { RefreshCw, Sparkles } from "lucide-react";
 import { useState } from "react";
 
+import type { AnalysisSubjectIdentity } from "../model/commitAnalysis";
 import { loadPlatformAnalysis } from "../services/commitAnalysis";
 import { AnalysisTimeline } from "./AnalysisTimeline";
 
@@ -46,27 +48,27 @@ function BranchPicker({
 }
 
 export default function CommitAnalysis({
-  projectId,
+  project,
   repository,
   snapshot,
-  dueDate,
+  subjectIdentity,
 }: {
-  projectId: string;
+  project: Project;
   repository: ReturnType<typeof useRepository>;
   snapshot: WorkspaceSnapshot;
-  dueDate: string;
+  subjectIdentity?: AnalysisSubjectIdentity;
 }) {
   const { t } = useI18n();
   const { repoBundle: bundle, isLoadingRepo, repoError, repoUrl } = repository;
-  const loadKey = JSON.stringify([projectId, snapshot.accountId]);
+  const loadKey = JSON.stringify([project.id, snapshot.accountId]);
   const platform = useAsyncLoad(
-    (signal) => loadPlatformAnalysis(projectId, snapshot.accountId, signal),
+    (signal) => loadPlatformAnalysis(project.id, snapshot.accountId, signal),
     { key: loadKey, enabled: Boolean(repoUrl) },
   );
   const provider = platform.data?.provider ?? null;
   const [localAnalyses, setLocalAnalyses] = useState<Record<string, SavedCommitAnalysis>>({});
   const branchKey = bundle
-    ? JSON.stringify([projectId, snapshot.accountId, bundle.selectedBranch])
+    ? JSON.stringify([project.id, snapshot.accountId, bundle.selectedBranch])
     : "";
   const serverSaved = bundle
     ? (platform.data?.analyses.find((entry) => entry.branch === bundle.selectedBranch) ?? null)
@@ -160,14 +162,14 @@ export default function CommitAnalysis({
   return (
     <AnalysisTimeline
       key={JSON.stringify([
-        projectId,
+        project.id,
         snapshot.accountId,
         snapshot.revision,
         bundle.repo.full_name,
         bundle.selectedBranch,
         bundle.commits[0]?.sha,
       ])}
-      projectId={projectId}
+      project={project}
       subjectId={snapshot.accountId}
       workspaceRevision={snapshot.revision}
       bundle={bundle}
@@ -177,10 +179,10 @@ export default function CommitAnalysis({
       onSavedAnalysis={(saved) =>
         setLocalAnalyses((prev) => ({
           ...prev,
-          [JSON.stringify([projectId, snapshot.accountId, saved.branch])]: saved,
+          [JSON.stringify([project.id, snapshot.accountId, saved.branch])]: saved,
         }))
       }
-      dueDate={dueDate}
+      subjectIdentity={subjectIdentity}
       repoControls={repoControls}
       statusNotices={statusNotices}
     />

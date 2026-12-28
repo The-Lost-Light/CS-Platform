@@ -3,6 +3,7 @@
 import { I18nProvider } from "@modules/i18n";
 import { clearCommitDetailsCache } from "@modules/repository";
 import { emptyModel, type PersonalWorkspace } from "@modules/workspace-model";
+import { createAnalysisAnonymizer } from "@shared/analysisApi";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, assert, test, vi } from "vite-plus/test";
@@ -10,8 +11,10 @@ import { afterEach, assert, test, vi } from "vite-plus/test";
 import { shouldAutoSyncRepo } from "../../../src/modules/workspace/hooks/useProjectWorkspace";
 import {
   buildEvidence,
+  collectCommitIdentities,
   commitTimeline,
   parseReport,
+  restoreSavedReport,
   sampleRange,
 } from "../../../src/modules/workspace/model/commitAnalysis";
 import {
@@ -40,10 +43,26 @@ const stage = {
   end: 2,
   title: "Storage",
   work: "Added enrollment",
-  designDoc: "Matches enrollment",
-  c4: "Check database",
+  concepts: ["SQL Schema", "MySQL Trigger"],
 };
-const report = { designDoc: "Plan comparison", c4: "Structure comparison", stages: [stage] };
+const report = {
+  effort: "Incremental development effort",
+  knowledge: "Applied relational modeling and triggers",
+  stages: [stage],
+};
+const legacyReport = {
+  designDoc: "Old doc comparison",
+  c4: "Old c4 comparison",
+  stages: [
+    {
+      end: 2,
+      title: "Storage",
+      work: "Added enrollment",
+      designDoc: "Old",
+      c4: "Old",
+    },
+  ],
+};
 const fixture = createRepoFixture();
 let root: Root | undefined;
 afterEach(() => {
@@ -85,22 +104,57 @@ test("timeline sorts by commit instant, falls back to author time and deduplicat
   );
 });
 
-test("evidence limits long inputs and excludes identities, repository URLs, canvas layout and patches", () => {
+test("evidence includes assignment and repo files, limits long inputs, and anonymizes identities without corrupting course codes", () => {
   const rows = commitTimeline(fixture.commits);
+  const identities = collectCommitIdentities(fixture.commits, {
+    groupName: "第 16 組（貢獻模擬）",
+    repoFullName: "owner/repo",
+    repoOwner: "owner",
+    people: [
+      {
+        displayName: "小安（模擬）",
+        aliases: ["小安（模擬）", "b11902016@ntu.edu.tw"],
+      },
+    ],
+  });
   const data = buildEvidence(
     rows,
-    { ...draft, designDoc: "a".repeat(20000) },
+    {
+      ...draft,
+      designDoc:
+        "第 16 組的小安與 Test Author (tester) 在 https://github.com/owner/repo/pull/1 記錄 B11902016 與 0912-345-678。\nCo-authored-by: Alice <alice@school.edu.tw>\n" +
+        "a".repeat(20000),
+    },
     new Map(fixture.commits.map((commit) => [commit.sha, commit])),
     rows.length,
+    {
+      assignment: {
+        title: "學生選課系統",
+        content: "讓 D01 選修 C01，建立 STUDENT 資料表。",
+      },
+      repoFiles: ["HW4/homework.py", "第16組說明.md"],
+      identities,
+    },
   );
   assert.isTrue(data.shortened);
   assert.lengthOf(data.designDoc, 14001);
+  assert.equal(data.assignment?.title, "學生選課系統");
+  assert.include(data.assignment?.description, "D01");
+  assert.include(data.assignment?.description, "C01");
+  assert.include(data.assignment?.description, "STUDENT");
+  assert.equal(data.repoFiles?.[0], "HW4/homework.py");
+  assert.equal(data.repoFiles?.[1], "[GROUP]說明.md");
   assert.equal(data.commits[0].files?.[0].filename, "index.ts");
   assert.equal(data.c4.nodes[1].parentId, "node-root");
   assert.equal(data.c4.relationships[0].technology, "SQL");
   assert.notMatch(
     JSON.stringify(data),
-    /"x":|patch|Test Author|example.com|owner\/repo|avatar|tester/,
+    /"x":|patch|Test Author|example\.com|owner\/repo|avatar|tester|第\s*16\s*組|小安|alice@school\.edu\.tw|b11902016|B11902016|0912-345-678/,
+  );
+  const anonymizer = createAnalysisAnonymizer(identities);
+  assert.equal(
+    anonymizer.restore("由 [GROUP] 的 [STUDENT_1] 在 [REPO] 完成"),
+    "由 第 16 組（貢獻模擬） 的 小安（模擬） 在 owner/repo 完成",
   );
 });
 
@@ -120,7 +174,6 @@ test("sampled stage boundaries cover all real commits and reject invented or inc
       }),
       rows,
       samples,
-      draft,
     );
   assert.deepEqual(
     parse([36, 120]).stages.flatMap((s) => s.entries),
@@ -129,19 +182,43 @@ test("sampled stage boundaries cover all real commits and reject invented or inc
   for (const ends of [[0], [1], [121], [20, 20, 120], [20, 3, 120], [1.2, 120]]) {
     assert.throws(() => parse(ends), "format");
   }
-  assert.throws(() => parseReport("not JSON", rows, samples, draft), "format");
+  assert.throws(
+    () =>
+      parseReport(
+        JSON.stringify({ ...report, stages: [{ ...stage, end: 120, concepts: "SQL" }] }),
+        rows,
+        samples,
+      ),
+    "format",
+  );
+  assert.throws(() => parseReport("not JSON", rows, samples), "format");
 });
 
-test("absent design references suppress fabricated comparisons while keeping the stage summary", () => {
+test("legacy comparison-only reports are rejected and anonymization scrubs before clipping", () => {
   const rows = commitTimeline(fixture.commits);
-  const result = parseReport(JSON.stringify(report), rows, rows, {
-    ...draft,
-    designDoc: " ",
-    model: emptyModel(),
-  });
-  assert.equal(result.designDoc, "");
-  assert.equal(result.stages[0].c4, "");
-  assert.equal(result.stages[0].work, stage.work);
+  assert.throws(() => parseReport(JSON.stringify(legacyReport), rows, rows), "format");
+  assert.isNull(
+    restoreSavedReport(
+      {
+        workspaceRevision: "rev-1",
+        repo: "owner/repo",
+        branch: "main",
+        headSha: fixture.commits[0].sha,
+        commitCount: rows.length,
+        fileCount: 0,
+        shortened: false,
+        model: "old-model",
+        content: JSON.stringify(legacyReport),
+        analyzedAt: 1,
+      },
+      rows,
+    ),
+  );
+  const boundaryDoc = "x".repeat(13990) + " " + "b11902016@ntu.edu.tw" + " end";
+  const data = buildEvidence(rows, { ...draft, designDoc: boundaryDoc }, new Map(), rows.length);
+  assert.notMatch(data.designDoc, /b11902016|ntu\.edu/);
+  assert.include(data.designDoc, "[EMAIL]");
+  assert.isTrue(data.shortened);
 });
 
 test("timeline sync is deferred, paginates by immutable head and resumes after three pages", async () => {
@@ -192,7 +269,8 @@ test("platform analysis tolerates missing file details and sends both design ref
     new AbortController().signal,
   );
   assert.equal(result.fileCount, 0);
-  assert.equal(result.designDoc, report.designDoc);
+  assert.equal(result.effort, report.effort);
+  assert.equal(result.knowledge, report.knowledge);
   const [url, init] = outgoing.mock.calls.at(-1)!;
   assert.equal(url, "/api/admin/analysis");
   assert.isFalse(new Headers(init?.headers).has("authorization"));
@@ -226,6 +304,8 @@ async function renderWorkspace(
           key={subject + ":" + revision + ":" + keySuffix}
           project={{ ...sampleProjects[1], dueDate: "2026-01-01 07:59" }}
           snapshot={{ accountId: subject, updatedAt: 1, revision, draft }}
+          groupName={readOnly ? "Alice Student" : undefined}
+          subjectEmail={readOnly ? "alice@school.edu.tw" : undefined}
           initialActiveTab="design"
           initialShowHistory={showHistory}
           initialHistoryTab={historyTab}
@@ -261,7 +341,12 @@ test("teacher timeline works without AI and sends reviews only to the configured
     if (isDesignHistoryUrl(url)) return Response.json({ sessions: [], next: null });
     if (isAnalysisUrl(url)) {
       if (init?.method !== "POST") return Response.json({ provider: configured ? provider : null });
-      return Response.json({ content: JSON.stringify({ ...report, designDoc: "<img src=x>" }) });
+      return Response.json({
+        content: JSON.stringify({
+          ...report,
+          effort: "Work by [STUDENT_1] on [REPO] <img src=x>",
+        }),
+      });
     }
     const sha = new URL(
       url instanceof Request ? url.url : url,
@@ -316,13 +401,22 @@ test("teacher timeline works without AI and sends reviews only to the configured
   assert.equal(outbound[0], "/api/admin/analysis");
   assert.isFalse(new Headers(outbound[1]?.headers).has("authorization"));
   assert.ok(typeof outbound[1]?.body === "string");
-  assert.notMatch(outbound[1].body, /apiKey|endpoint|test@example.com|patch/);
-  assert.equal(JSON.parse(outbound[1].body).model, provider.model);
+  const posted = JSON.parse(outbound[1].body);
+  assert.equal(posted.model, provider.model);
+  assert.equal(posted.evidence.assignment.title, sampleProjects[1].title);
+  assert.deepEqual(posted.evidence.repoFiles, ["index.ts"]);
+  assert.notMatch(
+    JSON.stringify(posted.evidence),
+    /apiKey|endpoint|test@example\.com|alice@school\.edu\.tw|Alice Student|Test Author|tester|owner\/repo|patch/,
+  );
+  assert.notMatch(outbound[1].body, /apiKey|endpoint|patch/);
   const panel = document.querySelector("#design-history-panel")!;
-  assert.include(panel.textContent, report.c4);
+  assert.include(panel.textContent, report.knowledge);
+  assert.include(panel.textContent, "Work by Alice Student on owner/repo <img src=x>");
+  assert.include(panel.textContent, "SQL Schema");
+  assert.include(panel.textContent, "MySQL Trigger");
   assert.include(panel.textContent, "Includes commits after the deadline");
   assert.include(panel.querySelector("li > div.flex")?.textContent, "Test Author");
-  assert.include(panel.textContent, "<img src=x>");
   assert.isNull(panel.querySelector("img"));
   assert.equal(
     panel.querySelectorAll("details a[href*='github.com/owner/repo/commit/']").length,
@@ -368,8 +462,9 @@ test("saved analysis renders without calling AI when unchanged and invalidates o
     content: JSON.stringify(report),
     analyzedAt,
   };
-  const updatedReport = { ...report, designDoc: "Freshly re-analyzed comparison" };
+  const updatedReport = { ...report, effort: "Freshly re-analyzed learning journey" };
   let repoData = fixture;
+  let currentSaved = saved;
   const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     if (isDesignHistoryUrl(url)) return Response.json({ sessions: [], next: null });
     if (isAnalysisUrl(url)) {
@@ -379,7 +474,7 @@ test("saved analysis renders without calling AI when unchanged and invalidates o
           analyzedAt: analyzedAt + 60_000,
         });
       }
-      return Response.json({ provider, analyses: [saved] });
+      return Response.json({ provider, analyses: [currentSaved] });
     }
     const sha = new URL(
       url instanceof Request ? url.url : url,
@@ -391,7 +486,7 @@ test("saved analysis renders without calling AI when unchanged and invalidates o
   await renderWorkspace(true, "student", "rev-1");
   assert.isFalse(transport.mock.calls.some(([, init]) => init?.method === "POST"));
   const panel = document.querySelector("#design-history-panel")!;
-  assert.include(panel.textContent, report.designDoc);
+  assert.include(panel.textContent, report.effort);
   assert.include(panel.textContent, "Saved 2026-01-02 08:30.");
   assert.ok(button("Analyze again"));
 
@@ -410,12 +505,12 @@ test("saved analysis renders without calling AI when unchanged and invalidates o
     fileCount: 2,
     shortened: false,
   });
-  assert.include(panel.textContent, updatedReport.designDoc);
+  assert.include(panel.textContent, updatedReport.effort);
 
   await renderWorkspace(true, "student", "rev-2");
   assert.ok(button("Start AI analysis"));
   const invalidatedByRev = document.querySelector("#design-history-panel")!;
-  assert.notInclude(invalidatedByRev.textContent, report.designDoc);
+  assert.notInclude(invalidatedByRev.textContent, report.effort);
   assert.isNull(invalidatedByRev.querySelector("ol"));
 
   const movedFixture = createRepoFixture();
@@ -424,6 +519,12 @@ test("saved analysis renders without calling AI when unchanged and invalidates o
   await renderWorkspace(true, "student", "rev-1", "moved");
   assert.ok(button("Start AI analysis"));
   const invalidatedByHead = document.querySelector("#design-history-panel")!;
-  assert.notInclude(invalidatedByHead.textContent, report.designDoc);
+  assert.notInclude(invalidatedByHead.textContent, report.effort);
   assert.isNull(invalidatedByHead.querySelector("ol"));
+
+  repoData = fixture;
+  currentSaved = { ...saved, content: JSON.stringify(legacyReport) };
+  await renderWorkspace(true, "student", "rev-1", "legacy");
+  assert.ok(button("Start AI analysis"));
+  assert.notInclude(document.querySelector("#design-history-panel")!.textContent, "Old doc");
 });

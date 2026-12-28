@@ -1,13 +1,29 @@
 import { formatTaipeiDateTime } from "@modules/projects";
-import type { RepoCommit, RepoCommitDetails } from "@modules/repository";
+import { parseGitHubRepoUrl, type RepoCommit, type RepoCommitDetails } from "@modules/repository";
 import type { PersonalWorkspace } from "@modules/workspace-model";
 import {
   AnalysisError,
+  createAnalysisAnonymizer,
   MAX_ANALYSIS_COMMITS,
+  MAX_ANALYSIS_REPO_FILES,
   parseRawAnalysisContent,
+  type AnalysisIdentityHints,
   type SavedCommitAnalysis,
 } from "@shared/analysisApi";
 import { isGitCommitSha } from "@shared/githubRepoUrl";
+
+export interface AnalysisSubjectIdentity {
+  groupName?: string;
+  personName?: string;
+  personEmail?: string;
+  memberNames?: readonly string[];
+}
+
+export interface BuildEvidenceOptions {
+  assignment?: { title: string; content: string };
+  repoFiles?: readonly string[];
+  identities?: AnalysisIdentityHints;
+}
 
 export interface TimelineEntry {
   sha: string;
@@ -45,17 +61,63 @@ export function sampleRange<T>(rows: T[], limit: number): T[] {
   );
 }
 
+export function collectCommitIdentities(
+  commits: readonly RepoCommit[],
+  base?: AnalysisIdentityHints,
+): AnalysisIdentityHints {
+  const people = [...(base?.people ?? [])];
+  for (const commit of commits) {
+    const authorName = commit.commit?.author?.name;
+    const authorEmail = commit.commit?.author?.email;
+    const authorLogin = commit.author?.login;
+    if (authorName || authorEmail || authorLogin) {
+      people.push({
+        displayName: authorName || authorLogin || "",
+        aliases: [authorName, authorLogin, authorEmail],
+      });
+    }
+    const committerName = commit.commit?.committer?.name;
+    const committerEmail = commit.commit?.committer?.email;
+    const committerLogin = commit.committer?.login;
+    if (committerName || committerEmail || committerLogin) {
+      people.push({
+        displayName: committerName || committerLogin || "",
+        aliases: [committerName, committerLogin, committerEmail],
+      });
+    }
+  }
+  return { ...base, people };
+}
+
 export function buildEvidence(
   samples: TimelineEntry[],
   draft: PersonalWorkspace,
   details: Map<string, RepoCommitDetails>,
   loadedCount: number,
+  options?: BuildEvidenceOptions,
 ) {
+  const parsedRepo = parseGitHubRepoUrl(draft.repoUrl);
+  const anonymizer = createAnalysisAnonymizer({
+    ...options?.identities,
+    repoFullName: options?.identities?.repoFullName || parsedRepo?.fullKey || null,
+    repoOwner: options?.identities?.repoOwner || parsedRepo?.owner || null,
+    people: [
+      ...(options?.identities?.people ?? []),
+      ...samples.map((entry) => ({
+        displayName: entry.author,
+        aliases: [entry.author],
+      })),
+    ],
+  });
+
   let shortened = false;
   function clip(text: string, length: number) {
     if (text.length <= length) return text;
     shortened = true;
     return text.slice(0, length) + "…";
+  }
+  function clean(text: string, length: number) {
+    return clip(anonymizer.scrub(text), length);
   }
   function withinBudget<T>(items: T[], budget: number) {
     const included = [];
@@ -71,26 +133,42 @@ export function buildEvidence(
   }
 
   const { nodes, relationships } = draft.model;
-  const designDoc = clip(draft.designDoc.trim(), 14000);
+  const designDoc = clean(draft.designDoc.trim(), 14000);
+  const assignmentTitle = options?.assignment?.title.trim() ?? "";
+  const assignmentContent = options?.assignment?.content.trim() ?? "";
+  const assignment =
+    assignmentTitle || assignmentContent
+      ? {
+          title: clean(assignmentTitle, 200),
+          description: clean(assignmentContent, 4000),
+        }
+      : undefined;
+  let repoFiles: string[] | undefined;
+  if (options?.repoFiles) {
+    if (options.repoFiles.length > MAX_ANALYSIS_REPO_FILES) shortened = true;
+    repoFiles = options.repoFiles
+      .slice(0, MAX_ANALYSIS_REPO_FILES)
+      .map((filePath) => clean(filePath, 140));
+  }
   const c4 = {
     nodes: withinBudget(
       nodes.map(({ id, parentId, label, kind, category, technology, description }) => ({
-        id,
-        parentId,
+        id: anonymizer.scrub(id),
+        parentId: parentId === null ? null : anonymizer.scrub(parentId),
         kind,
-        category,
-        label,
-        technology,
-        description: clip(description, 350),
+        category: anonymizer.scrub(category),
+        label: anonymizer.scrub(label),
+        technology: anonymizer.scrub(technology),
+        description: clean(description, 350),
       })),
       18000,
     ),
     relationships: withinBudget(
       relationships.map(({ source, target, label, technology }) => ({
-        source,
-        target,
-        label,
-        technology,
+        source: anonymizer.scrub(source),
+        target: anonymizer.scrub(target),
+        label: anonymizer.scrub(label),
+        technology: anonymizer.scrub(technology),
       })),
       10000,
     ),
@@ -102,37 +180,37 @@ export function buildEvidence(
     return {
       number: i + 1,
       time,
-      message: clip(message, 180),
+      message: clean(message, 180),
       files: files?.slice(0, 8).map(({ filename, status, additions, deletions }) => ({
-        filename: clip(filename, 140),
+        filename: clean(filename, 140),
         status,
         additions,
         deletions,
       })),
     };
   });
-  return {
+  return anonymizer.scrubValue({
     timeZone: "Asia/Taipei",
     loadedCount,
+    ...(assignment ? { assignment } : {}),
+    ...(repoFiles ? { repoFiles } : {}),
     commits,
     designDoc,
     c4,
     shortened,
-  };
+  });
 }
 
-interface Comparison {
-  designDoc: string;
-  c4: string;
-}
-
-interface AnalysisStage extends Comparison {
+interface AnalysisStage {
   title: string;
   work: string;
+  concepts: string[];
   entries: TimelineEntry[];
 }
 
-interface AnalysisReport extends Comparison {
+interface AnalysisReport {
+  effort: string;
+  knowledge: string;
   stages: AnalysisStage[];
 }
 
@@ -148,12 +226,8 @@ export function parseReport(
   content: string,
   rows: TimelineEntry[],
   samples: TimelineEntry[],
-  draft: PersonalWorkspace,
 ): AnalysisReport {
-  const data = parseRawAnalysisContent(content, samples.length, {
-    hasDesignDoc: Boolean(draft.designDoc.trim()),
-    hasC4: draft.model.nodes.length > 0,
-  });
+  const data = parseRawAnalysisContent(content, samples.length);
   let start = 0;
   const stages = data.stages.map((stage) => {
     const last = samples[stage.end - 1];
@@ -164,24 +238,22 @@ export function parseReport(
     return {
       title: stage.title,
       work: stage.work,
+      concepts: stage.concepts,
       entries,
-      designDoc: stage.designDoc,
-      c4: stage.c4,
     };
   });
   if (start !== rows.length) throw new AnalysisError("format");
-  return { stages, designDoc: data.designDoc, c4: data.c4 };
+  return { effort: data.effort, knowledge: data.knowledge, stages };
 }
 
 export function restoreSavedReport(
   saved: SavedCommitAnalysis,
   rows: TimelineEntry[],
-  draft: PersonalWorkspace,
 ): StoredAnalysisReport | null {
   const samples = sampleRange(rows, MAX_ANALYSIS_COMMITS);
   try {
     return {
-      ...parseReport(saved.content, rows, samples, draft),
+      ...parseReport(saved.content, rows, samples),
       shortened: saved.shortened,
       fileCount: saved.fileCount,
       samples,

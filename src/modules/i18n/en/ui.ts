@@ -232,7 +232,7 @@ export default {
   "analysis.setup":
     "AI is not configured. Set AI_API_URL, AI_MODEL and any required AI_API_KEY in the server’s .env and restart it.",
   "analysis.disclosure":
-    "Starting analysis sends up to 120 evenly spaced commit times and messages, sampled file paths and change counts, and the currently saved Design Doc and C4 model to the configured service. Confirm you may share this data. Charges may apply.",
+    "Starting analysis anonymizes names, group labels, emails, student IDs, and repository identifiers before sending the assignment prompt, repository file paths, up to 120 evenly sampled commit times and messages, sampled file change counts, and the saved Design Doc and C4 model to the configured AI service. Confirm you may share this data; charges may apply. Original authors and repository links remain visible on this page.",
   "analysis.noRepo": "This submission has no linked GitHub repository.",
   "analysis.noCommits":
     "No commits are available for this branch. Try switching branches or syncing again.",
@@ -246,14 +246,14 @@ export default {
   "analysis.zone": "Taipei time",
   "analysis.pageError": "Could not load more commits. Retry later or analyze the loaded subset.",
   "analysis.partial": "Earlier commits are available. Analysis covers loaded commits only.",
-  "analysis.noDoc": "No Design Doc to compare.",
-  "analysis.noModel": "No C4 model to compare.",
+  "analysis.noDoc": "No Design Doc saved yet; analysis uses the remaining context.",
+  "analysis.noModel": "No C4 model saved yet; analysis uses the remaining context.",
   "analysis.coverage":
-    "{model} used {count} numbered commit messages, including file changes for {files} commits. The AI did not inspect source code. Expand commits to verify its findings.",
+    "{model} summarized this learning journey from anonymized assignment context, design artifacts, and {count} sampled commits ({files} with file change stats). The AI did not inspect source code; expand each stage to verify original commits.",
   "analysis.savedAt": "Saved {time}.",
   "analysis.shortened": "Some inputs were shortened.",
-  "analysis.doc": "Design Doc comparison",
-  "analysis.c4": "C4 model comparison",
+  "analysis.effort": "Effort & development journey",
+  "analysis.knowledge": "Knowledge learned & applied",
   "analysis.evidence": "View original commits ({count})",
   "analysis.config": "The AI configuration changed or is unavailable. Reload the page.",
   "analysis.connection": "AI request failed. Check the server endpoint, model and input limits.",

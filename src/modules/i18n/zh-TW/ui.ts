@@ -223,7 +223,7 @@ export default {
   "analysis.setup":
     "尚未設定 AI 服務。請在伺服器的 .env 設定 AI_API_URL、AI_MODEL 及服務所需的 AI_API_KEY，重新啟動後即可分析。",
   "analysis.disclosure":
-    "按下分析後，會將已載入的提交時間與訊息（最多均勻抽取 120 筆）、部分變動檔名與增刪統計、目前儲存的設計說明及 C4 模型送至平台設定的服務，可能產生費用。請先確認有權分享這些資料。",
+    "按下分析後，系統會先對姓名、組名、信箱、學號與倉庫識別進行匿名化，再將作業題目、倉庫檔案路徑、最多 120 筆抽樣提交時間與訊息、部分檔案增刪統計，以及目前儲存的設計說明與 C4 模型送至平台設定的 AI 服務（可能產生費用，請先確認有權分享）。本頁仍會正常顯示原始作者與倉庫資訊。",
   "analysis.noRepo": "這份作業尚未連結 GitHub Repo。",
   "analysis.noCommits": "目前分支沒有可用的提交紀錄，可切換分支或重新同步。",
   "analysis.unknown": "時間不明",
@@ -236,14 +236,14 @@ export default {
   "analysis.zone": "台北時間",
   "analysis.pageError": "無法載入更多提交，可稍後重試。目前僅能分析已載入的部分。",
   "analysis.partial": "還有更早的提交。分析範圍限於已載入的紀錄。",
-  "analysis.noDoc": "尚無設計說明可比對。",
-  "analysis.noModel": "尚無 C4 模型可比對。",
+  "analysis.noDoc": "尚未儲存設計說明，分析僅依其餘資料整理。",
+  "analysis.noModel": "尚未儲存 C4 模型，分析僅依其餘資料整理。",
   "analysis.coverage":
-    "{model} 使用 {count} 筆提交訊息（以 # 編號），其中 {files} 筆含檔案變動資料。AI 未讀取原始碼，請展開提交查證。",
+    "{model} 依匿名化後的作業脈絡、設計成品與 {count} 筆抽樣提交（其中 {files} 筆含檔案變更統計）整理學習歷程。AI 未讀取原始碼，請展開各階段查證原始提交。",
   "analysis.savedAt": "已記錄於 {time}。",
   "analysis.shortened": "部分輸入已截短。",
-  "analysis.doc": "設計說明比對",
-  "analysis.c4": "C4 模型比對",
+  "analysis.effort": "投入努力與開發歷程",
+  "analysis.knowledge": "學習與應用的知識",
   "analysis.evidence": "查看 {count} 筆原始提交",
   "analysis.config": "AI 服務設定已變更或無法讀取，請重新載入。",
   "analysis.connection": "AI 請求失敗。請檢查伺服器的 API 網址、模型與輸入長度限制。",

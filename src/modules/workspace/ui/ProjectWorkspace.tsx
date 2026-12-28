@@ -80,6 +80,8 @@ export function ProjectWorkspace({
   onDeadlineLocked,
   onWorkspaceSaved,
   groupName,
+  subjectEmail,
+  subjectMemberNames,
   groupNavigation,
   closeHref,
   onClose,
@@ -101,6 +103,8 @@ export function ProjectWorkspace({
   onDeadlineLocked?: () => void;
   onWorkspaceSaved?: (projectId: string, updatedAt: number, groupId?: string) => void;
   groupName?: string;
+  subjectEmail?: string;
+  subjectMemberNames?: readonly string[];
   groupNavigation?: GroupNavigation;
   closeHref?: string;
   onClose?: () => void;
@@ -332,10 +336,15 @@ export function ProjectWorkspace({
     const analysisSection = (
       <Suspense fallback={<LoadingPanel label={t("common.loading")} />}>
         <LazyCommitAnalysis
-          projectId={project.id}
+          project={project}
           repository={repository}
           snapshot={snapshot}
-          dueDate={project.dueDate}
+          subjectIdentity={{
+            groupName: isGroupProject ? displayGroupName : undefined,
+            personName: !isGroupProject ? displayGroupName : undefined,
+            personEmail: !isGroupProject ? subjectEmail : undefined,
+            memberNames: isGroupProject ? subjectMemberNames : undefined,
+          }}
         />
       </Suspense>
     );

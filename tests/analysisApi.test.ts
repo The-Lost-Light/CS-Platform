@@ -96,6 +96,34 @@ test("analysis rejects inactive accounts, students, foreign origins and invalid 
   assert.equal((await call(POST, { role: "user" })).status, 403);
   assert.equal((await call(POST, { origin: "https://other.example" })).status, 403);
   assert.equal((await call(POST, { body: {} })).status, 400);
+  assert.equal(
+    (
+      await call(POST, {
+        body: {
+          ...payload,
+          evidence: {
+            ...payload.evidence,
+            assignment: { title: "ok", description: 123 },
+          },
+        },
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await call(POST, {
+        body: {
+          ...payload,
+          evidence: {
+            ...payload.evidence,
+            repoFiles: Array.from({ length: 81 }, (_, i) => `f${i}.ts`),
+          },
+        },
+      })
+    ).status,
+    400,
+  );
   assert.equal((await call(POST, { body: "a".repeat(524288) })).status, 413);
   assert.equal((await call(POST, { body: { ...payload, model: "changed" } })).status, 409);
   assert.equal(
@@ -234,6 +262,11 @@ test("saved analyses persist per branch for matching workspace revisions and aut
       VALUES ('rev-1', 'p1', 's1', 100, 0);
   `);
   const validReport = {
+    effort: "Incremental progress across setup and testing",
+    knowledge: "Applied unit testing and structured workflow",
+    stages: [{ end: 1, title: "Init", work: "Wrote tests", concepts: ["Unit Testing"] }],
+  };
+  const legacyReport = {
     designDoc: "Matches design",
     c4: "",
     stages: [{ end: 1, title: "Init", work: "Wrote tests", designDoc: "Aligned", c4: "" }],
@@ -292,6 +325,13 @@ test("saved analyses persist per branch for matching workspace revisions and aut
   });
 
   outbound.mockResolvedValueOnce(
+    Response.json({ choices: [{ message: { content: JSON.stringify(legacyReport) } }] }),
+  );
+  const legacyFormat = await call(POST, { body: { ...payload, target } });
+  assert.equal(legacyFormat.status, 502);
+  assert.deepEqual(await legacyFormat.json(), { error: "format" });
+
+  outbound.mockResolvedValueOnce(
     Response.json({ choices: [{ message: { content: JSON.stringify(validReport) } }] }),
   );
   const mainSaved = await call(POST, { body: { ...payload, target } });
@@ -307,7 +347,7 @@ test("saved analyses persist per branch for matching workspace revisions and aut
   const featureSaved = await call(POST, { body: { ...payload, target: featureTarget } });
   assert.equal(featureSaved.status, 200);
 
-  const updatedReport = { ...validReport, designDoc: "Updated comparison" };
+  const updatedReport = { ...validReport, effort: "Updated learning journey" };
   outbound.mockResolvedValueOnce(
     Response.json({ choices: [{ message: { content: JSON.stringify(updatedReport) } }] }),
   );
@@ -345,4 +385,87 @@ test("saved analyses persist per branch for matching workspace revisions and aut
 
   sqlite.exec("UPDATE course_project SET deleted = 1 WHERE id = 'p1'");
   assert.equal((await call(POST, { body: { ...payload, target } })).status, 404);
+});
+
+test("server anonymizes group, member, former editor, repo, email, phone, and student ID before calling AI", async () => {
+  sqlite.exec(`
+    INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt, deleted)
+      VALUES
+        ('u1', '小安（模擬）', 'xiaoan@school.edu.tw', 0, 1, 1, 0),
+        ('u2', '阿哲', 'azhe@school.edu.tw', 0, 1, 1, 0);
+    INSERT INTO course_group (id, name)
+      VALUES ('g16', '第 16 組（貢獻模擬）');
+    INSERT INTO group_member (user_id, group_id)
+      VALUES ('u1', 'g16');
+    INSERT INTO course_project (id, project_index, data, created_by, created_at, deleted)
+      VALUES ('pg', 1, '{"mode":"group","title":"P"}', 'admin', 1, 0);
+    INSERT INTO design_version (id, project_id, user_id, version, edited_at, checkpoint, editor_id)
+      VALUES ('dv1', 'pg', 'g16', 1, 100, 1, 'u2');
+    INSERT INTO personal_workspace (revision, project_id, user_id, updated_at, history_version)
+      VALUES ('rev-g', 'pg', 'g16', 100, 1);
+  `);
+  const validReport = {
+    effort: "Team effort summary",
+    knowledge: "Applied SQL and Docker",
+    stages: [{ end: 1, title: "Setup", work: "Built schema", concepts: ["Docker Compose"] }],
+  };
+  const outbound = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      Response.json({ choices: [{ message: { content: JSON.stringify(validReport) } }] }),
+    );
+  const res = await call(POST, {
+    body: {
+      ...payload,
+      evidence: {
+        assignment: {
+          title: "選課系統",
+          description: "讓 D01 選修 C01，建立 STUDENT 表。",
+        },
+        repoFiles: ["HW4/homework.py", "第16組說明.md"],
+        commits: [
+          {
+            number: 1,
+            message:
+              "第 16 組由小安與阿哲實作 owner/repo\nCo-authored-by: Alice <alice@school.edu.tw>",
+          },
+        ],
+        designDoc:
+          "參考 https://github.com/owner/repo/pull/1 聯絡 xiaoan@school.edu.tw、azhe@school.edu.tw、0912-345-678、學號 B11902016。",
+        c4: { nodes: [], relationships: [] },
+      },
+      target: {
+        projectId: "pg",
+        subjectId: "g16",
+        workspaceRevision: "rev-g",
+        repo: "owner/repo",
+        branch: "main",
+        headSha: "a".repeat(64),
+        commitCount: 1,
+        fileCount: 0,
+        shortened: false,
+      },
+    },
+  });
+  assert.equal(res.status, 200);
+  const sentBody = outbound.mock.calls[0][1]?.body;
+  assert.ok(typeof sentBody === "string");
+  const sentUser = JSON.parse(sentBody).messages[1].content as string;
+  assert.include(sentUser, "[GROUP]");
+  assert.include(sentUser, "[STUDENT_1]");
+  assert.include(sentUser, "[STUDENT_2]");
+  assert.include(sentUser, "[REPO]");
+  assert.include(sentUser, "[REPO_URL]");
+  assert.include(sentUser, "[EMAIL]");
+  assert.include(sentUser, "[CO_AUTHOR]");
+  assert.include(sentUser, "[PHONE]");
+  assert.include(sentUser, "[STUDENT_ID]");
+  assert.include(sentUser, "D01");
+  assert.include(sentUser, "C01");
+  assert.include(sentUser, "STUDENT");
+  assert.include(sentUser, "HW4/homework.py");
+  assert.notMatch(
+    sentUser,
+    /第\s*16\s*組|小安|阿哲|xiaoan@school\.edu\.tw|azhe@school\.edu\.tw|owner\/repo|Alice|alice@school\.edu\.tw|0912-345-678|B11902016/,
+  );
 });

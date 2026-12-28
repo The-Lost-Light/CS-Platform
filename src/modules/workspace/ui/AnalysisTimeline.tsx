@@ -1,20 +1,25 @@
 import { useI18n, type MessageKey } from "@modules/i18n";
-import { formatTaipeiDateTime, isWorkspaceLate } from "@modules/projects";
+import { formatTaipeiDateTime, isWorkspaceLate, type Project } from "@modules/projects";
 import { COMMITS_PER_PAGE, createLatestRequestRunner, type RepoBundle } from "@modules/repository";
 import type { PersonalWorkspace } from "@modules/workspace-model";
 import {
   AnalysisError,
+  createAnalysisAnonymizer,
   isSavedAnalysisCurrent,
+  type AnalysisAnonymizer,
+  type AnalysisIdentityHints,
   type SavedCommitAnalysis,
 } from "@shared/analysisApi";
 import { isGitCommitSha } from "@shared/githubRepoUrl";
 import { Button, Card, CardHeader, Chip, EmptyState, FeedbackBanner, Panel } from "@shared/ui";
-import { FileText, GitCommitHorizontal, Network, Sparkles } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { Compass, GitCommitHorizontal, GraduationCap, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import {
+  collectCommitIdentities,
   commitTimeline,
   restoreSavedReport,
+  type AnalysisSubjectIdentity,
   type StoredAnalysisReport,
   type TimelineEntry,
 } from "../model/commitAnalysis";
@@ -25,7 +30,7 @@ import {
 } from "../services/commitAnalysis";
 
 interface TimelineProps {
-  projectId: string;
+  project: Project;
   subjectId: string;
   workspaceRevision: string | null;
   bundle: RepoBundle;
@@ -33,14 +38,14 @@ interface TimelineProps {
   provider: PlatformProvider | null;
   savedAnalysis: SavedCommitAnalysis | null;
   onSavedAnalysis?: (saved: SavedCommitAnalysis) => void;
-  dueDate: string;
+  subjectIdentity?: AnalysisSubjectIdentity;
   repoControls: ReactNode;
   statusNotices: ReactNode;
 }
 
 export function AnalysisTimeline(props: TimelineProps) {
-  const { t } = useI18n();
-  const { bundle, draft, savedAnalysis, workspaceRevision } = props;
+  const { t, locale } = useI18n();
+  const { project, bundle, savedAnalysis, workspaceRevision, subjectIdentity } = props;
   const repo = bundle.repo.full_name;
   const head = bundle.commits[0]?.sha;
   const [commits, setCommits] = useState(bundle.commits);
@@ -54,6 +59,45 @@ export function AnalysisTimeline(props: TimelineProps) {
   const [page, setPage] = useState(next);
   const [failed, setFailed] = useState(false);
   const rows = commitTimeline(commits);
+  const identities = useMemo(
+    () =>
+      collectCommitIdentities(commits, {
+        groupName: subjectIdentity?.groupName,
+        repoFullName: repo,
+        repoOwner: bundle.repo.owner?.login ?? repo.split("/")[0],
+        people: [
+          ...(subjectIdentity?.personName || subjectIdentity?.personEmail
+            ? [
+                {
+                  displayName: subjectIdentity.personName,
+                  aliases: [subjectIdentity.personName, subjectIdentity.personEmail],
+                },
+              ]
+            : []),
+          ...(subjectIdentity?.memberNames ?? []).map((name) => ({
+            displayName: name,
+            aliases: [name],
+          })),
+        ],
+      }),
+    [commits, repo, bundle.repo.owner?.login, subjectIdentity],
+  );
+  const anonymizer = useMemo(
+    () =>
+      createAnalysisAnonymizer(identities, {
+        group: locale === "zh-TW" ? "本組" : "the team",
+        person:
+          locale === "zh-TW"
+            ? project.mode === "group"
+              ? "組員"
+              : "學生"
+            : project.mode === "group"
+              ? "team member"
+              : "the student",
+        repo,
+      }),
+    [identities, locale, project.mode, repo],
+  );
   const matchingHeadAnalysis =
     head &&
     isSavedAnalysisCurrent(savedAnalysis, {
@@ -97,7 +141,7 @@ export function AnalysisTimeline(props: TimelineProps) {
   }, [repo, head, activePage]);
   const restoredReport =
     activePage === null && matchingHeadAnalysis && matchingHeadAnalysis.commitCount === rows.length
-      ? restoreSavedReport(matchingHeadAnalysis, rows, draft)
+      ? restoreSavedReport(matchingHeadAnalysis, rows)
       : null;
   if (!rows.length) {
     return (
@@ -118,6 +162,8 @@ export function AnalysisTimeline(props: TimelineProps) {
       key={rows.length}
       {...props}
       rows={rows}
+      identities={identities}
+      anonymizer={anonymizer}
       loading={activePage !== null}
       failed={failed}
       restoredReport={restoredReport}
@@ -127,14 +173,15 @@ export function AnalysisTimeline(props: TimelineProps) {
 }
 
 function Review({
-  projectId,
+  project,
   subjectId,
   workspaceRevision,
   bundle,
   provider,
   draft,
   rows,
-  dueDate,
+  identities,
+  anonymizer,
   loading,
   failed,
   restoredReport,
@@ -144,6 +191,8 @@ function Review({
   statusNotices,
 }: TimelineProps & {
   rows: TimelineEntry[];
+  identities: AnalysisIdentityHints;
+  anonymizer: AnalysisAnonymizer;
   loading: boolean;
   failed: boolean;
   restoredReport: StoredAnalysisReport | null;
@@ -156,19 +205,35 @@ function Review({
   const [report, setReport] = useState<StoredAnalysisReport | null>(null);
   useEffect(() => () => runner.abort(), [runner]);
   const repo = bundle.repo.full_name;
+  const dueDate = project.dueDate;
   const activeReport = report ?? restoredReport;
   const samples = new Map(activeReport?.samples.map((entry, i) => [entry.sha, i + 1]));
   function analyze() {
     if (!provider || busy || loading) return;
     void runner.run(
       (signal) =>
-        analyzeTimeline(repo, rows, draft, provider, locale, signal, {
-          projectId,
-          subjectId,
-          workspaceRevision,
-          branch: bundle.selectedBranch,
-          headSha: bundle.commits[0]?.sha ?? "",
-        }),
+        analyzeTimeline(
+          repo,
+          rows,
+          draft,
+          provider,
+          locale,
+          signal,
+          {
+            projectId: project.id,
+            subjectId,
+            workspaceRevision,
+            branch: bundle.selectedBranch,
+            headSha: bundle.commits[0]?.sha ?? "",
+          },
+          {
+            assignment: { title: project.title, content: project.content },
+            repoFiles: bundle.fileTree
+              .filter((file) => file.type === "blob")
+              .map((file) => file.path),
+            identities,
+          },
+        ),
       {
         onStart: () => {
           setError(null);
@@ -322,20 +387,20 @@ function Review({
             <div className="grid md:grid-cols-2 gap-4">
               <Panel className="p-4 space-y-2">
                 <h3 className="flex items-center gap-2 font-bold text-sm text-primary">
-                  <FileText className="size-4" />
-                  {t("analysis.doc")}
+                  <Compass className="size-4" />
+                  {t("analysis.effort")}
                 </h3>
                 <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
-                  {activeReport.designDoc || t("analysis.noDoc")}
+                  {anonymizer.restore(activeReport.effort)}
                 </p>
               </Panel>
               <Panel className="p-4 space-y-2">
                 <h3 className="flex items-center gap-2 font-bold text-sm text-primary">
-                  <Network className="size-4" />
-                  {t("analysis.c4")}
+                  <GraduationCap className="size-4" />
+                  {t("analysis.knowledge")}
                 </h3>
                 <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
-                  {activeReport.c4 || t("analysis.noModel")}
+                  {anonymizer.restore(activeReport.knowledge)}
                 </p>
               </Panel>
             </div>
@@ -348,7 +413,7 @@ function Review({
                   <span className="absolute -left-[13px] flex items-center justify-center size-6 rounded-full bg-primary text-on-primary text-xs font-bold">
                     {i + 1}
                   </span>
-                  <h3 className="text-base font-bold">{stage.title}</h3>
+                  <h3 className="text-base font-bold">{anonymizer.restore(stage.title)}</h3>
                   <div className="text-xs text-on-muted font-mono">
                     {stage.entries[0].time || t("analysis.unknown")} →{" "}
                     {stage.entries.at(-1)?.time || t("analysis.unknown")}
@@ -367,19 +432,16 @@ function Review({
                       </Chip>
                     )}
                   </div>
-                  <p className="whitespace-pre-line">{stage.work}</p>
-                  {stage.designDoc && (
-                    <p>
-                      <strong className="text-primary">{t("c4.designDoc")} · </strong>
-                      {stage.designDoc}
-                    </p>
+                  {stage.concepts.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {stage.concepts.map((concept) => (
+                        <Chip key={concept} size="sm" variant="primary" className="max-w-full">
+                          {anonymizer.restore(concept)}
+                        </Chip>
+                      ))}
+                    </div>
                   )}
-                  {stage.c4 && (
-                    <p>
-                      <strong className="text-primary">C4 Model · </strong>
-                      {stage.c4}
-                    </p>
-                  )}
+                  <p className="whitespace-pre-line">{anonymizer.restore(stage.work)}</p>
                   <details>
                     <summary className="cursor-pointer py-1 font-semibold text-primary text-xs">
                       {t("analysis.evidence", { count: stage.entries.length })}

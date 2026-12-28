@@ -135,11 +135,15 @@ export function PersonalProject({
   }
 
   let subjectDisplayName: string | undefined;
+  let subjectEmail: string | undefined;
+  let subjectMemberNames: string[] | undefined;
   let groupNavigation: GroupNavigation | undefined;
   if (viewingTarget) {
     if (isGroupProject) {
       const sortedGroups = sortGroupWorkspaces(groupList.groups);
-      subjectDisplayName = sortedGroups.find((group) => group.id === activeView.subjectId)?.name;
+      const activeGroup = sortedGroups.find((group) => group.id === activeView.subjectId);
+      subjectDisplayName = activeGroup?.name;
+      subjectMemberNames = activeGroup?.members.map((member) => member.name);
       const filteredGroups = filterGroupWorkspaces(sortedGroups, {
         search: listSearch,
         status: listStatusFilter,
@@ -164,9 +168,9 @@ export function PersonalProject({
       }
     } else {
       const sortedStudents = sortStudentWorkspaces(studentList.students);
-      subjectDisplayName = sortedStudents.find(
-        (student) => student.id === activeView.subjectId,
-      )?.name;
+      const activeStudent = sortedStudents.find((student) => student.id === activeView.subjectId);
+      subjectDisplayName = activeStudent?.name;
+      subjectEmail = activeStudent?.email;
       const filteredStudents = filterStudentWorkspaces(sortedStudents, {
         search: listSearch,
         status: listStatusFilter,
@@ -249,6 +253,8 @@ export function PersonalProject({
           ? (subjectDisplayName ?? (isGroupProject ? snapshot.groupName : undefined))
           : undefined
       }
+      subjectEmail={viewingTarget && !isGroupProject ? subjectEmail : undefined}
+      subjectMemberNames={viewingTarget && isGroupProject ? subjectMemberNames : undefined}
       groupNavigation={groupNavigation}
       closeHref={
         viewingTarget

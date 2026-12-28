@@ -20,6 +20,7 @@ import {
   buildEvidence,
   parseReport,
   sampleRange,
+  type BuildEvidenceOptions,
   type StoredAnalysisReport,
   type TimelineEntry,
 } from "../model/commitAnalysis";
@@ -139,6 +140,7 @@ export async function analyzeTimeline(
   locale: Locale,
   signal: AbortSignal,
   context?: AnalysisContext,
+  evidenceOptions?: BuildEvidenceOptions,
 ): Promise<StoredAnalysisReport & { savedAnalysis?: SavedCommitAnalysis }> {
   const details = new Map<string, RepoCommitDetails>();
   const samples = sampleRange(rows, MAX_ANALYSIS_COMMITS);
@@ -154,7 +156,7 @@ export async function analyzeTimeline(
     );
   }
   signal.throwIfAborted();
-  const evidence = buildEvidence(samples, draft, details, rows.length);
+  const evidence = buildEvidence(samples, draft, details, rows.length, evidenceOptions);
   const target: CommitAnalysisTarget | undefined =
     context?.projectId &&
     context.subjectId &&
@@ -174,7 +176,7 @@ export async function analyzeTimeline(
         }
       : undefined;
   const { content, analyzedAt } = await complete(provider, evidence, locale, signal, target);
-  const parsed = parseReport(content, rows, samples, draft);
+  const parsed = parseReport(content, rows, samples);
   const savedAnalysis: SavedCommitAnalysis | undefined =
     target && typeof analyzedAt === "number"
       ? {

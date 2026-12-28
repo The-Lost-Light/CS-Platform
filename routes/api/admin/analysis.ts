@@ -3,12 +3,13 @@ import {
   configuredProvider,
   hasAnalysisTargetWorkspace,
   listSavedCommitAnalyses,
+  loadTargetIdentityHints,
   requestCompletion,
   saveCommitAnalysis,
 } from "@server/analysis";
 import {
   AnalysisError,
-  MAX_ANALYSIS_COMMITS,
+  isValidAnalysisEvidence,
   parseCommitAnalysisTarget,
   parseRawAnalysisContent,
   type CommitAnalysisTarget,
@@ -54,19 +55,15 @@ export const POST = defineAdminMutationHandler(async (c) => {
   if (
     !isRecord(body) ||
     (body.locale !== "en" && body.locale !== "zh-TW") ||
-    !isRecord(body.evidence) ||
-    !Array.isArray(body.evidence.commits) ||
-    !body.evidence.commits.length ||
-    body.evidence.commits.length > MAX_ANALYSIS_COMMITS ||
-    typeof body.evidence.designDoc !== "string" ||
-    !isRecord(body.evidence.c4)
+    !isValidAnalysisEvidence(body.evidence)
   )
     return c.json({ error: "invalid" }, 400);
 
   let target: CommitAnalysisTarget | null = null;
   if (body.target !== undefined) {
     target = parseCommitAnalysisTarget(body.target);
-    if (!target || target.commitCount < body.evidence.commits.length) {
+    const commits = body.evidence.commits as unknown[];
+    if (!target || target.commitCount < commits.length) {
       return c.json({ error: "invalid" }, 400);
     }
     if (!(await hasAnalysisTargetWorkspace(target))) {
@@ -78,19 +75,17 @@ export const POST = defineAdminMutationHandler(async (c) => {
   if (body.origin !== provider.origin || body.model !== provider.model)
     return c.json({ error: "config" }, 409);
   try {
+    const identityHints = target ? await loadTargetIdentityHints(target) : undefined;
     const rawContent = await requestCompletion(
       provider,
       body.evidence,
       body.locale,
       c.req.raw.signal,
+      identityHints,
     );
     if (!target) return c.json({ content: rawContent });
-    const content = JSON.stringify(
-      parseRawAnalysisContent(rawContent, body.evidence.commits.length, {
-        hasDesignDoc: Boolean(body.evidence.designDoc.trim()),
-        hasC4: Array.isArray(body.evidence.c4.nodes) && body.evidence.c4.nodes.length > 0,
-      }),
-    );
+    const commits = body.evidence.commits as unknown[];
+    const content = JSON.stringify(parseRawAnalysisContent(rawContent, commits.length));
     const analyzedAt = Date.now();
     const saved = await saveCommitAnalysis(target, provider.model, content, analyzedAt);
     return c.json({ content, ...(saved ? { analyzedAt } : {}) });

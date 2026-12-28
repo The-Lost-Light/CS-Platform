@@ -1,7 +1,16 @@
 import { isGitCommitSha, parseGitHubRepoUrl } from "./githubRepoUrl";
 import { isRecord } from "./isRecord";
 
+export {
+  createAnalysisAnonymizer,
+  type AnalysisAnonymizer,
+  type AnalysisIdentityHints,
+  type AnalysisPersonIdentity,
+  type AnalysisRestoreFallbacks,
+} from "./anonymizeAnalysis";
+
 export const MAX_ANALYSIS_COMMITS = 120;
+export const MAX_ANALYSIS_REPO_FILES = 80;
 
 export class AnalysisError extends Error {
   constructor(
@@ -126,37 +135,74 @@ export function isSavedAnalysisCurrent(
   );
 }
 
-interface RawAnalysisStage {
+export interface RawAnalysisStage {
   end: number;
   title: string;
   work: string;
-  designDoc: string;
-  c4: string;
+  concepts: string[];
 }
 
-interface RawAnalysisReport {
-  designDoc: string;
-  c4: string;
+export interface RawAnalysisReport {
+  effort: string;
+  knowledge: string;
   stages: RawAnalysisStage[];
 }
 
-export function parseRawAnalysisContent(
-  content: string,
-  sampleCount: number,
-  options: { hasDesignDoc: boolean; hasC4: boolean },
-): RawAnalysisReport {
+export function isValidAnalysisEvidence(value: unknown): value is Record<string, unknown> {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.commits) ||
+    !value.commits.length ||
+    value.commits.length > MAX_ANALYSIS_COMMITS ||
+    typeof value.designDoc !== "string" ||
+    !isRecord(value.c4)
+  ) {
+    return false;
+  }
+  if (value.assignment !== undefined) {
+    if (
+      !isRecord(value.assignment) ||
+      typeof value.assignment.title !== "string" ||
+      value.assignment.title.length > 300 ||
+      typeof value.assignment.description !== "string" ||
+      value.assignment.description.length > 5000
+    ) {
+      return false;
+    }
+  }
+  if (value.repoFiles !== undefined) {
+    if (
+      !Array.isArray(value.repoFiles) ||
+      value.repoFiles.length > MAX_ANALYSIS_REPO_FILES ||
+      !value.repoFiles.every((file) => typeof file === "string" && file.length <= 200)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function parseRawAnalysisContent(content: string, sampleCount: number): RawAnalysisReport {
   function invalid(): never {
     throw new AnalysisError("format");
   }
-  function prose(value: unknown) {
-    if (typeof value !== "string" || !value.trim() || value.length > 4000) return invalid();
+  function prose(value: unknown, maxLength = 4000) {
+    if (typeof value !== "string" || !value.trim() || value.length > maxLength) return invalid();
     return value.trim();
   }
-  function comparison(value: Record<string, unknown>) {
-    return {
-      designDoc: options.hasDesignDoc ? prose(value.designDoc) : "",
-      c4: options.hasC4 ? prose(value.c4) : "",
-    };
+  function concepts(value: unknown): string[] {
+    if (!Array.isArray(value)) return invalid();
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of value) {
+      if (typeof item !== "string") return invalid();
+      const trimmed = item.trim();
+      if (trimmed.length > 120) return invalid();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      result.push(trimmed);
+    }
+    return result.slice(0, 5);
   }
   let data: unknown;
   try {
@@ -186,11 +232,15 @@ export function parseRawAnalysisContent(
     prevEnd = stage.end;
     return {
       end: stage.end,
-      title: prose(stage.title),
-      work: prose(stage.work),
-      ...comparison(stage),
+      title: prose(stage.title, 300),
+      work: prose(stage.work, 4000),
+      concepts: concepts(stage.concepts),
     };
   });
   if (prevEnd !== sampleCount) return invalid();
-  return { ...comparison(data), stages };
+  return {
+    effort: prose(data.effort, 4000),
+    knowledge: prose(data.knowledge, 4000),
+    stages,
+  };
 }

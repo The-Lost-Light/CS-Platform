@@ -23,6 +23,7 @@ import { useState } from "react";
 
 import type { AnalysisSubjectIdentity } from "../model/commitAnalysis";
 import { loadPlatformAnalysis } from "../services/commitAnalysis";
+import type { DesignHistorySessions } from "../services/workspaceApi";
 import { AnalysisTimeline } from "./AnalysisTimeline";
 
 function BranchPicker({
@@ -51,11 +52,15 @@ export default function CommitAnalysis({
   project,
   repository,
   snapshot,
+  designSessions,
+  onOpenC4Compare,
   subjectIdentity,
 }: {
   project: Project;
   repository: ReturnType<typeof useRepository>;
   snapshot: WorkspaceSnapshot;
+  designSessions?: DesignHistorySessions | null;
+  onOpenC4Compare?: () => void;
   subjectIdentity?: AnalysisSubjectIdentity;
 }) {
   const { t } = useI18n();
@@ -183,6 +188,8 @@ export default function CommitAnalysis({
         }))
       }
       subjectIdentity={subjectIdentity}
+      designSessions={designSessions}
+      onOpenC4Compare={onOpenC4Compare}
       repoControls={repoControls}
       statusNotices={statusNotices}
     />

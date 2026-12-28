@@ -47,6 +47,11 @@ interface HistoryHeaderSlots {
   rangeBar: ReactNode;
 }
 
+export interface DashboardFooterContext {
+  versions: DesignHistorySessions | null;
+  onSelectTab?: (tab: DesignTab) => void;
+}
+
 type HistoryProps = {
   projectId: string;
   accountId: string;
@@ -55,7 +60,7 @@ type HistoryProps = {
   dueDate?: string;
   onSelectTab?: (tab: DesignTab) => void;
   renderHeader?: (slots: HistoryHeaderSlots) => ReactNode;
-  dashboardFooter?: ReactNode;
+  dashboardFooter?: ReactNode | ((context: DashboardFooterContext) => ReactNode);
 };
 
 function renderHistoryLayout(
@@ -870,12 +875,19 @@ export function DesignHistory(props: HistoryProps) {
         onSelectTab={props.onSelectTab}
       />
     );
+    const footerNode =
+      typeof props.dashboardFooter === "function"
+        ? props.dashboardFooter({
+            versions: result.data ?? null,
+            onSelectTab: props.onSelectTab,
+          })
+        : props.dashboardFooter;
     return renderHistoryLayout(
       props.tab,
-      props.dashboardFooter ? (
+      footerNode ? (
         <div className="space-y-6">
           {historySection}
-          {props.dashboardFooter}
+          {footerNode}
         </div>
       ) : (
         historySection

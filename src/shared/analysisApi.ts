@@ -135,6 +135,34 @@ export function isSavedAnalysisCurrent(
   );
 }
 
+export type RawArchitectureStatus = "matched" | "modified" | "added" | "unimplemented";
+export type RawArchitectureKind = "person" | "system" | "container" | "component" | "code";
+
+export interface RawArchitectureNode {
+  id: string;
+  parentId: string | null;
+  kind: RawArchitectureKind;
+  label: string;
+  technology: string;
+  description: string;
+  status: RawArchitectureStatus;
+  stage: number | null;
+}
+
+export interface RawArchitectureRelationship {
+  source: string;
+  target: string;
+  label: string;
+  technology: string;
+  status: RawArchitectureStatus;
+  stage: number | null;
+}
+
+export interface RawArchitectureGraph {
+  nodes: RawArchitectureNode[];
+  relationships: RawArchitectureRelationship[];
+}
+
 export interface RawAnalysisStage {
   end: number;
   title: string;
@@ -146,6 +174,7 @@ export interface RawAnalysisReport {
   effort: string;
   knowledge: string;
   stages: RawAnalysisStage[];
+  architectureGraph: RawArchitectureGraph;
 }
 
 export function isValidAnalysisEvidence(value: unknown): value is Record<string, unknown> {
@@ -179,6 +208,11 @@ export function isValidAnalysisEvidence(value: unknown): value is Record<string,
       return false;
     }
   }
+  if (value.c4Evolution !== undefined) {
+    if (!isRecord(value.c4Evolution) || JSON.stringify(value.c4Evolution).length > 40_000) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -189,6 +223,104 @@ export function parseRawAnalysisContent(content: string, sampleCount: number): R
   function prose(value: unknown, maxLength = 4000) {
     if (typeof value !== "string" || !value.trim() || value.length > maxLength) return invalid();
     return value.trim();
+  }
+  function optionalString(value: unknown, maxLength: number): string {
+    if (value === undefined || value === null) return "";
+    if (typeof value !== "string") return invalid();
+    const trimmed = value.trim();
+    if (trimmed.length > maxLength) return invalid();
+    return trimmed;
+  }
+  function parseStatus(value: unknown): RawArchitectureStatus {
+    if (
+      value === "matched" ||
+      value === "modified" ||
+      value === "added" ||
+      value === "unimplemented"
+    ) {
+      return value;
+    }
+    if (value === "removed") return "unimplemented";
+    return invalid();
+  }
+  function parseKind(value: unknown): RawArchitectureKind {
+    if (typeof value !== "string") return invalid();
+    const normalized = value.trim().toLowerCase();
+    if (
+      normalized === "person" ||
+      normalized === "system" ||
+      normalized === "container" ||
+      normalized === "component" ||
+      normalized === "code"
+    ) {
+      return normalized;
+    }
+    return invalid();
+  }
+  function parseStage(
+    value: unknown,
+    status: RawArchitectureStatus,
+    stageCount: number,
+  ): number | null {
+    if (status === "unimplemented") {
+      if (value === null || value === undefined || value === 0) return null;
+    }
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > stageCount) {
+      return invalid();
+    }
+    return value;
+  }
+  function parseArchitectureGraph(value: unknown, stageCount: number): RawArchitectureGraph {
+    if (
+      !isRecord(value) ||
+      !Array.isArray(value.nodes) ||
+      !value.nodes.length ||
+      value.nodes.length > 120 ||
+      !Array.isArray(value.relationships) ||
+      value.relationships.length > 200
+    ) {
+      return invalid();
+    }
+    const seenNodeIds = new Set<string>();
+    const nodes: RawArchitectureNode[] = [];
+    for (const rawNode of value.nodes) {
+      if (!isRecord(rawNode)) return invalid();
+      const id = prose(rawNode.id, 128);
+      if (id === "__c4_boundary__") return invalid();
+      if (seenNodeIds.has(id)) continue;
+      seenNodeIds.add(id);
+      const rawParent = optionalString(rawNode.parentId, 128);
+      const parentId = !rawParent || rawParent === id ? null : rawParent;
+      const status = parseStatus(rawNode.status);
+      nodes.push({
+        id,
+        parentId,
+        kind: parseKind(rawNode.kind),
+        label: prose(rawNode.label, 200),
+        technology: optionalString(rawNode.technology, 200),
+        description: optionalString(rawNode.description, 600),
+        status,
+        stage: parseStage(rawNode.stage, status, stageCount),
+      });
+    }
+    if (!nodes.length) return invalid();
+    const relationships: RawArchitectureRelationship[] = [];
+    for (const rawRel of value.relationships) {
+      if (!isRecord(rawRel)) return invalid();
+      const source = prose(rawRel.source, 128);
+      const target = prose(rawRel.target, 128);
+      if (source === target) continue;
+      const status = parseStatus(rawRel.status);
+      relationships.push({
+        source,
+        target,
+        label: prose(rawRel.label, 200),
+        technology: optionalString(rawRel.technology, 200),
+        status,
+        stage: parseStage(rawRel.stage, status, stageCount),
+      });
+    }
+    return { nodes, relationships };
   }
   function concepts(value: unknown): string[] {
     if (!Array.isArray(value)) return invalid();
@@ -242,5 +374,6 @@ export function parseRawAnalysisContent(content: string, sampleCount: number): R
     effort: prose(data.effort, 4000),
     knowledge: prose(data.knowledge, 4000),
     stages,
+    architectureGraph: parseArchitectureGraph(data.architectureGraph, stages.length),
   };
 }

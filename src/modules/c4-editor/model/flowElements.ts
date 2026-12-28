@@ -34,6 +34,7 @@ export function buildFlowElements({
   const visibleIds = new Set(visible.map((node) => node.id));
   const flowNodes: CanvasNode[] = visible.map((node) => {
     const { x, y, width, height } = c4NodeBounds(node);
+    const badge = highlights?.nodeBadges?.get(node.id);
     return {
       id: node.id,
       type: "c4",
@@ -49,6 +50,9 @@ export function buildFlowElements({
         expandable: expandableIds.has(node.id),
         change: highlights?.nodes.get(node.id)?.kind,
         childChanges: highlights?.subtrees?.get(node.id),
+        stageBadge: badge?.label,
+        activeStage: badge?.active,
+        ghost: highlights?.ghostNodeIds?.has(node.id),
       },
     };
   });
@@ -72,11 +76,17 @@ export function buildFlowElements({
   );
   const flowEdges = visibleRelationships.map((edge) => {
     const change = highlights?.relationships.get(edge.id)?.kind;
+    const isGhost = Boolean(highlights?.ghostEdgeIds?.has(edge.id));
+    const isActive = Boolean(highlights?.activeEdgeIds?.has(edge.id));
     const stroke = change
       ? colors[change]
-      : edge.id === edgeId
-        ? "var(--c4-edge-selected)"
-        : "var(--c4-edge)";
+      : isGhost
+        ? "var(--outline)"
+        : edge.id === edgeId
+          ? "var(--c4-edge-selected)"
+          : isActive
+            ? "var(--primary)"
+            : "var(--c4-edge)";
     return {
       ...edge,
       type: "smoothstep",
@@ -90,8 +100,9 @@ export function buildFlowElements({
         color: stroke,
       },
       style: {
-        strokeWidth: change ? 4 : 2,
-        strokeDasharray: change === "removed" ? "8 4" : undefined,
+        strokeWidth: change ? 4 : isActive ? 3.5 : 2,
+        strokeDasharray: change === "removed" ? "8 4" : isGhost ? "6 4" : undefined,
+        opacity: isGhost ? 0.45 : undefined,
         stroke,
       },
       labelStyle: { fontSize: 11, fontWeight: 600, fill: "var(--on-surface)" },

@@ -13,6 +13,9 @@ export type FlowNode = Node<
     expandable: boolean;
     change?: C4Change;
     childChanges?: SubtreeChanges;
+    stageBadge?: string;
+    activeStage?: boolean;
+    ghost?: boolean;
   },
   "c4"
 >;

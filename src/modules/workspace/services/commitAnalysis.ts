@@ -1,11 +1,12 @@
 import type { Locale } from "@modules/i18n";
+import type { ProjectMode } from "@modules/projects";
 import {
   fetchGitHubCommitDetails,
   fetchTimelinePage,
   type RepoCommit,
   type RepoCommitDetails,
 } from "@modules/repository";
-import type { PersonalWorkspace } from "@modules/workspace-model";
+import type { PersonalWorkspace, SessionDocument } from "@modules/workspace-model";
 import {
   AnalysisError,
   isSavedCommitAnalysis,
@@ -18,12 +19,15 @@ import { isRecord } from "@shared/isRecord";
 
 import {
   buildEvidence,
+  getInitialDiagramCandidateVersions,
   parseReport,
   sampleRange,
   type BuildEvidenceOptions,
+  type InitialC4Snapshot,
   type StoredAnalysisReport,
   type TimelineEntry,
 } from "../model/commitAnalysis";
+import { loadDesignVersion } from "./workspaceApi";
 
 const ADMIN_API = "/api/admin/analysis";
 export interface PlatformProvider {
@@ -39,9 +43,35 @@ interface PlatformAnalysisState {
 interface AnalysisContext {
   projectId: string;
   subjectId: string;
+  projectMode?: ProjectMode;
   workspaceRevision: string | null;
   branch: string;
   headSha: string;
+}
+
+export async function loadInitialC4Baseline(
+  projectId: string,
+  subjectId: string,
+  diagramSessions: readonly SessionDocument[],
+  mode: ProjectMode,
+  signal: AbortSignal,
+): Promise<InitialC4Snapshot | null> {
+  for (const version of getInitialDiagramCandidateVersions(diagramSessions)) {
+    signal.throwIfAborted();
+    try {
+      const snapshot = await loadDesignVersion(projectId, subjectId, version, signal, mode);
+      if (snapshot.model.nodes.length > 0) {
+        return {
+          version: snapshot.version,
+          editedAt: snapshot.editedAt,
+          model: snapshot.model,
+        };
+      }
+    } catch {
+      if (signal.aborted) throw signal.reason;
+    }
+  }
+  return null;
 }
 
 export async function loadPlatformAnalysis(
@@ -156,7 +186,29 @@ export async function analyzeTimeline(
     );
   }
   signal.throwIfAborted();
-  const evidence = buildEvidence(samples, draft, details, rows.length, evidenceOptions);
+  let resolvedEvidenceOptions = evidenceOptions;
+  if (
+    evidenceOptions?.c4History &&
+    evidenceOptions.c4History.initialSnapshot === undefined &&
+    evidenceOptions.c4History.diagramSessions?.length &&
+    context?.projectId &&
+    context.subjectId
+  ) {
+    const mode: ProjectMode =
+      context.projectMode ?? (context.subjectId.startsWith("group-") ? "group" : "personal");
+    const initialSnapshot = await loadInitialC4Baseline(
+      context.projectId,
+      context.subjectId,
+      evidenceOptions.c4History.diagramSessions,
+      mode,
+      signal,
+    );
+    resolvedEvidenceOptions = {
+      ...evidenceOptions,
+      c4History: { ...evidenceOptions.c4History, initialSnapshot },
+    };
+  }
+  const evidence = buildEvidence(samples, draft, details, rows.length, resolvedEvidenceOptions);
   const target: CommitAnalysisTarget | undefined =
     context?.projectId &&
     context.subjectId &&

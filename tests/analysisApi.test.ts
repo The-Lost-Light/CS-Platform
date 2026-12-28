@@ -124,6 +124,20 @@ test("analysis rejects inactive accounts, students, foreign origins and invalid 
     ).status,
     400,
   );
+  assert.equal(
+    (
+      await call(POST, {
+        body: {
+          ...payload,
+          evidence: {
+            ...payload.evidence,
+            c4Evolution: "bad",
+          },
+        },
+      })
+    ).status,
+    400,
+  );
   assert.equal((await call(POST, { body: "a".repeat(524288) })).status, 413);
   assert.equal((await call(POST, { body: { ...payload, model: "changed" } })).status, 409);
   assert.equal(
@@ -264,7 +278,41 @@ test("saved analyses persist per branch for matching workspace revisions and aut
   const validReport = {
     effort: "Incremental progress across setup and testing",
     knowledge: "Applied unit testing and structured workflow",
-    stages: [{ end: 1, title: "Init", work: "Wrote tests", concepts: ["Unit Testing"] }],
+    stages: [
+      {
+        end: 1,
+        title: "Init",
+        work: "Wrote tests",
+        concepts: ["Unit Testing"],
+      },
+    ],
+    architectureGraph: {
+      nodes: [
+        {
+          id: "sys",
+          parentId: null,
+          kind: "system",
+          label: "Course System",
+          technology: "",
+          description: "Core assignment system",
+          status: "matched",
+          stage: 1,
+        },
+      ],
+      relationships: [],
+    },
+  };
+  const missingGraphReport = {
+    effort: validReport.effort,
+    knowledge: validReport.knowledge,
+    stages: validReport.stages,
+  };
+  const invalidStageGraphReport = {
+    ...validReport,
+    architectureGraph: {
+      nodes: [{ ...validReport.architectureGraph.nodes[0], stage: 2 }],
+      relationships: [],
+    },
   };
   const legacyReport = {
     designDoc: "Matches design",
@@ -330,6 +378,24 @@ test("saved analyses persist per branch for matching workspace revisions and aut
   const legacyFormat = await call(POST, { body: { ...payload, target } });
   assert.equal(legacyFormat.status, 502);
   assert.deepEqual(await legacyFormat.json(), { error: "format" });
+
+  outbound.mockResolvedValueOnce(
+    Response.json({
+      choices: [{ message: { content: JSON.stringify(missingGraphReport) } }],
+    }),
+  );
+  const missingGraph = await call(POST, { body: { ...payload, target } });
+  assert.equal(missingGraph.status, 502);
+  assert.deepEqual(await missingGraph.json(), { error: "format" });
+
+  outbound.mockResolvedValueOnce(
+    Response.json({
+      choices: [{ message: { content: JSON.stringify(invalidStageGraphReport) } }],
+    }),
+  );
+  const badGraphStage = await call(POST, { body: { ...payload, target } });
+  assert.equal(badGraphStage.status, 502);
+  assert.deepEqual(await badGraphStage.json(), { error: "format" });
 
   outbound.mockResolvedValueOnce(
     Response.json({ choices: [{ message: { content: JSON.stringify(validReport) } }] }),
@@ -407,7 +473,29 @@ test("server anonymizes group, member, former editor, repo, email, phone, and st
   const validReport = {
     effort: "Team effort summary",
     knowledge: "Applied SQL and Docker",
-    stages: [{ end: 1, title: "Setup", work: "Built schema", concepts: ["Docker Compose"] }],
+    stages: [
+      {
+        end: 1,
+        title: "Setup",
+        work: "Built schema",
+        concepts: ["Docker Compose"],
+      },
+    ],
+    architectureGraph: {
+      nodes: [
+        {
+          id: "sys",
+          parentId: null,
+          kind: "system",
+          label: "Course System",
+          technology: "Docker",
+          description: "Main system",
+          status: "matched",
+          stage: 1,
+        },
+      ],
+      relationships: [],
+    },
   };
   const outbound = vi
     .spyOn(globalThis, "fetch")
@@ -423,6 +511,44 @@ test("server anonymizes group, member, former editor, repo, email, phone, and st
           description: "讓 D01 選修 C01，建立 STUDENT 表。",
         },
         repoFiles: ["HW4/homework.py", "第16組說明.md"],
+        c4Evolution: {
+          hasDistinctInitial: true,
+          sessions: [
+            { order: 1, startedAt: "2026-01-01 08:00", endedAt: "2026-01-01 09:00", edits: 2 },
+          ],
+          initial: {
+            version: 1,
+            capturedAt: "2026-01-01 08:00",
+            nodes: [
+              {
+                id: "old",
+                parentId: null,
+                kind: "component",
+                category: "component",
+                label: "小安的舊元件",
+                technology: "",
+                description: "聯絡 xiaoan@school.edu.tw",
+              },
+            ],
+            relationships: [],
+          },
+          changes: {
+            counts: {
+              initialNodes: 1,
+              currentNodes: 0,
+              initialRelationships: 0,
+              currentRelationships: 0,
+              added: 0,
+              modified: 0,
+              removed: 1,
+            },
+            addedNodes: [],
+            removedNodes: ["小安的舊元件 (component)"],
+            modifiedNodes: [],
+            addedRelationships: [],
+            removedRelationships: [],
+          },
+        },
         commits: [
           {
             number: 1,

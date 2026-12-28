@@ -10,17 +10,24 @@ import { afterEach, assert, test, vi } from "vite-plus/test";
 
 import { shouldAutoSyncRepo } from "../../../src/modules/workspace/hooks/useProjectWorkspace";
 import {
+  buildEvolutionArchitecture,
+  projectEvolutionStage,
+} from "../../../src/modules/workspace/model/architectureEvolution";
+import {
   buildEvidence,
   collectCommitIdentities,
   commitTimeline,
+  getInitialDiagramCandidateVersions,
   parseReport,
   restoreSavedReport,
   sampleRange,
+  summarizeC4Baseline,
 } from "../../../src/modules/workspace/model/commitAnalysis";
 import {
   analyzeTimeline,
   loadTimelineBatch,
 } from "../../../src/modules/workspace/services/commitAnalysis";
+import { clearDesignVersionCache } from "../../../src/modules/workspace/services/workspaceApi";
 import type { DesignHistoryTab } from "../../../src/modules/workspace/ui/DesignHistory";
 import { ProjectWorkspace } from "../../../src/modules/workspace/ui/ProjectWorkspace";
 import { sampleC4Nodes } from "../../fixtures/c4Model";
@@ -45,10 +52,63 @@ const stage = {
   work: "Added enrollment",
   concepts: ["SQL Schema", "MySQL Trigger"],
 };
+const architectureGraph = {
+  nodes: [
+    {
+      id: "node-root",
+      parentId: null,
+      kind: "system" as const,
+      label: "node-root",
+      technology: "",
+      description: "Core enrollment system",
+      status: "matched" as const,
+      stage: 1,
+    },
+    {
+      id: "node-api",
+      parentId: "node-root",
+      kind: "container" as const,
+      label: "API Service",
+      technology: "Node.js",
+      description: "Updated with trigger handling",
+      status: "modified" as const,
+      stage: 1,
+    },
+    {
+      id: "node-cache",
+      parentId: null,
+      kind: "container" as const,
+      label: "Query Cache",
+      technology: "Redis",
+      description: "Added during optimization",
+      status: "added" as const,
+      stage: 2,
+    },
+  ],
+  relationships: [
+    {
+      source: "node-root",
+      target: "node-cache",
+      label: "Reads cache",
+      technology: "TCP",
+      status: "added" as const,
+      stage: 2,
+    },
+  ],
+};
 const report = {
   effort: "Incremental development effort",
   knowledge: "Applied relational modeling and triggers",
-  stages: [stage],
+  stages: [
+    { end: 1, title: "Foundation", work: "Built initial services", concepts: ["SQL Schema"] },
+    { ...stage, end: 2 },
+  ],
+  architectureGraph,
+};
+const previousReportWithoutGraph = {
+  effort: report.effort,
+  knowledge: report.knowledge,
+  stages: report.stages,
 };
 const legacyReport = {
   designDoc: "Old doc comparison",
@@ -70,6 +130,7 @@ afterEach(() => {
   root = undefined;
   document.body.replaceChildren();
   clearCommitDetailsCache();
+  clearDesignVersionCache();
   vi.restoreAllMocks();
 });
 
@@ -156,6 +217,80 @@ test("evidence includes assignment and repo files, limits long inputs, and anony
     anonymizer.restore("由 [GROUP] 的 [STUDENT_1] 在 [REPO] 完成"),
     "由 第 16 組（貢獻模擬） 的 小安（模擬） 在 owner/repo 完成",
   );
+  const initialModel = {
+    ...emptyModel(),
+    nodes: [
+      { ...sampleC4Nodes[0], label: "Renamed Root" },
+      {
+        ...sampleC4Nodes[1],
+        id: "node-old",
+        label: "小安的舊模組",
+        description: "Legacy contact xiaoan@school.edu.tw",
+      },
+    ],
+    relationships: [],
+  };
+  const twoSessions = [
+    { firstVersion: 1, version: 1, count: 1, startedAt: 1000, endedAt: 1000 },
+    { firstVersion: 2, version: 3, count: 2, startedAt: 2000, endedAt: 3000 },
+  ];
+  assert.deepEqual(getInitialDiagramCandidateVersions([]), []);
+  assert.deepEqual(
+    getInitialDiagramCandidateVersions([
+      { firstVersion: 1, version: 1, count: 1, startedAt: 1000, endedAt: 1000 },
+    ]),
+    [],
+  );
+  assert.deepEqual(
+    getInitialDiagramCandidateVersions([
+      { firstVersion: 1, version: 4, count: 4, startedAt: 1000, endedAt: 4000 },
+    ]),
+    [1],
+  );
+  assert.deepEqual(getInitialDiagramCandidateVersions(twoSessions), [1]);
+
+  const initialSnapshot = {
+    version: 1,
+    editedAt: Date.UTC(2026, 0, 1, 0, 0),
+    model: initialModel,
+  };
+  const layoutOnlyModel = {
+    ...draft.model,
+    nodes: draft.model.nodes.map((node, index) =>
+      index === 0 ? { ...node, x: node.x + 50 } : node,
+    ),
+  };
+  assert.isFalse(
+    summarizeC4Baseline({ version: 1, editedAt: 1000, model: layoutOnlyModel }, draft.model)
+      .hasDistinctInitial,
+  );
+  const summary = summarizeC4Baseline(initialSnapshot, draft.model);
+  assert.isTrue(summary.hasDistinctInitial);
+  assert.equal(summary.initialVersion, 1);
+  assert.equal(summary.initialNodes, 2);
+  assert.equal(summary.currentNodes, draft.model.nodes.length);
+  assert.isAbove(summary.added, 0);
+  assert.isAbove(summary.modified, 0);
+  assert.equal(summary.removed, 1);
+
+  const c4Evidence = buildEvidence(rows, draft, new Map(), rows.length, {
+    identities: {
+      people: [{ displayName: "小安（模擬）", aliases: ["小安（模擬）", "xiaoan@school.edu.tw"] }],
+    },
+    c4History: {
+      initialSnapshot,
+      diagramSessions: twoSessions,
+    },
+  });
+  const evolution = (c4Evidence as { c4Evolution?: Record<string, unknown> }).c4Evolution as {
+    hasDistinctInitial: boolean;
+    changes: { addedNodes: string[]; removedNodes: string[]; modifiedNodes: string[] };
+  };
+  assert.isTrue(evolution.hasDistinctInitial);
+  assert.isAbove(evolution.changes.addedNodes.length, 0);
+  assert.equal(evolution.changes.removedNodes.length, 1);
+  assert.isAbove(evolution.changes.modifiedNodes.length, 0);
+  assert.notMatch(JSON.stringify(c4Evidence), /小安|xiaoan@school\.edu\.tw/);
 });
 
 test("sampled stage boundaries cover all real commits and reject invented or incomplete ranges", () => {
@@ -171,6 +306,17 @@ test("sampled stage boundaries cover all real commits and reject invented or inc
       JSON.stringify({
         ...report,
         stages: ends.map((end) => ({ ...stage, end })),
+        architectureGraph: {
+          ...architectureGraph,
+          nodes: architectureGraph.nodes.map((node) => ({
+            ...node,
+            stage: Math.min(node.stage ?? 1, ends.length),
+          })),
+          relationships: architectureGraph.relationships.map((rel) => ({
+            ...rel,
+            stage: Math.min(rel.stage ?? 1, ends.length),
+          })),
+        },
       }),
       rows,
       samples,
@@ -214,11 +360,72 @@ test("legacy comparison-only reports are rejected and anonymization scrubs befor
       rows,
     ),
   );
+  assert.isNull(
+    restoreSavedReport(
+      {
+        workspaceRevision: "rev-1",
+        repo: "owner/repo",
+        branch: "main",
+        headSha: fixture.commits[0].sha,
+        commitCount: rows.length,
+        fileCount: 0,
+        shortened: false,
+        model: "old-model",
+        content: JSON.stringify(previousReportWithoutGraph),
+        analyzedAt: 1,
+      },
+      rows,
+    ),
+  );
   const boundaryDoc = "x".repeat(13990) + " " + "b11902016@ntu.edu.tw" + " end";
   const data = buildEvidence(rows, { ...draft, designDoc: boundaryDoc }, new Map(), rows.length);
   assert.notMatch(data.designDoc, /b11902016|ntu\.edu/);
   assert.include(data.designDoc, "[EMAIL]");
   assert.isTrue(data.shortened);
+
+  const baselineForEvo = {
+    ...emptyModel(),
+    nodes: [
+      sampleC4Nodes[0],
+      {
+        ...sampleC4Nodes[1],
+        id: "node-unbuilt",
+        parentId: null,
+        label: "Legacy Portal",
+        x: 500,
+        y: 0,
+      },
+      sampleC4Nodes[3],
+    ],
+    relationships: [],
+  };
+  const evo = buildEvolutionArchitecture(baselineForEvo, architectureGraph, 2);
+  const rootEvo = evo.nodes.find((item) => item.node.id === "node-root")!;
+  const cacheEvo = evo.nodes.find((item) => item.node.id === "node-cache")!;
+  const unbuiltEvo = evo.nodes.find((item) => item.node.id === "node-unbuilt")!;
+  assert.equal(rootEvo.node.x, 0);
+  assert.equal(rootEvo.node.y, 0);
+  assert.equal(cacheEvo.status, "added");
+  assert.isTrue(cacheEvo.node.y > 0 || cacheEvo.node.x !== 0);
+  assert.equal(unbuiltEvo.status, "unimplemented");
+
+  const stage1View = projectEvolutionStage(evo, 1, {
+    showBaseline: true,
+    formatStageBadge: (s) => `Stage ${s}`,
+    pendingLabel: "Initial blueprint",
+  });
+  assert.isFalse(stage1View.model.nodes.some((n) => n.id === "node-cache"));
+  assert.isTrue(stage1View.highlights.ghostNodeIds?.has("node-unbuilt"));
+  assert.equal(stage1View.highlights.subtrees?.get("node-root")?.modified, 1);
+
+  const stage2View = projectEvolutionStage(evo, 2, {
+    showBaseline: true,
+    formatStageBadge: (s) => `Stage ${s}`,
+    pendingLabel: "Initial blueprint",
+  });
+  assert.isTrue(stage2View.model.nodes.some((n) => n.id === "node-cache"));
+  assert.equal(stage2View.highlights.nodes.get("node-cache")?.kind, "added");
+  assert.equal(stage2View.highlights.nodes.get("node-unbuilt")?.kind, "removed");
 });
 
 test("timeline sync is deferred, paginates by immutable head and resumes after three pages", async () => {
@@ -337,8 +544,74 @@ function isDesignHistoryUrl(url: string | URL | Request) {
 test("teacher timeline works without AI and sends reviews only to the configured platform API", async () => {
   const provider = { origin: "https://model.example", model: "my-model" };
   let configured = false;
+  const initialSnapshotModel = {
+    ...emptyModel(),
+    nodes: [
+      sampleC4Nodes[0],
+      {
+        ...sampleC4Nodes[1],
+        id: "node-unbuilt",
+        parentId: null,
+        label: "Legacy Portal",
+        x: 500,
+        y: 0,
+      },
+      sampleC4Nodes[3],
+    ],
+  };
   const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
-    if (isDesignHistoryUrl(url)) return Response.json({ sessions: [], next: null });
+    if (isDesignHistoryUrl(url)) {
+      const parsedUrl = new URL(url instanceof Request ? url.url : url, "https://course.example");
+      if (!configured) return Response.json({ sessions: [], next: null });
+      const versionParam = parsedUrl.searchParams.get("version");
+      if (versionParam === "1") {
+        return Response.json({
+          version: 1,
+          editedAt: Date.UTC(2026, 0, 1, 0, 0),
+          designDoc: "",
+          model: initialSnapshotModel,
+        });
+      }
+      if (versionParam === "2") {
+        return Response.json({
+          version: 2,
+          editedAt: Date.UTC(2026, 0, 1, 1, 0),
+          designDoc: draft.designDoc,
+          model: draft.model,
+        });
+      }
+      return Response.json({
+        sessions: [
+          {
+            editingSession: "s1",
+            startedAt: Date.UTC(2026, 0, 1, 0, 0),
+            endedAt: Date.UTC(2026, 0, 1, 0, 0),
+            readme: null,
+            diagram: {
+              firstVersion: 1,
+              version: 1,
+              count: 1,
+              startedAt: Date.UTC(2026, 0, 1, 0, 0),
+              endedAt: Date.UTC(2026, 0, 1, 0, 0),
+            },
+          },
+          {
+            editingSession: "s2",
+            startedAt: Date.UTC(2026, 0, 1, 1, 0),
+            endedAt: Date.UTC(2026, 0, 1, 1, 0),
+            readme: null,
+            diagram: {
+              firstVersion: 2,
+              version: 2,
+              count: 1,
+              startedAt: Date.UTC(2026, 0, 1, 1, 0),
+              endedAt: Date.UTC(2026, 0, 1, 1, 0),
+            },
+          },
+        ],
+        next: null,
+      });
+    }
     if (isAnalysisUrl(url)) {
       if (init?.method !== "POST") return Response.json({ provider: configured ? provider : null });
       return Response.json({
@@ -394,6 +667,9 @@ test("teacher timeline works without AI and sends reviews only to the configured
   assert.isFalse(transport.mock.calls.some(([, init]) => init?.method === "POST"));
   assert.isNull(document.querySelector("#design-history-panel ol"));
   await act(async () => button("Start AI analysis").click());
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
   assert.isTrue(
     transport.mock.calls.every(([url]) => typeof url === "string" && url.startsWith("/api/")),
   );
@@ -405,6 +681,8 @@ test("teacher timeline works without AI and sends reviews only to the configured
   assert.equal(posted.model, provider.model);
   assert.equal(posted.evidence.assignment.title, sampleProjects[1].title);
   assert.deepEqual(posted.evidence.repoFiles, ["index.ts"]);
+  assert.isTrue(posted.evidence.c4Evolution.hasDistinctInitial);
+  assert.equal(posted.evidence.c4Evolution.initial.version, 1);
   assert.notMatch(
     JSON.stringify(posted.evidence),
     /apiKey|endpoint|test@example\.com|alice@school\.edu\.tw|Alice Student|Test Author|tester|owner\/repo|patch/,
@@ -412,6 +690,8 @@ test("teacher timeline works without AI and sends reviews only to the configured
   assert.notMatch(outbound[1].body, /apiKey|endpoint|patch/);
   const panel = document.querySelector("#design-history-panel")!;
   assert.include(panel.textContent, report.knowledge);
+  assert.include(panel.textContent, "Architecture & initial C4 comparison");
+  assert.include(panel.textContent, "Initial v1 (3 nodes · 0 links) → Current (7 nodes · 1 links)");
   assert.include(panel.textContent, "Work by Alice Student on owner/repo <img src=x>");
   assert.include(panel.textContent, "SQL Schema");
   assert.include(panel.textContent, "MySQL Trigger");
@@ -421,6 +701,55 @@ test("teacher timeline works without AI and sends reviews only to the configured
   assert.equal(
     panel.querySelectorAll("details a[href*='github.com/owner/repo/commit/']").length,
     2,
+  );
+
+  const canvas = panel.querySelector("#analysis-architecture-canvas")!;
+  assert.ok(canvas);
+  assert.include(canvas.textContent, "Query Cache");
+  assert.include(canvas.textContent, "Legacy Portal");
+  assert.equal(
+    canvas.querySelector("[data-change='added']")?.getAttribute("aria-label"),
+    "Query Cache",
+  );
+  assert.equal(
+    canvas.querySelector("[data-change='removed']")?.getAttribute("aria-label"),
+    "Legacy Portal",
+  );
+
+  const stage1Button = [...panel.querySelectorAll("button")].find(
+    (item) => item.getAttribute("aria-label") === "Stage 1",
+  )!;
+  await act(async () => stage1Button.click());
+  const canvasStage1 = panel.querySelector("#analysis-architecture-canvas")!;
+  assert.notInclude(canvasStage1.textContent, "Query Cache");
+  assert.equal(
+    canvasStage1.querySelector("[data-ghost='true']")?.getAttribute("aria-label"),
+    "Legacy Portal",
+  );
+
+  const stage2Button = [...panel.querySelectorAll("button")].find(
+    (item) => item.getAttribute("aria-label") === "Stage 2",
+  )!;
+  await act(async () => stage2Button.click());
+  assert.include(panel.querySelector("#analysis-architecture-canvas")!.textContent, "Query Cache");
+
+  const overlayToggle = button("Initial C4 overlay");
+  await act(async () => overlayToggle.click());
+  assert.notInclude(
+    panel.querySelector("#analysis-architecture-canvas")!.textContent,
+    "Legacy Portal",
+  );
+
+  const archHeading = [...panel.querySelectorAll("h3")].find(
+    (heading) => heading.textContent === "Architecture & initial C4 comparison",
+  )!;
+  const viewDiffButton = [...archHeading.parentElement!.querySelectorAll("button")].find(
+    (item) => item.textContent === "Compare versions",
+  )!;
+  await act(async () => viewDiffButton.click());
+  assert.equal(
+    document.querySelector("#design-tab-diagram")?.getAttribute("aria-selected"),
+    "true",
   );
 });
 

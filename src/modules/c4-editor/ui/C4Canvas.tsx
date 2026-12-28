@@ -36,20 +36,24 @@ function C4Card({ data, selected }: NodeProps<FlowNode>) {
     <div
       aria-label={data.title}
       data-change={data.change}
+      data-ghost={data.ghost ? "true" : undefined}
+      data-active-stage={data.activeStage ? "true" : undefined}
       style={{
         width: "100%",
         height: "100%",
         minHeight: C4_MIN_NODE_HEIGHT,
         backgroundColor: "var(--c4-node-bg)",
-        borderColor: selected
-          ? "var(--primary)"
-          : data.expandable
-            ? "var(--c4-expandable-border)"
-            : "var(--c4-leaf-border)",
+        borderColor:
+          selected || (data.activeStage && !data.change)
+            ? "var(--primary)"
+            : data.expandable
+              ? "var(--c4-expandable-border)"
+              : "var(--c4-leaf-border)",
       }}
       className={cn(
         "c4-node-card",
-        selected ? "ring-4 ring-primary/25 shadow-m3-2" : "hover:shadow-m3-2",
+        data.ghost && "opacity-50 border-dashed",
+        selected || data.activeStage ? "ring-4 ring-primary/25 shadow-m3-2" : "hover:shadow-m3-2",
       )}
     >
       <NodeResizer
@@ -64,9 +68,19 @@ function C4Card({ data, selected }: NodeProps<FlowNode>) {
         className="w-3! h-3! bg-secondary! border-2! border-surface!"
       />
       <div className="min-h-0 overflow-y-auto nowheel">
-        {data.change && (
-          <div className="mb-1">
-            <C4ChangeBadge kind={data.change} />
+        {(data.change || data.stageBadge) && (
+          <div className="mb-1 flex flex-wrap items-center gap-1">
+            {data.change && <C4ChangeBadge kind={data.change} />}
+            {data.stageBadge && (
+              <span
+                className={cn(
+                  "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold",
+                  data.activeStage ? "bg-primary text-on-primary" : "bg-surface-high text-on-muted",
+                )}
+              >
+                {data.stageBadge}
+              </span>
+            )}
           </div>
         )}
         <div className="text-sm font-bold text-on-surface wrap-break-word">{data.title}</div>

@@ -333,22 +333,6 @@ export function ProjectWorkspace({
       </PageHeaderCard>
     );
 
-    const analysisSection = (
-      <Suspense fallback={<LoadingPanel label={t("common.loading")} />}>
-        <LazyCommitAnalysis
-          project={project}
-          repository={repository}
-          snapshot={snapshot}
-          subjectIdentity={{
-            groupName: isGroupProject ? displayGroupName : undefined,
-            personName: !isGroupProject ? displayGroupName : undefined,
-            personEmail: !isGroupProject ? subjectEmail : undefined,
-            memberNames: isGroupProject ? subjectMemberNames : undefined,
-          }}
-        />
-      </Suspense>
-    );
-
     return (
       <PageContainer variant="workspace">
         <Suspense
@@ -374,7 +358,23 @@ export function ProjectWorkspace({
             dueDate={project.dueDate}
             onSelectTab={handleHistoryTabChange}
             renderHeader={renderHistoryHeader}
-            dashboardFooter={analysisSection}
+            dashboardFooter={({ versions, onSelectTab }) => (
+              <Suspense fallback={<LoadingPanel label={t("common.loading")} />}>
+                <LazyCommitAnalysis
+                  project={project}
+                  repository={repository}
+                  snapshot={snapshot}
+                  designSessions={versions}
+                  onOpenC4Compare={onSelectTab ? () => onSelectTab("diagram") : undefined}
+                  subjectIdentity={{
+                    groupName: isGroupProject ? displayGroupName : undefined,
+                    personName: !isGroupProject ? displayGroupName : undefined,
+                    personEmail: !isGroupProject ? subjectEmail : undefined,
+                    memberNames: isGroupProject ? subjectMemberNames : undefined,
+                  }}
+                />
+              </Suspense>
+            )}
           />
         </Suspense>
       </PageContainer>

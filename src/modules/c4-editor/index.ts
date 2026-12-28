@@ -1,5 +1,11 @@
 export { useC4ModelFile } from "./hooks/useC4ModelFile";
-export type { DesignTab, C4Change, SubtreeChanges } from "./model/types";
+export type {
+  DesignTab,
+  C4Change,
+  C4Highlights,
+  C4NodeStageBadge,
+  SubtreeChanges,
+} from "./model/types";
 export { createC4History, reduceC4History } from "./model/modelHistory";
 export type { C4HistoryAction } from "./model/modelHistory";
 export { C4Architect } from "./ui/C4Architect";

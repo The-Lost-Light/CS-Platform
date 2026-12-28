@@ -11,23 +11,31 @@ import {
   type SavedCommitAnalysis,
 } from "@shared/analysisApi";
 import { isGitCommitSha } from "@shared/githubRepoUrl";
-import { Button, Card, CardHeader, Chip, EmptyState, FeedbackBanner, Panel } from "@shared/ui";
+import { Button, Card, CardHeader, Chip, cn, EmptyState, FeedbackBanner, Panel } from "@shared/ui";
+import { useAsyncLoad } from "@shared/useAsyncLoad";
 import { Compass, GitCommitHorizontal, GraduationCap, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import {
   collectCommitIdentities,
   commitTimeline,
+  getInitialDiagramCandidateVersions,
   restoreSavedReport,
+  summarizeC4Baseline,
   type AnalysisSubjectIdentity,
+  type C4BaselineSummary,
+  type InitialC4Snapshot,
   type StoredAnalysisReport,
   type TimelineEntry,
 } from "../model/commitAnalysis";
 import {
   analyzeTimeline,
+  loadInitialC4Baseline,
   loadTimelineBatch,
   type PlatformProvider,
 } from "../services/commitAnalysis";
+import type { DesignHistorySessions } from "../services/workspaceApi";
+import { ArchitectureEvolutionFlow } from "./ArchitectureEvolutionFlow";
 
 interface TimelineProps {
   project: Project;
@@ -39,13 +47,24 @@ interface TimelineProps {
   savedAnalysis: SavedCommitAnalysis | null;
   onSavedAnalysis?: (saved: SavedCommitAnalysis) => void;
   subjectIdentity?: AnalysisSubjectIdentity;
+  designSessions?: DesignHistorySessions | null;
+  onOpenC4Compare?: () => void;
   repoControls: ReactNode;
   statusNotices: ReactNode;
 }
 
 export function AnalysisTimeline(props: TimelineProps) {
   const { t, locale } = useI18n();
-  const { project, bundle, savedAnalysis, workspaceRevision, subjectIdentity } = props;
+  const {
+    project,
+    subjectId,
+    bundle,
+    draft,
+    savedAnalysis,
+    workspaceRevision,
+    subjectIdentity,
+    designSessions,
+  } = props;
   const repo = bundle.repo.full_name;
   const head = bundle.commits[0]?.sha;
   const [commits, setCommits] = useState(bundle.commits);
@@ -59,6 +78,22 @@ export function AnalysisTimeline(props: TimelineProps) {
   const [page, setPage] = useState(next);
   const [failed, setFailed] = useState(false);
   const rows = commitTimeline(commits);
+  const diagramEntries = useMemo(() => designSessions?.diagram ?? [], [designSessions]);
+  const candidateVersions = useMemo(
+    () => getInitialDiagramCandidateVersions(diagramEntries),
+    [diagramEntries],
+  );
+  const initialC4 = useAsyncLoad(
+    (signal) => loadInitialC4Baseline(project.id, subjectId, diagramEntries, project.mode, signal),
+    {
+      key: JSON.stringify([project.id, subjectId, candidateVersions]),
+      enabled: candidateVersions.length > 0,
+    },
+  );
+  const c4Summary = useMemo(
+    () => summarizeC4Baseline(initialC4.data, draft.model),
+    [initialC4.data, draft.model],
+  );
   const identities = useMemo(
     () =>
       collectCommitIdentities(commits, {
@@ -78,9 +113,20 @@ export function AnalysisTimeline(props: TimelineProps) {
             displayName: name,
             aliases: [name],
           })),
+          ...(designSessions?.members ?? []).map((member) => ({
+            displayName: member.name,
+            aliases: [member.name],
+          })),
+          ...(designSessions?.sessions ?? [])
+            .map((session) => session.editor?.name)
+            .filter((name): name is string => Boolean(name))
+            .map((name) => ({
+              displayName: name,
+              aliases: [name],
+            })),
         ],
       }),
-    [commits, repo, bundle.repo.owner?.login, subjectIdentity],
+    [commits, repo, bundle.repo.owner?.login, subjectIdentity, designSessions],
   );
   const anonymizer = useMemo(
     () =>
@@ -164,6 +210,9 @@ export function AnalysisTimeline(props: TimelineProps) {
       rows={rows}
       identities={identities}
       anonymizer={anonymizer}
+      initialC4Snapshot={initialC4.loading ? undefined : (initialC4.data ?? null)}
+      c4Summary={c4Summary}
+      diagramEntries={diagramEntries}
       loading={activePage !== null}
       failed={failed}
       restoredReport={restoredReport}
@@ -182,6 +231,10 @@ function Review({
   rows,
   identities,
   anonymizer,
+  initialC4Snapshot,
+  c4Summary,
+  diagramEntries,
+  onOpenC4Compare,
   loading,
   failed,
   restoredReport,
@@ -193,6 +246,9 @@ function Review({
   rows: TimelineEntry[];
   identities: AnalysisIdentityHints;
   anonymizer: AnalysisAnonymizer;
+  initialC4Snapshot: InitialC4Snapshot | null | undefined;
+  c4Summary: C4BaselineSummary;
+  diagramEntries: DesignHistorySessions["diagram"];
   loading: boolean;
   failed: boolean;
   restoredReport: StoredAnalysisReport | null;
@@ -203,11 +259,25 @@ function Review({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const [report, setReport] = useState<StoredAnalysisReport | null>(null);
+  const [selectedStage, setSelectedStage] = useState<number | null>(null);
   useEffect(() => () => runner.abort(), [runner]);
+  const restoreText = useCallback((text: string) => anonymizer.restore(text), [anonymizer]);
   const repo = bundle.repo.full_name;
   const dueDate = project.dueDate;
   const activeReport = report ?? restoredReport;
+  const effectiveStage = activeReport
+    ? selectedStage && selectedStage <= activeReport.stages.length
+      ? selectedStage
+      : activeReport.stages.length
+    : 1;
+  const baselineModel =
+    c4Summary.hasDistinctInitial && initialC4Snapshot ? initialC4Snapshot.model : draft.model;
   const samples = new Map(activeReport?.samples.map((entry, i) => [entry.sha, i + 1]));
+  const canOpenC4Compare = Boolean(
+    onOpenC4Compare &&
+    (diagramEntries.length > 1 ||
+      (diagramEntries.length === 1 && diagramEntries[0].firstVersion < diagramEntries[0].version)),
+  );
   function analyze() {
     if (!provider || busy || loading) return;
     void runner.run(
@@ -222,6 +292,7 @@ function Review({
           {
             projectId: project.id,
             subjectId,
+            projectMode: project.mode,
             workspaceRevision,
             branch: bundle.selectedBranch,
             headSha: bundle.commits[0]?.sha ?? "",
@@ -232,6 +303,10 @@ function Review({
               .filter((file) => file.type === "blob")
               .map((file) => file.path),
             identities,
+            c4History: {
+              initialSnapshot: initialC4Snapshot,
+              diagramSessions: diagramEntries,
+            },
           },
         ),
       {
@@ -242,6 +317,7 @@ function Review({
         onFinish: () => setBusy(false),
         onSuccess: (result) => {
           setReport(result);
+          setSelectedStage(null);
           if (result.savedAnalysis) onSavedAnalysis?.(result.savedAnalysis);
         },
         onError: (reason) =>
@@ -385,18 +461,18 @@ function Review({
                   t("analysis.savedAt", { time: formatTaipeiDateTime(activeReport.analyzedAt) })}
             </p>
             <div className="grid md:grid-cols-2 gap-4">
-              <Panel className="p-4 space-y-2">
+              <Panel className="p-4 space-y-2 min-w-0">
                 <h3 className="flex items-center gap-2 font-bold text-sm text-primary">
-                  <Compass className="size-4" />
+                  <Compass className="size-4 shrink-0" />
                   {t("analysis.effort")}
                 </h3>
                 <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
                   {anonymizer.restore(activeReport.effort)}
                 </p>
               </Panel>
-              <Panel className="p-4 space-y-2">
+              <Panel className="p-4 space-y-2 min-w-0">
                 <h3 className="flex items-center gap-2 font-bold text-sm text-primary">
-                  <GraduationCap className="size-4" />
+                  <GraduationCap className="size-4 shrink-0" />
                   {t("analysis.knowledge")}
                 </h3>
                 <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
@@ -404,53 +480,115 @@ function Review({
                 </p>
               </Panel>
             </div>
-            <ol className="ml-3 border-l-2 border-primary-outline">
-              {activeReport.stages.map((stage, i) => (
-                <li
-                  key={stage.entries[0].sha}
-                  className="relative pl-6 pb-7 last:pb-0 space-y-2 text-sm leading-relaxed wrap-anywhere"
-                >
-                  <span className="absolute -left-[13px] flex items-center justify-center size-6 rounded-full bg-primary text-on-primary text-xs font-bold">
-                    {i + 1}
-                  </span>
-                  <h3 className="text-base font-bold">{anonymizer.restore(stage.title)}</h3>
-                  <div className="text-xs text-on-muted font-mono">
-                    {stage.entries[0].time || t("analysis.unknown")} →{" "}
-                    {stage.entries.at(-1)?.time || t("analysis.unknown")}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {[...new Set(stage.entries.map((entry) => entry.author).filter(Boolean))].map(
-                      (author) => (
-                        <Chip key={author} size="sm" variant="neutral" className="max-w-full">
-                          <bdi>{author}</bdi>
-                        </Chip>
-                      ),
-                    )}
-                    {stage.entries.some((entry) => isWorkspaceLate(dueDate, entry.timestamp)) && (
-                      <Chip size="sm" variant="warning">
-                        {t("analysis.lateStage")}
-                      </Chip>
-                    )}
-                  </div>
-                  {stage.concepts.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {stage.concepts.map((concept) => (
-                        <Chip key={concept} size="sm" variant="primary" className="max-w-full">
-                          {anonymizer.restore(concept)}
-                        </Chip>
-                      ))}
-                    </div>
-                  )}
-                  <p className="whitespace-pre-line">{anonymizer.restore(stage.work)}</p>
-                  <details>
-                    <summary className="cursor-pointer py-1 font-semibold text-primary text-xs">
-                      {t("analysis.evidence", { count: stage.entries.length })}
-                    </summary>
-                    <div className="pt-2">{entries(stage.entries)}</div>
-                  </details>
-                </li>
-              ))}
-            </ol>
+            <div className="grid lg:grid-cols-12 gap-5 items-start">
+              <div className="lg:col-span-7 lg:sticky lg:top-4 min-w-0">
+                <ArchitectureEvolutionFlow
+                  baselineModel={baselineModel}
+                  c4Summary={c4Summary}
+                  graph={activeReport.architectureGraph}
+                  stageTitles={activeReport.stages.map((stage) => anonymizer.restore(stage.title))}
+                  selectedStage={effectiveStage}
+                  onSelectStage={setSelectedStage}
+                  onOpenC4Compare={canOpenC4Compare ? onOpenC4Compare : undefined}
+                  restoreText={restoreText}
+                />
+              </div>
+              <div className="lg:col-span-5 min-w-0">
+                <ol className="ml-3 border-l-2 border-primary-outline">
+                  {activeReport.stages.map((stage, i) => {
+                    const stageNumber = i + 1;
+                    const isSelected = stageNumber === effectiveStage;
+                    return (
+                      <li
+                        key={stage.entries[0].sha}
+                        data-active-stage={isSelected ? "true" : undefined}
+                        onClick={(event) => {
+                          if (
+                            event.target instanceof Element &&
+                            event.target.closest("a, button, summary, details")
+                          ) {
+                            return;
+                          }
+                          setSelectedStage(stageNumber);
+                        }}
+                        className={cn(
+                          "relative cursor-pointer pl-6 pb-7 last:pb-0 space-y-2 text-sm leading-relaxed wrap-anywhere transition-colors",
+                          isSelected && "text-on-surface",
+                        )}
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={isSelected}
+                          aria-label={t("analysis.stageBadge", { stage: stageNumber })}
+                          onClick={() => setSelectedStage(stageNumber)}
+                          className={cn(
+                            "absolute -left-[13px] flex items-center justify-center size-6 rounded-full text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                            isSelected
+                              ? "bg-primary text-on-primary ring-4 ring-primary/20 shadow-m3-1"
+                              : "border-2 border-primary-outline bg-surface-solid text-primary hover:bg-primary-container",
+                          )}
+                        >
+                          {stageNumber}
+                        </button>
+                        <h3 className="text-base font-bold">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedStage(stageNumber)}
+                            className={cn(
+                              "text-left transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded",
+                              isSelected ? "text-primary" : "text-on-surface",
+                            )}
+                          >
+                            {anonymizer.restore(stage.title)}
+                          </button>
+                        </h3>
+                        <div className="text-xs text-on-muted font-mono">
+                          {stage.entries[0].time || t("analysis.unknown")} →{" "}
+                          {stage.entries.at(-1)?.time || t("analysis.unknown")}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {[
+                            ...new Set(stage.entries.map((entry) => entry.author).filter(Boolean)),
+                          ].map((author) => (
+                            <Chip key={author} size="sm" variant="neutral" className="max-w-full">
+                              <bdi>{author}</bdi>
+                            </Chip>
+                          ))}
+                          {stage.entries.some((entry) =>
+                            isWorkspaceLate(dueDate, entry.timestamp),
+                          ) && (
+                            <Chip size="sm" variant="warning">
+                              {t("analysis.lateStage")}
+                            </Chip>
+                          )}
+                        </div>
+                        {stage.concepts.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {stage.concepts.map((concept) => (
+                              <Chip
+                                key={concept}
+                                size="sm"
+                                variant="primary"
+                                className="max-w-full"
+                              >
+                                {anonymizer.restore(concept)}
+                              </Chip>
+                            ))}
+                          </div>
+                        )}
+                        <p className="whitespace-pre-line">{anonymizer.restore(stage.work)}</p>
+                        <details>
+                          <summary className="cursor-pointer py-1 font-semibold text-primary text-xs">
+                            {t("analysis.evidence", { count: stage.entries.length })}
+                          </summary>
+                          <div className="pt-2">{entries(stage.entries)}</div>
+                        </details>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            </div>
           </>
         )}
       </div>

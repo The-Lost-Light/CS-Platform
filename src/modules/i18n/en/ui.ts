@@ -232,7 +232,7 @@ export default {
   "analysis.setup":
     "AI is not configured. Set AI_API_URL, AI_MODEL and any required AI_API_KEY in the server’s .env and restart it.",
   "analysis.disclosure":
-    "Starting analysis anonymizes names, group labels, emails, student IDs, and repository identifiers before sending the assignment prompt, repository file paths, up to 120 evenly sampled commit times and messages, sampled file change counts, and the saved Design Doc and C4 model to the configured AI service. Confirm you may share this data; charges may apply. Original authors and repository links remain visible on this page.",
+    "Starting analysis anonymizes names, group labels, emails, student IDs, and repository identifiers before sending the assignment prompt, repository file paths, up to 120 evenly sampled commit times and messages, sampled file change counts, the saved Design Doc, and the initial and current C4 models to the configured AI service. Confirm you may share this data; charges may apply. Original authors and repository links remain visible on this page.",
   "analysis.noRepo": "This submission has no linked GitHub repository.",
   "analysis.noCommits":
     "No commits are available for this branch. Try switching branches or syncing again.",
@@ -254,6 +254,21 @@ export default {
   "analysis.shortened": "Some inputs were shortened.",
   "analysis.effort": "Effort & development journey",
   "analysis.knowledge": "Knowledge learned & applied",
+  "analysis.architecture": "Architecture & initial C4 comparison",
+  "analysis.showBaseline": "Initial C4 overlay",
+  "analysis.stageBadge": "Stage {stage}",
+  "analysis.stageProgress": "Stage {stage} / {total} · {title}",
+  "analysis.prevStage": "Previous stage",
+  "analysis.nextStage": "Next stage",
+  "analysis.pendingNode": "Initial blueprint",
+  "analysis.legendMatched": "Matches initial C4",
+  "analysis.legendAdded": "Added in code",
+  "analysis.legendModified": "Evolved from initial",
+  "analysis.legendUnimplemented": "Unbuilt initial C4",
+  "analysis.noBaselineHint": "No saved C4 model — diagram inferred from code across stages.",
+  "analysis.c4BaselineRange":
+    "Initial v{version} ({initialNodes} nodes · {initialEdges} links) → Current ({currentNodes} nodes · {currentEdges} links)",
+  "analysis.c4SingleBaseline": "Single C4 blueprint ({nodes} nodes · {edges} links)",
   "analysis.evidence": "View original commits ({count})",
   "analysis.config": "The AI configuration changed or is unavailable. Reload the page.",
   "analysis.connection": "AI request failed. Check the server endpoint, model and input limits.",

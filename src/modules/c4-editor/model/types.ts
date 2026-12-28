@@ -13,10 +13,18 @@ export interface SubtreeChanges {
   modified: number;
   removed: number;
 }
+export interface C4NodeStageBadge {
+  label: string;
+  active?: boolean;
+}
 export interface C4Highlights {
   nodes: ReadonlyMap<string, { kind: C4Change }>;
   relationships: ReadonlyMap<string, { kind: C4Change }>;
   subtrees?: ReadonlyMap<string, SubtreeChanges>;
+  nodeBadges?: ReadonlyMap<string, C4NodeStageBadge>;
+  ghostNodeIds?: ReadonlySet<string>;
+  activeEdgeIds?: ReadonlySet<string>;
+  ghostEdgeIds?: ReadonlySet<string>;
 }
 
 export type C4ArchitectProps = {

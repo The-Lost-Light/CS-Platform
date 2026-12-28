@@ -1,6 +1,7 @@
+import type { C4File, C4Node } from "@modules/c4-model";
 import { formatTaipeiDateTime } from "@modules/projects";
 import { parseGitHubRepoUrl, type RepoCommit, type RepoCommitDetails } from "@modules/repository";
-import type { PersonalWorkspace } from "@modules/workspace-model";
+import type { PersonalWorkspace, SessionDocument } from "@modules/workspace-model";
 import {
   AnalysisError,
   createAnalysisAnonymizer,
@@ -8,9 +9,12 @@ import {
   MAX_ANALYSIS_REPO_FILES,
   parseRawAnalysisContent,
   type AnalysisIdentityHints,
+  type RawArchitectureGraph,
   type SavedCommitAnalysis,
 } from "@shared/analysisApi";
 import { isGitCommitSha } from "@shared/githubRepoUrl";
+
+import { compareC4 } from "./c4Diff";
 
 export interface AnalysisSubjectIdentity {
   groupName?: string;
@@ -19,10 +23,107 @@ export interface AnalysisSubjectIdentity {
   memberNames?: readonly string[];
 }
 
+export interface InitialC4Snapshot {
+  version: number;
+  editedAt: number;
+  model: C4File;
+}
+
+export interface C4BaselineSummary {
+  hasDistinctInitial: boolean;
+  initialVersion: number | null;
+  initialCapturedAt: string;
+  initialNodes: number;
+  initialEdges: number;
+  currentNodes: number;
+  currentEdges: number;
+  added: number;
+  modified: number;
+  removed: number;
+}
+
+export interface C4HistoryContext {
+  initialSnapshot?: InitialC4Snapshot | null;
+  diagramSessions?: readonly SessionDocument[];
+}
+
 export interface BuildEvidenceOptions {
   assignment?: { title: string; content: string };
   repoFiles?: readonly string[];
   identities?: AnalysisIdentityHints;
+  c4History?: C4HistoryContext;
+}
+
+export function getInitialDiagramCandidateVersions(
+  diagramSessions: readonly SessionDocument[],
+): number[] {
+  if (!diagramSessions.length) return [];
+  const first = diagramSessions[0];
+  if (diagramSessions.length === 1) {
+    return first.firstVersion > 0 && first.firstVersion < first.version ? [first.firstVersion] : [];
+  }
+  const latestVersion = diagramSessions[diagramSessions.length - 1].version;
+  const raw = [
+    first.version,
+    ...(first.firstVersion > 0 && first.firstVersion < first.version ? [first.firstVersion] : []),
+    ...diagramSessions.slice(1, 3).map((session) => session.version),
+  ];
+  const seen = new Set<number>();
+  const candidates: number[] = [];
+  for (const version of raw) {
+    if (version <= 0 || version === latestVersion || seen.has(version)) continue;
+    seen.add(version);
+    candidates.push(version);
+    if (candidates.length >= 3) break;
+  }
+  return candidates;
+}
+
+function countByKind<T extends { kind: string }>(items: Map<string, T>, kind: string): number {
+  let count = 0;
+  for (const item of items.values()) {
+    if (item.kind === kind) count++;
+  }
+  return count;
+}
+
+export function summarizeC4Baseline(
+  initialSnapshot: InitialC4Snapshot | null | undefined,
+  currentModel: C4File,
+): C4BaselineSummary {
+  const diff =
+    initialSnapshot && initialSnapshot.model.nodes.length > 0
+      ? compareC4(initialSnapshot.model, currentModel)
+      : null;
+  const hasDistinctInitial = Boolean(diff && !diff.identical && !diff.layoutOnly);
+  if (!hasDistinctInitial || !diff || !initialSnapshot) {
+    return {
+      hasDistinctInitial: false,
+      initialVersion: null,
+      initialCapturedAt: "",
+      initialNodes: 0,
+      initialEdges: 0,
+      currentNodes: currentModel.nodes.length,
+      currentEdges: currentModel.relationships.length,
+      added: 0,
+      modified: 0,
+      removed: 0,
+    };
+  }
+  return {
+    hasDistinctInitial: true,
+    initialVersion: initialSnapshot.version,
+    initialCapturedAt: formatTaipeiDateTime(initialSnapshot.editedAt),
+    initialNodes: initialSnapshot.model.nodes.length,
+    initialEdges: initialSnapshot.model.relationships.length,
+    currentNodes: currentModel.nodes.length,
+    currentEdges: currentModel.relationships.length,
+    added: countByKind(diff.right.nodes, "added") + countByKind(diff.right.relationships, "added"),
+    modified:
+      countByKind(diff.right.nodes, "modified") + countByKind(diff.right.relationships, "modified"),
+    removed:
+      countByKind(diff.left.nodes, "removed") + countByKind(diff.left.relationships, "removed"),
+  };
 }
 
 export interface TimelineEntry {
@@ -173,6 +274,123 @@ export function buildEvidence(
       10000,
     ),
   };
+  let c4Evolution: Record<string, unknown> | undefined;
+  if (options?.c4History !== undefined) {
+    const { initialSnapshot, diagramSessions = [] } = options.c4History;
+    const summary = summarizeC4Baseline(initialSnapshot, draft.model);
+    const sessions = sampleRange([...diagramSessions], 12).map((session, idx) => ({
+      order: idx + 1,
+      startedAt: formatTaipeiDateTime(session.startedAt),
+      endedAt: formatTaipeiDateTime(session.endedAt),
+      edits: session.count,
+    }));
+    if (summary.hasDistinctInitial && initialSnapshot) {
+      const diff = compareC4(initialSnapshot.model, draft.model);
+      const beforeById = new Map<string, C4Node>(
+        initialSnapshot.model.nodes.map((node) => [node.id, node]),
+      );
+      const afterById = new Map<string, C4Node>(nodes.map((node) => [node.id, node]));
+      const beforeRelById = new Map(
+        initialSnapshot.model.relationships.map((rel) => [rel.id, rel]),
+      );
+      const afterRelById = new Map(relationships.map((rel) => [rel.id, rel]));
+      const labelOf = (map: Map<string, C4Node>, id: string) =>
+        clean(map.get(id)?.label || id, 120);
+
+      const addedNodes: string[] = [];
+      const modifiedNodes: string[] = [];
+      for (const [id, change] of diff.right.nodes) {
+        const after = afterById.get(id);
+        if (!after) continue;
+        if (change.kind === "added" && addedNodes.length < 25) {
+          addedNodes.push(`${clean(after.label || id, 120)} (${after.kind})`);
+        } else if (change.kind === "modified" && modifiedNodes.length < 25) {
+          const before = beforeById.get(id);
+          const beforeLabel = clean(before?.label || id, 120);
+          const afterLabel = clean(after.label || id, 120);
+          const title = beforeLabel === afterLabel ? afterLabel : `${beforeLabel} -> ${afterLabel}`;
+          modifiedNodes.push(`${title} [${change.fields.map((f) => f.field).join(", ")}]`);
+        }
+      }
+      const removedNodes: string[] = [];
+      for (const [id, change] of diff.left.nodes) {
+        const before = beforeById.get(id);
+        if (change.kind === "removed" && before && removedNodes.length < 25) {
+          removedNodes.push(`${clean(before.label || id, 120)} (${before.kind})`);
+        }
+      }
+      const addedRelationships: string[] = [];
+      for (const [id, change] of diff.right.relationships) {
+        const rel = afterRelById.get(id);
+        if (change.kind === "added" && rel && addedRelationships.length < 20) {
+          addedRelationships.push(
+            `${labelOf(afterById, rel.source)} -> ${labelOf(afterById, rel.target)}: ${clean(rel.label, 120)}`,
+          );
+        }
+      }
+      const removedRelationships: string[] = [];
+      for (const [id, change] of diff.left.relationships) {
+        const rel = beforeRelById.get(id);
+        if (change.kind === "removed" && rel && removedRelationships.length < 20) {
+          removedRelationships.push(
+            `${labelOf(beforeById, rel.source)} -> ${labelOf(beforeById, rel.target)}: ${clean(rel.label, 120)}`,
+          );
+        }
+      }
+      c4Evolution = {
+        hasDistinctInitial: true,
+        sessions,
+        initial: {
+          version: initialSnapshot.version,
+          capturedAt: summary.initialCapturedAt,
+          nodes: withinBudget(
+            initialSnapshot.model.nodes.map(
+              ({ id, parentId, label, kind, category, technology, description }) => ({
+                id: anonymizer.scrub(id),
+                parentId: parentId === null ? null : anonymizer.scrub(parentId),
+                kind,
+                category: anonymizer.scrub(category),
+                label: anonymizer.scrub(label),
+                technology: anonymizer.scrub(technology),
+                description: clean(description, 220),
+              }),
+            ),
+            10000,
+          ),
+          relationships: withinBudget(
+            initialSnapshot.model.relationships.map(({ source, target, label, technology }) => ({
+              source: anonymizer.scrub(source),
+              target: anonymizer.scrub(target),
+              label: anonymizer.scrub(label),
+              technology: anonymizer.scrub(technology),
+            })),
+            6000,
+          ),
+        },
+        changes: {
+          counts: {
+            initialNodes: summary.initialNodes,
+            currentNodes: summary.currentNodes,
+            initialRelationships: summary.initialEdges,
+            currentRelationships: summary.currentEdges,
+            added: summary.added,
+            modified: summary.modified,
+            removed: summary.removed,
+          },
+          addedNodes,
+          removedNodes,
+          modifiedNodes,
+          addedRelationships,
+          removedRelationships,
+        },
+      };
+    } else {
+      c4Evolution = {
+        hasDistinctInitial: false,
+        sessions,
+      };
+    }
+  }
   const commits = samples.map(({ sha, time, message }, i) => {
     const data = details.get(sha);
     const files = data?.files;
@@ -194,6 +412,7 @@ export function buildEvidence(
     loadedCount,
     ...(assignment ? { assignment } : {}),
     ...(repoFiles ? { repoFiles } : {}),
+    ...(c4Evolution ? { c4Evolution } : {}),
     commits,
     designDoc,
     c4,
@@ -212,6 +431,7 @@ interface AnalysisReport {
   effort: string;
   knowledge: string;
   stages: AnalysisStage[];
+  architectureGraph: RawArchitectureGraph;
 }
 
 export interface StoredAnalysisReport extends AnalysisReport {
@@ -243,7 +463,12 @@ export function parseReport(
     };
   });
   if (start !== rows.length) throw new AnalysisError("format");
-  return { effort: data.effort, knowledge: data.knowledge, stages };
+  return {
+    effort: data.effort,
+    knowledge: data.knowledge,
+    stages,
+    architectureGraph: data.architectureGraph,
+  };
 }
 
 export function restoreSavedReport(

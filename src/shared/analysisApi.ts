@@ -163,23 +163,6 @@ export interface RawArchitectureGraph {
   relationships: RawArchitectureRelationship[];
 }
 
-export const RADAR_DIMENSION_KEYS = [
-  "agency",
-  "thinking",
-  "problemSolving",
-  "architecture",
-  "knowledge",
-] as const;
-export type RadarDimensionKey = (typeof RADAR_DIMENSION_KEYS)[number];
-export const RADAR_MAX_SCORE = 5;
-
-export interface RawRadarDimension {
-  score: number;
-  note: string;
-}
-
-export type RawRadarDimensions = Record<RadarDimensionKey, RawRadarDimension>;
-
 export interface RawAnalysisStage {
   end: number;
   title: string;
@@ -190,7 +173,6 @@ export interface RawAnalysisStage {
 export interface RawAnalysisReport {
   effort: string;
   knowledge: string;
-  dimensions: RawRadarDimensions;
   stages: RawAnalysisStage[];
   architectureGraph: RawArchitectureGraph;
 }
@@ -340,21 +322,6 @@ export function parseRawAnalysisContent(content: string, sampleCount: number): R
     }
     return { nodes, relationships };
   }
-  function parseDimensions(value: unknown): RawRadarDimensions {
-    if (!isRecord(value)) return invalid();
-    const result = {} as RawRadarDimensions;
-    for (const key of RADAR_DIMENSION_KEYS) {
-      const entry = value[key];
-      if (!isRecord(entry)) return invalid();
-      const score = integerInRange(entry.score, 1, RADAR_MAX_SCORE);
-      if (score === null) return invalid();
-      result[key] = {
-        score,
-        note: prose(entry.note, 300),
-      };
-    }
-    return result;
-  }
   function concepts(value: unknown): string[] {
     if (!Array.isArray(value)) return invalid();
     const seen = new Set<string>();
@@ -406,7 +373,6 @@ export function parseRawAnalysisContent(content: string, sampleCount: number): R
   return {
     effort: prose(data.effort, 4000),
     knowledge: prose(data.knowledge, 4000),
-    dimensions: parseDimensions(data.dimensions),
     stages,
     architectureGraph: parseArchitectureGraph(data.architectureGraph, stages.length),
   };

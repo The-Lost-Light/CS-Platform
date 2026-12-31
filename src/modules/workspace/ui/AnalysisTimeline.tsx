@@ -41,7 +41,6 @@ import {
 } from "../services/commitAnalysis";
 import type { DesignHistorySessions } from "../services/workspaceApi";
 import { ArchitectureEvolutionFlow } from "./ArchitectureEvolutionFlow";
-import { LearningRadarChart } from "./LearningRadarChart";
 
 interface TimelineProps {
   project: Project;
@@ -492,6 +491,26 @@ function Review({
                 " " +
                   t("analysis.savedAt", { time: formatTaipeiDateTime(activeReport.analyzedAt) })}
             </p>
+            <div className="grid md:grid-cols-2 gap-4">
+              <Panel className="p-4 space-y-2 min-w-0">
+                <h3 className="flex items-center gap-2 font-bold text-sm text-primary">
+                  <Compass className="size-4 shrink-0" />
+                  {t("analysis.effort")}
+                </h3>
+                <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
+                  {anonymizer.restore(activeReport.effort)}
+                </p>
+              </Panel>
+              <Panel className="p-4 space-y-2 min-w-0">
+                <h3 className="flex items-center gap-2 font-bold text-sm text-primary">
+                  <GraduationCap className="size-4 shrink-0" />
+                  {t("analysis.knowledge")}
+                </h3>
+                <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
+                  {anonymizer.restore(activeReport.knowledge)}
+                </p>
+              </Panel>
+            </div>
             <div className="grid lg:grid-cols-12 gap-5 items-start">
               <div className="lg:col-span-7 lg:sticky lg:top-4 min-w-0">
                 <ArchitectureEvolutionFlow
@@ -601,27 +620,6 @@ function Review({
                 </ol>
               </div>
             </div>
-            <div className="grid md:grid-cols-2 gap-4">
-              <Panel className="p-4 space-y-2 min-w-0">
-                <h3 className="flex items-center gap-2 font-bold text-sm text-primary">
-                  <Compass className="size-4 shrink-0" />
-                  {t("analysis.effort")}
-                </h3>
-                <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
-                  {anonymizer.restore(activeReport.effort)}
-                </p>
-              </Panel>
-              <Panel className="p-4 space-y-2 min-w-0">
-                <h3 className="flex items-center gap-2 font-bold text-sm text-primary">
-                  <GraduationCap className="size-4 shrink-0" />
-                  {t("analysis.knowledge")}
-                </h3>
-                <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
-                  {anonymizer.restore(activeReport.knowledge)}
-                </p>
-              </Panel>
-            </div>
-            <LearningRadarChart dimensions={activeReport.dimensions} restoreText={restoreText} />
           </>
         )}
       </div>

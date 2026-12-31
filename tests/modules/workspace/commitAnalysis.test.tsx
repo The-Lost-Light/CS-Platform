@@ -23,7 +23,6 @@ import {
   sampleRange,
   summarizeC4Baseline,
 } from "../../../src/modules/workspace/model/commitAnalysis";
-import { buildRadarGeometry } from "../../../src/modules/workspace/model/radarChart";
 import {
   analyzeTimeline,
   loadTimelineBatch,
@@ -100,13 +99,6 @@ const architectureGraph = {
 const report = {
   effort: "Incremental development effort",
   knowledge: "Applied relational modeling and triggers",
-  dimensions: {
-    agency: { score: 5, note: "Proactive schema refinement by [STUDENT_1]" },
-    thinking: { score: 4, note: "Considered trigger edge cases" },
-    problemSolving: { score: 4, note: "Iteratively debugged enrollment flow" },
-    architecture: { score: 4, note: "Clear layered C4 separation" },
-    knowledge: { score: 5, note: "Applied relational constraints and triggers" },
-  },
   stages: [
     { end: 1, title: "Foundation", work: "Built initial services", concepts: ["SQL Schema"] },
     { ...stage, end: 2 },
@@ -116,14 +108,7 @@ const report = {
 const previousReportWithoutGraph = {
   effort: report.effort,
   knowledge: report.knowledge,
-  dimensions: report.dimensions,
   stages: report.stages,
-};
-const previousReportWithoutDimensions = {
-  effort: report.effort,
-  knowledge: report.knowledge,
-  stages: report.stages,
-  architectureGraph,
 };
 const legacyReport = {
   designDoc: "Old doc comparison",
@@ -392,36 +377,6 @@ test("legacy comparison-only reports are rejected and anonymization scrubs befor
       rows,
     ),
   );
-  assert.isNull(
-    restoreSavedReport(
-      {
-        workspaceRevision: "rev-1",
-        repo: "owner/repo",
-        branch: "main",
-        headSha: fixture.commits[0].sha,
-        commitCount: rows.length,
-        fileCount: 0,
-        shortened: false,
-        model: "old-model",
-        content: JSON.stringify(previousReportWithoutDimensions),
-        analyzedAt: 1,
-      },
-      rows,
-    ),
-  );
-  const geometry = buildRadarGeometry(report.dimensions);
-  assert.equal(geometry.rings.length, 5);
-  assert.equal(geometry.vertices.length, 5);
-  assert.equal(geometry.vertices[0].point.x, geometry.cx);
-  assert.isBelow(geometry.vertices[0].point.y, geometry.cy);
-  assert.deepEqual(geometry.vertices[0].point, geometry.vertices[0].axisEnd);
-  const distFromCenter = (point: { x: number; y: number }) =>
-    Math.hypot(point.x - geometry.cx, point.y - geometry.cy);
-  assert.isBelow(
-    distFromCenter(geometry.vertices[1].point),
-    distFromCenter(geometry.vertices[1].axisEnd),
-  );
-  assert.equal(geometry.dataPolygonPoints.split(" ").length, 5);
   const boundaryDoc = "x".repeat(13990) + " " + "b11902016@ntu.edu.tw" + " end";
   const data = buildEvidence(rows, { ...draft, designDoc: boundaryDoc }, new Map(), rows.length);
   assert.notMatch(data.designDoc, /b11902016|ntu\.edu/);
@@ -538,6 +493,20 @@ function button(label: string) {
   );
   assert.ok(element, label + " " + document.querySelector("#design-history-panel")?.textContent);
   return element;
+}
+
+function assertReportHeadings() {
+  const section = button("Analyze again").closest("section");
+  assert.ok(section);
+  assert.deepEqual(
+    [...section.querySelectorAll("h3")].map((heading) => heading.textContent),
+    [
+      "Effort & development journey",
+      "Knowledge learned & applied",
+      "Architecture & initial C4 comparison",
+      ...report.stages.map((item) => item.title),
+    ],
+  );
 }
 
 async function renderWorkspace(
@@ -735,29 +704,9 @@ test("teacher timeline works without AI and sends reviews only to the configured
   assert.notMatch(outbound[1].body, /apiKey|endpoint|patch/);
   const panel = document.querySelector("#design-history-panel")!;
   assert.include(panel.textContent, report.knowledge);
-  assert.include(panel.textContent, "Architecture & initial C4 comparison");
   assert.include(panel.textContent, "Initial v1 (3 nodes · 0 links) → Current (7 nodes · 1 links)");
   assert.include(panel.textContent, "Work by Alice Student on owner/repo <img src=x>");
-  const radarPanel = panel.querySelector("#analysis-learning-radar")!;
-  assert.ok(radarPanel);
-  assert.ok(radarPanel.querySelector("svg[data-radar-chart='true']"));
-  assert.ok(radarPanel.querySelector("polygon[data-radar-polygon='true']"));
-  assert.equal(radarPanel.querySelectorAll("[data-radar-dimension]").length, 5);
-  assert.include(radarPanel.textContent, "Agency & initiative");
-  assert.include(radarPanel.textContent, "Depth of thinking");
-  assert.include(radarPanel.textContent, "Problem-solving & iteration");
-  assert.include(radarPanel.textContent, "Architecture & design");
-  assert.include(radarPanel.textContent, "Knowledge application");
-  assert.include(radarPanel.textContent, "5 / 5");
-  assert.include(radarPanel.textContent, "4 / 5");
-  assert.include(radarPanel.textContent, "Proactive schema refinement by Alice Student");
-  const agencyCard = radarPanel.querySelector<HTMLElement>("[data-radar-dimension='agency']")!;
-  await act(async () => agencyCard.focus());
-  assert.equal(agencyCard.getAttribute("data-active"), "true");
-  assert.equal(
-    radarPanel.querySelector("[data-radar-axis='agency']")?.getAttribute("data-active"),
-    "true",
-  );
+  assertReportHeadings();
   assert.include(panel.textContent, "SQL Schema");
   assert.include(panel.textContent, "MySQL Trigger");
   assert.include(panel.textContent, "Includes commits after the deadline");
@@ -886,7 +835,7 @@ test("saved analysis renders without calling AI when unchanged and invalidates o
     fileCount: 2,
     shortened: false,
     model: provider.model,
-    content: JSON.stringify(report),
+    content: JSON.stringify({ ...report, designDoc: legacyReport.designDoc }),
     analyzedAt,
   };
   const updatedReport = { ...report, effort: "Freshly re-analyzed learning journey" };
@@ -914,8 +863,10 @@ test("saved analysis renders without calling AI when unchanged and invalidates o
   assert.isFalse(transport.mock.calls.some(([, init]) => init?.method === "POST"));
   const panel = document.querySelector("#design-history-panel")!;
   assert.include(panel.textContent, report.effort);
+  assert.include(panel.textContent, report.knowledge);
+  assert.notInclude(panel.textContent, legacyReport.designDoc);
   assert.include(panel.textContent, "Saved 2026-01-02 08:30.");
-  assert.ok(button("Analyze again"));
+  assertReportHeadings();
 
   await act(async () => button("Analyze again").click());
   const postCall = transport.mock.calls.find(([, init]) => init?.method === "POST")!;

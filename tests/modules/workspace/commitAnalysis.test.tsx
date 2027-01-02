@@ -5,7 +5,7 @@ import { clearCommitDetailsCache } from "@modules/repository";
 import { emptyModel, type PersonalWorkspace } from "@modules/workspace-model";
 import { createAnalysisAnonymizer } from "@shared/analysisApi";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import type { Root } from "react-dom/client";
 import { afterEach, assert, test, vi } from "vite-plus/test";
 
 import { shouldAutoSyncRepo } from "../../../src/modules/workspace/hooks/useProjectWorkspace";
@@ -28,13 +28,12 @@ import {
   loadTimelineBatch,
 } from "../../../src/modules/workspace/services/commitAnalysis";
 import { clearDesignVersionCache } from "../../../src/modules/workspace/services/workspaceApi";
-import type { DesignHistoryTab } from "../../../src/modules/workspace/ui/DesignHistory";
 import { ProjectWorkspace } from "../../../src/modules/workspace/ui/ProjectWorkspace";
 import { sampleC4Nodes } from "../../fixtures/c4Model";
+import { createTestRoot } from "../../fixtures/dom";
 import { sampleProjects } from "../../fixtures/projects";
 import { createRepoFixture } from "../../fixtures/repository";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const draft: PersonalWorkspace = {
   repoUrl: "owner/repo",
   designDoc: "Enrollment plan",
@@ -45,6 +44,21 @@ const draft: PersonalWorkspace = {
       { id: "edge", source: "node-api", target: "node-db", label: "write", technology: "SQL" },
     ],
   },
+};
+const initialSnapshotModel = {
+  ...emptyModel(),
+  nodes: [
+    sampleC4Nodes[0],
+    {
+      ...sampleC4Nodes[1],
+      id: "node-unbuilt",
+      parentId: null,
+      label: "Legacy Portal",
+      x: 500,
+      y: 0,
+    },
+    sampleC4Nodes[3],
+  ],
 };
 const stage = {
   end: 2,
@@ -124,14 +138,25 @@ const legacyReport = {
   ],
 };
 const fixture = createRepoFixture();
+const analyzedAt = Date.UTC(2026, 0, 2, 0, 30);
+const savedAnalysis = {
+  workspaceRevision: "rev-1",
+  repo: "owner/repo",
+  branch: "main",
+  headSha: fixture.commits[0].sha,
+  commitCount: fixture.commits.length,
+  fileCount: 2,
+  shortened: false,
+  model: "saved-model",
+  content: JSON.stringify({ ...report, designDoc: legacyReport.designDoc }),
+  analyzedAt,
+};
+
 let root: Root | undefined;
 afterEach(() => {
-  act(() => root?.unmount());
   root = undefined;
-  document.body.replaceChildren();
   clearCommitDetailsCache();
   clearDesignVersionCache();
-  vi.restoreAllMocks();
 });
 
 test("timeline sorts by commit instant, falls back to author time and deduplicates SHA", () => {
@@ -217,6 +242,10 @@ test("evidence includes assignment and repo files, limits long inputs, and anony
     anonymizer.restore("由 [GROUP] 的 [STUDENT_1] 在 [REPO] 完成"),
     "由 第 16 組（貢獻模擬） 的 小安（模擬） 在 owner/repo 完成",
   );
+});
+
+test("C4 evidence detects semantic changes and anonymizes the initial snapshot", () => {
+  const rows = commitTimeline(fixture.commits);
   const initialModel = {
     ...emptyModel(),
     nodes: [
@@ -282,7 +311,7 @@ test("evidence includes assignment and repo files, limits long inputs, and anony
       diagramSessions: twoSessions,
     },
   });
-  const evolution = (c4Evidence as { c4Evolution?: Record<string, unknown> }).c4Evolution as {
+  const evolution = c4Evidence.c4Evolution as {
     hasDistinctInitial: boolean;
     changes: { addedNodes: string[]; removedNodes: string[]; modifiedNodes: string[] };
   };
@@ -294,8 +323,9 @@ test("evidence includes assignment and repo files, limits long inputs, and anony
 });
 
 test("sampled stage boundaries cover all real commits and reject invented or incomplete ranges", () => {
+  const [entry] = commitTimeline(fixture.commits);
   const rows = Array.from({ length: 300 }, (_, i) => ({
-    ...commitTimeline(fixture.commits)[0],
+    ...entry,
     sha: String(i),
   }));
   const samples = sampleRange(rows, 120);
@@ -340,66 +370,26 @@ test("sampled stage boundaries cover all real commits and reject invented or inc
   assert.throws(() => parseReport("not JSON", rows, samples), "format");
 });
 
-test("legacy comparison-only reports are rejected and anonymization scrubs before clipping", () => {
+test("reports with legacy comparisons or a missing architecture graph cannot be restored", () => {
   const rows = commitTimeline(fixture.commits);
-  assert.throws(() => parseReport(JSON.stringify(legacyReport), rows, rows), "format");
-  assert.isNull(
-    restoreSavedReport(
-      {
-        workspaceRevision: "rev-1",
-        repo: "owner/repo",
-        branch: "main",
-        headSha: fixture.commits[0].sha,
-        commitCount: rows.length,
-        fileCount: 0,
-        shortened: false,
-        model: "old-model",
-        content: JSON.stringify(legacyReport),
-        analyzedAt: 1,
-      },
-      rows,
-    ),
-  );
-  assert.isNull(
-    restoreSavedReport(
-      {
-        workspaceRevision: "rev-1",
-        repo: "owner/repo",
-        branch: "main",
-        headSha: fixture.commits[0].sha,
-        commitCount: rows.length,
-        fileCount: 0,
-        shortened: false,
-        model: "old-model",
-        content: JSON.stringify(previousReportWithoutGraph),
-        analyzedAt: 1,
-      },
-      rows,
-    ),
-  );
+  for (const invalid of [legacyReport, previousReportWithoutGraph]) {
+    const content = JSON.stringify(invalid);
+    assert.throws(() => parseReport(content, rows, rows), "format");
+    assert.isNull(restoreSavedReport({ ...savedAnalysis, content }, rows));
+  }
+});
+
+test("evidence anonymizes email addresses before clipping the design document", () => {
+  const rows = commitTimeline(fixture.commits);
   const boundaryDoc = "x".repeat(13990) + " " + "b11902016@ntu.edu.tw" + " end";
   const data = buildEvidence(rows, { ...draft, designDoc: boundaryDoc }, new Map(), rows.length);
   assert.notMatch(data.designDoc, /b11902016|ntu\.edu/);
   assert.include(data.designDoc, "[EMAIL]");
   assert.isTrue(data.shortened);
+});
 
-  const baselineForEvo = {
-    ...emptyModel(),
-    nodes: [
-      sampleC4Nodes[0],
-      {
-        ...sampleC4Nodes[1],
-        id: "node-unbuilt",
-        parentId: null,
-        label: "Legacy Portal",
-        x: 500,
-        y: 0,
-      },
-      sampleC4Nodes[3],
-    ],
-    relationships: [],
-  };
-  const evo = buildEvolutionArchitecture(baselineForEvo, architectureGraph, 2);
+test("architecture stages retain baseline positions and distinguish pending, added and removed nodes", () => {
+  const evo = buildEvolutionArchitecture(initialSnapshotModel, architectureGraph, 2);
   const rootEvo = evo.nodes.find((item) => item.node.id === "node-root")!;
   const cacheEvo = evo.nodes.find((item) => item.node.id === "node-cache")!;
   const unbuiltEvo = evo.nodes.find((item) => item.node.id === "node-unbuilt")!;
@@ -409,20 +399,18 @@ test("legacy comparison-only reports are rejected and anonymization scrubs befor
   assert.isTrue(cacheEvo.node.y > 0 || cacheEvo.node.x !== 0);
   assert.equal(unbuiltEvo.status, "unimplemented");
 
-  const stage1View = projectEvolutionStage(evo, 1, {
-    showBaseline: true,
-    formatStageBadge: (s) => `Stage ${s}`,
-    pendingLabel: "Initial blueprint",
-  });
+  const projectStage = (stage: number) =>
+    projectEvolutionStage(evo, stage, {
+      showBaseline: true,
+      formatStageBadge: (s) => `Stage ${s}`,
+      pendingLabel: "Initial blueprint",
+    });
+  const stage1View = projectStage(1);
   assert.isFalse(stage1View.model.nodes.some((n) => n.id === "node-cache"));
   assert.isTrue(stage1View.highlights.ghostNodeIds?.has("node-unbuilt"));
   assert.equal(stage1View.highlights.subtrees?.get("node-root")?.modified, 1);
 
-  const stage2View = projectEvolutionStage(evo, 2, {
-    showBaseline: true,
-    formatStageBadge: (s) => `Stage ${s}`,
-    pendingLabel: "Initial blueprint",
-  });
+  const stage2View = projectStage(2);
   assert.isTrue(stage2View.model.nodes.some((n) => n.id === "node-cache"));
   assert.equal(stage2View.highlights.nodes.get("node-cache")?.kind, "added");
   assert.equal(stage2View.highlights.nodes.get("node-unbuilt")?.kind, "removed");
@@ -509,15 +497,30 @@ function assertReportHeadings() {
   );
 }
 
+async function waitForAnalysis() {
+  // DesignHistory and its analysis card load through nested Suspense boundaries.
+  await vi.waitFor(async () => {
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+    const buttons = document.querySelectorAll("#design-history-panel button");
+    assert.ok(
+      [...buttons].some(
+        ({ textContent }) => textContent === "Start AI analysis" || textContent === "Analyze again",
+      ),
+      "Analysis controls did not load",
+    );
+  });
+}
+
 async function renderWorkspace(
   readOnly: boolean,
   subject: string,
   revision = "v1",
   keySuffix = "",
   showHistory = readOnly,
-  historyTab: DesignHistoryTab = "dashboard",
 ) {
-  root ??= createRoot(document.body.appendChild(document.createElement("div")));
+  root ??= createTestRoot().root;
   await act(async () => {
     root!.render(
       <I18nProvider initialLanguage="en">
@@ -529,16 +532,13 @@ async function renderWorkspace(
           subjectEmail={readOnly ? "alice@school.edu.tw" : undefined}
           initialActiveTab="design"
           initialShowHistory={showHistory}
-          initialHistoryTab={historyTab}
+          initialHistoryTab="dashboard"
           readOnly={readOnly}
         />
       </I18nProvider>,
     );
   });
-  if (readOnly && showHistory)
-    await act(async () => {
-      await vi.dynamicImportSettled();
-    });
+  if (readOnly && showHistory) await waitForAnalysis();
 }
 
 function isAnalysisUrl(url: string | URL | Request) {
@@ -558,21 +558,6 @@ function isDesignHistoryUrl(url: string | URL | Request) {
 test("teacher timeline works without AI and sends reviews only to the configured platform API", async () => {
   const provider = { origin: "https://model.example", model: "my-model" };
   let configured = false;
-  const initialSnapshotModel = {
-    ...emptyModel(),
-    nodes: [
-      sampleC4Nodes[0],
-      {
-        ...sampleC4Nodes[1],
-        id: "node-unbuilt",
-        parentId: null,
-        label: "Legacy Portal",
-        x: 500,
-        y: 0,
-      },
-      sampleC4Nodes[3],
-    ],
-  };
   const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     if (isDesignHistoryUrl(url)) {
       const parsedUrl = new URL(url instanceof Request ? url.url : url, "https://course.example");
@@ -641,21 +626,16 @@ test("teacher timeline works without AI and sends reviews only to the configured
     ).searchParams.get("commit");
     return Response.json(sha ? fixture.commits.find((entry) => entry.sha === sha) : fixture);
   });
-  await renderWorkspace(false, "self", "v1", "", true, "dashboard");
+  await renderWorkspace(false, "self", "v1", "", true);
   assert.isNull(document.querySelector("#workspace-tab-analysis"));
   assert.isNull(document.querySelector("#design-tab-analysis"));
   assert.isNull(document.querySelector("#design-history-panel"));
 
-  await renderWorkspace(true, "student", "v1", "", false, "dashboard");
+  await renderWorkspace(true, "student", "v1", "", false);
   assert.isNull(document.querySelector("#workspace-tab-analysis"));
   assert.equal(transport.mock.calls.length, 0);
   await act(async () => button("Open design history").click());
-  await act(async () => {
-    await vi.dynamicImportSettled();
-  });
-  await act(async () => {
-    await vi.dynamicImportSettled();
-  });
+  await waitForAnalysis();
   assert.equal(
     document.querySelector("#design-tab-dashboard")?.getAttribute("aria-selected"),
     "true",
@@ -824,23 +804,10 @@ test("switching submissions aborts an in-flight review and discards the previous
 });
 
 test("saved analysis renders without calling AI when unchanged and invalidates on new commits or workspace edits", async () => {
-  const provider = { origin: "https://platform.example", model: "saved-model" };
-  const analyzedAt = Date.UTC(2026, 0, 2, 0, 30);
-  const saved = {
-    workspaceRevision: "rev-1",
-    repo: "owner/repo",
-    branch: "main",
-    headSha: fixture.commits[0].sha,
-    commitCount: fixture.commits.length,
-    fileCount: 2,
-    shortened: false,
-    model: provider.model,
-    content: JSON.stringify({ ...report, designDoc: legacyReport.designDoc }),
-    analyzedAt,
-  };
+  const provider = { origin: "https://platform.example", model: savedAnalysis.model };
   const updatedReport = { ...report, effort: "Freshly re-analyzed learning journey" };
   let repoData = fixture;
-  let currentSaved = saved;
+  let currentSaved = savedAnalysis;
   const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     if (isDesignHistoryUrl(url)) return Response.json({ sessions: [], next: null });
     if (isAnalysisUrl(url)) {
@@ -901,7 +868,7 @@ test("saved analysis renders without calling AI when unchanged and invalidates o
   assert.isNull(invalidatedByHead.querySelector("ol"));
 
   repoData = fixture;
-  currentSaved = { ...saved, content: JSON.stringify(legacyReport) };
+  currentSaved = { ...savedAnalysis, content: JSON.stringify(legacyReport) };
   await renderWorkspace(true, "student", "rev-1", "legacy");
   assert.ok(button("Start AI analysis"));
   assert.notInclude(document.querySelector("#design-history-panel")!.textContent, "Old doc");

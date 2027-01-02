@@ -13,9 +13,9 @@ import { emptyModel, ProjectWorkspace, type WorkspaceSnapshot } from "@modules/w
 import { Dialog, SegmentedControl, TextArea } from "@shared/ui";
 import { Code2, FolderGit2, History } from "lucide-react";
 import { act, useState, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, assert, test, vi } from "vite-plus/test";
+import { assert, test, vi } from "vite-plus/test";
 
+import { createTestRoot } from "./fixtures/dom";
 import { sampleProjects } from "./fixtures/projects";
 import { createRepoFixture } from "./fixtures/repository";
 
@@ -25,37 +25,11 @@ vi.mock("@void/react", () => ({
   ),
 }));
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-const activeRoots: Array<{ root: Root; host: HTMLElement }> = [];
-
-afterEach(() => {
-  while (activeRoots.length > 0) {
-    const entry = activeRoots.pop()!;
-    act(() => {
-      entry.root.unmount();
-    });
-    entry.host.remove();
-  }
-  vi.restoreAllMocks();
-});
-
 function mount(element: ReactNode) {
-  const host = document.createElement("div");
-  document.body.appendChild(host);
-  const root = createRoot(host);
-  act(() => {
-    root.render(element);
-  });
-  activeRoots.push({ root, host });
-  return {
-    host,
-    rerender: (next: ReactNode) => {
-      act(() => {
-        root.render(next);
-      });
-    },
-  };
+  const { host, root } = createTestRoot();
+  const rerender = (next: ReactNode) => act(() => root.render(next));
+  rerender(element);
+  return { host, rerender };
 }
 
 function setTextareaValue(textarea: HTMLTextAreaElement, value: string) {
@@ -532,100 +506,89 @@ test("Dialog coordinates showModal, close, Escape and backdrop dismiss while loc
 
 test("a workspace conflict freezes editing and exports the latest local draft before reload", async () => {
   vi.useFakeTimers();
-  try {
-    let respond!: (response: Response) => void;
-    const fetchMock = vi.fn<typeof fetch>(
-      () =>
-        new Promise((resolve) => {
-          respond = resolve;
-        }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    const model = emptyModel();
-    const { host } = mount(
-      <I18nProvider initialLanguage="en">
-        <ProjectWorkspace
-          project={sampleProjects[0]}
-          initialActiveTab="design"
-          snapshot={{
-            accountId: "student",
-            revision: "prior",
-            updatedAt: 1,
-            draft: { designDoc: "", model, repoUrl: "owner/repo" },
-          }}
-        />
-      </I18nProvider>,
-    );
-    const textarea = host.querySelector("textarea")!;
-    setTextareaValue(textarea, "first change");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1500);
-    });
-    assert.strictEqual(fetchMock.mock.calls.length, 1);
-    setTextareaValue(textarea, "latest local change");
-    await act(async () => {
-      fetchMock.mockResolvedValueOnce(
-        Response.json({
+  const pending = Promise.withResolvers<Response>();
+  const fetchMock = vi.fn<typeof fetch>().mockReturnValueOnce(pending.promise);
+  vi.stubGlobal("fetch", fetchMock);
+  const model = emptyModel();
+  const { host } = mount(
+    <I18nProvider initialLanguage="en">
+      <ProjectWorkspace
+        project={sampleProjects[0]}
+        initialActiveTab="design"
+        snapshot={{
           accountId: "student",
-          revision: "remote",
-          updatedAt: 2,
-          draft: { designDoc: "overlapping edit", model, repoUrl: "owner/repo" },
-        }),
-      );
-      respond(Response.json({ error: "conflict" }, { status: 409 }));
-    });
-    assert.isTrue(textarea.readOnly);
-    assert.strictEqual(textarea.value, "latest local change");
-    setTextareaValue(textarea, "ignored edit");
-    assert.isNull(host.querySelector(".ui-banner-danger"));
-    const conflictDialog = host.querySelector('dialog[role="alertdialog"]');
-    assert.ok(conflictDialog instanceof HTMLDialogElement);
-    assert.include(conflictDialog.textContent ?? "", "Workspace version conflict");
-    assert.include(
-      conflictDialog.textContent ?? "",
-      "These edits overlap with a newer version. Download your local draft before loading the latest version.",
+          revision: "prior",
+          updatedAt: 1,
+          draft: { designDoc: "", model, repoUrl: "owner/repo" },
+        }}
+      />
+    </I18nProvider>,
+  );
+  const textarea = host.querySelector("textarea")!;
+  setTextareaValue(textarea, "first change");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1500);
+  });
+  assert.strictEqual(fetchMock.mock.calls.length, 1);
+  setTextareaValue(textarea, "latest local change");
+  await act(async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        accountId: "student",
+        revision: "remote",
+        updatedAt: 2,
+        draft: { designDoc: "overlapping edit", model, repoUrl: "owner/repo" },
+      }),
     );
-    const dialogButtons = Array.from(conflictDialog.querySelectorAll("button"));
-    const backup = dialogButtons.find((b) => b.textContent === "Download my draft");
-    assert.ok(backup);
-    const reloadButton = dialogButtons.find((b) => b.textContent === "Load latest version");
-    assert.ok(reloadButton);
-    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:backup");
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    act(() => backup.click());
-    const blob = createUrl.mock.calls[0][0] as Blob;
-    assert.deepEqual(JSON.parse(await blob.text()), {
-      designDoc: "latest local change",
-      model,
-      repoUrl: "owner/repo",
-    });
-    assert.ok(host.querySelector('dialog[role="alertdialog"]'));
+    pending.resolve(Response.json({ error: "conflict" }, { status: 409 }));
+  });
+  assert.isTrue(textarea.readOnly);
+  assert.strictEqual(textarea.value, "latest local change");
+  setTextareaValue(textarea, "ignored edit");
+  assert.isNull(host.querySelector(".ui-banner-danger"));
+  const conflictDialog = host.querySelector('dialog[role="alertdialog"]');
+  assert.ok(conflictDialog instanceof HTMLDialogElement);
+  assert.include(conflictDialog.textContent ?? "", "Workspace version conflict");
+  assert.include(
+    conflictDialog.textContent ?? "",
+    "These edits overlap with a newer version. Download your local draft before loading the latest version.",
+  );
+  const dialogButtons = Array.from(conflictDialog.querySelectorAll("button"));
+  const backup = dialogButtons.find((b) => b.textContent === "Download my draft");
+  assert.ok(backup);
+  const reloadButton = dialogButtons.find((b) => b.textContent === "Load latest version");
+  assert.ok(reloadButton);
+  const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:backup");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  act(() => backup.click());
+  const blob = createUrl.mock.calls[0][0] as Blob;
+  assert.deepEqual(JSON.parse(await blob.text()), {
+    designDoc: "latest local change",
+    model,
+    repoUrl: "owner/repo",
+  });
+  assert.ok(host.querySelector('dialog[role="alertdialog"]'));
 
-    const closeButton = conflictDialog.querySelector<HTMLButtonElement>(
-      'button[aria-label="Close"]',
-    );
-    assert.ok(closeButton);
-    act(() => closeButton.click());
-    assert.isNull(host.querySelector("dialog"));
-    assert.isTrue(textarea.readOnly);
+  const closeButton = conflictDialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]');
+  assert.ok(closeButton);
+  act(() => closeButton.click());
+  assert.isNull(host.querySelector("dialog"));
+  assert.isTrue(textarea.readOnly);
 
-    const statusTrigger = host.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
-    assert.ok(statusTrigger);
-    act(() => statusTrigger.click());
-    const reopenedDialog = host.querySelector('dialog[role="alertdialog"]');
-    assert.ok(reopenedDialog instanceof HTMLDialogElement);
-    const reopenedButtons = Array.from(reopenedDialog.querySelectorAll("button"));
-    assert.ok(reopenedButtons.some((b) => b.textContent === "Download my draft"));
-    assert.ok(reopenedButtons.some((b) => b.textContent === "Load latest version"));
+  const statusTrigger = host.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+  assert.ok(statusTrigger);
+  act(() => statusTrigger.click());
+  const reopenedDialog = host.querySelector('dialog[role="alertdialog"]');
+  assert.ok(reopenedDialog instanceof HTMLDialogElement);
+  const reopenedButtons = Array.from(reopenedDialog.querySelectorAll("button"));
+  assert.ok(reopenedButtons.some((b) => b.textContent === "Download my draft"));
+  assert.ok(reopenedButtons.some((b) => b.textContent === "Load latest version"));
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(6000);
-    });
-    assert.strictEqual(fetchMock.mock.calls.length, 2);
-  } finally {
-    vi.useRealTimers();
-  }
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(6000);
+  });
+  assert.strictEqual(fetchMock.mock.calls.length, 2);
 });
 
 test("the admin edit form submits its opening revision and keeps local fields on conflict", async () => {
@@ -916,66 +879,62 @@ test("numbered editors highlight Markdown fences while preserving form values, s
 
 test("group workspace shows another member's edits without echoing them and saves as the signed-in student", async () => {
   vi.useFakeTimers();
-  try {
-    const model = emptyModel();
-    const snapshot = {
-      accountId: "group-a",
-      groupId: "group-a",
-      groupName: "Team Ada",
-      revision: "r1",
-      updatedAt: 1,
-      draft: { designDoc: "old", repoUrl: "", model },
-    };
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        Response.json({
-          ...snapshot,
-          revision: "r2",
-          updatedAt: 2,
-          draft: { ...snapshot.draft, designDoc: "from Ada" },
-        }),
-      )
-      .mockResolvedValueOnce(Response.json({ revision: "r3", updatedAt: 3 }));
-    vi.stubGlobal("fetch", fetchMock);
-    const { host } = mount(
-      <I18nProvider initialLanguage="en">
-        <ProjectWorkspace
-          project={sampleProjects[0]}
-          actorId="editor"
-          snapshot={snapshot}
-          initialActiveTab="design"
-        />
-      </I18nProvider>,
-    );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4000);
-    });
-    assert.include(host.querySelector("#design-panel-readme")?.textContent, "from Ada");
-    const source = Array.from(host.querySelectorAll("button")).find(
-      (button) => button.textContent === "Source",
-    )!;
-    act(() => source.click());
-    const field = host.querySelector("textarea")!;
-    assert.equal(field.value, "from Ada");
-    assert.notInclude(host.textContent, "Team Ada");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1600);
-    });
-    assert.lengthOf(fetchMock.mock.calls, 1);
-    setTextareaValue(field, "from both");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1500);
-    });
-    const [url, options] = fetchMock.mock.calls[1];
-    assert.equal(url, "/api/projects/sample-project-1/workspace?groupId=group-a");
-    assert.equal(new Headers(options?.headers).get("X-Workspace-Account"), "editor");
-    const saved = JSON.parse(await new Response(options?.body).text());
-    assert.equal(saved.revision, "r2");
-    assert.equal(saved.draft.designDoc, "from both");
-  } finally {
-    vi.useRealTimers();
-  }
+  const model = emptyModel();
+  const snapshot = {
+    accountId: "group-a",
+    groupId: "group-a",
+    groupName: "Team Ada",
+    revision: "r1",
+    updatedAt: 1,
+    draft: { designDoc: "old", repoUrl: "", model },
+  };
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({
+        ...snapshot,
+        revision: "r2",
+        updatedAt: 2,
+        draft: { ...snapshot.draft, designDoc: "from Ada" },
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ revision: "r3", updatedAt: 3 }));
+  vi.stubGlobal("fetch", fetchMock);
+  const { host } = mount(
+    <I18nProvider initialLanguage="en">
+      <ProjectWorkspace
+        project={sampleProjects[0]}
+        actorId="editor"
+        snapshot={snapshot}
+        initialActiveTab="design"
+      />
+    </I18nProvider>,
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(4000);
+  });
+  assert.include(host.querySelector("#design-panel-readme")?.textContent, "from Ada");
+  const source = Array.from(host.querySelectorAll("button")).find(
+    (button) => button.textContent === "Source",
+  )!;
+  act(() => source.click());
+  const field = host.querySelector("textarea")!;
+  assert.equal(field.value, "from Ada");
+  assert.notInclude(host.textContent, "Team Ada");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1600);
+  });
+  assert.lengthOf(fetchMock.mock.calls, 1);
+  setTextareaValue(field, "from both");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1500);
+  });
+  const [url, options] = fetchMock.mock.calls[1];
+  assert.equal(url, "/api/projects/sample-project-1/workspace?groupId=group-a");
+  assert.equal(new Headers(options?.headers).get("X-Workspace-Account"), "editor");
+  const saved = JSON.parse(await new Response(options?.body).text());
+  assert.equal(saved.revision, "r2");
+  assert.equal(saved.draft.designDoc, "from both");
 });
 
 test("students join, create, and leave groups and admins rename and delete groups", async () => {
@@ -1171,42 +1130,38 @@ test("joining a disbanded group refreshes a stale student directory", async () =
 
 test("students without a group see group-required prompt and cannot edit or schedule writes", async () => {
   vi.useFakeTimers();
-  try {
-    const fetchMock = vi.fn<typeof fetch>();
-    vi.stubGlobal("fetch", fetchMock);
-    const { host } = mount(
-      <I18nProvider initialLanguage="en">
-        <ProjectWorkspace
-          project={sampleProjects[0]}
-          initialActiveTab="design"
-          snapshot={{
-            accountId: "student",
-            groupRequired: true,
-            revision: null,
-            updatedAt: null,
-            draft: null,
-          }}
-        />
-      </I18nProvider>,
-    );
-    assert.ok(host.querySelector(`a[href="/groups?project=${sampleProjects[0].id}"]`));
-    assert.include(
-      host.textContent,
-      "Create or join a group in Groups first to edit this assignment together.",
-    );
-    const source = Array.from(host.querySelectorAll("button")).find(
-      (b) => b.textContent === "Source",
-    )!;
-    act(() => source.click());
-    assert.isTrue(host.querySelector("textarea")!.readOnly);
-    assert.equal(host.querySelector("textarea")!.value, "");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(8000);
-    });
-    assert.isEmpty(fetchMock.mock.calls);
-  } finally {
-    vi.useRealTimers();
-  }
+  const fetchMock = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetchMock);
+  const { host } = mount(
+    <I18nProvider initialLanguage="en">
+      <ProjectWorkspace
+        project={sampleProjects[0]}
+        initialActiveTab="design"
+        snapshot={{
+          accountId: "student",
+          groupRequired: true,
+          revision: null,
+          updatedAt: null,
+          draft: null,
+        }}
+      />
+    </I18nProvider>,
+  );
+  assert.ok(host.querySelector(`a[href="/groups?project=${sampleProjects[0].id}"]`));
+  assert.include(
+    host.textContent,
+    "Create or join a group in Groups first to edit this assignment together.",
+  );
+  const source = Array.from(host.querySelectorAll("button")).find(
+    (b) => b.textContent === "Source",
+  )!;
+  act(() => source.click());
+  assert.isTrue(host.querySelector("textarea")!.readOnly);
+  assert.equal(host.querySelector("textarea")!.value, "");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(8000);
+  });
+  assert.isEmpty(fetchMock.mock.calls);
 });
 
 test("SelectField and AccountRoleField support keyboard navigation, disabled items, FormData submission, and Escape inside FormDialog", () => {

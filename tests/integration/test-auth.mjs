@@ -1,22 +1,27 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { randomInt } from "node:crypto";
-import { rmSync, writeFileSync } from "node:fs";
+import { randomInt, randomUUID } from "node:crypto";
+
 const base = "http://127.0.0.1:" + (Number(process.env.AUTH_TEST_PORT) || 5177);
 const email = process.env.ADMIN_EMAIL;
 const password = process.env.ADMIN_PASSWORD;
 assert.ok(email && password, "Temporary local admin credentials required");
-const studentEmail = "student-" + email;
-const crudIdsPath = ".void/crud-project-ids.json";
-const createdProjectIds = [];
+const studentEmail = "student-" + randomUUID() + "@example.test";
+const createdProjectIds = new Set();
+let adminId;
 let adminCookie = "";
-let preTestOrderIds = null;
+let orderToRestore = null;
 let createdStudentId = null;
 let testGroupId = null;
 
 function futureTaipeiDueDate(daysAhead = 30) {
   const taipei = new Date(Date.now() + 8 * 60 * 60 * 1000 + daysAhead * 24 * 60 * 60 * 1000);
   return taipei.toISOString().slice(0, 16);
+}
+
+function sessionCookie(response) {
+  const cookies = response.headers.getSetCookie();
+  assert.ok(cookies.some((cookie) => /HttpOnly/i.test(cookie)));
+  return cookies.map((cookie) => cookie.split(";")[0]).join("; ");
 }
 
 async function request(
@@ -34,6 +39,18 @@ async function request(
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
 }
+
+async function cleanup(path, body, method, headers) {
+  try {
+    const response = await request(path, body, adminCookie, method, base, headers);
+    assert.ok(response.ok, `${method} ${path} returned ${response.status}`);
+  } catch (error) {
+    // Keep cleaning other resources and preserve the original test failure.
+    console.error("Integration cleanup failed:", error);
+    process.exitCode = 1;
+  }
+}
+
 try {
   const credentials = { email, password };
   assert.equal((await request("/projects/any-project-id")).status, 302);
@@ -45,12 +62,12 @@ try {
   );
   const login = await request("/api/auth/sign-in/email", credentials);
   assert.equal(login.status, 200, await login.clone().text());
-  const cookies = login.headers.getSetCookie();
-  assert.ok(cookies.some((c) => /HttpOnly/i.test(c)));
-  adminCookie = cookies.map((c) => c.split(";")[0]).join("; ");
+  adminCookie = sessionCookie(login);
+  adminId = (await (await request("/api/session", null, adminCookie)).json()).user.id;
+  assert.ok(adminId);
   assert.equal((await request("/admin", null, adminCookie)).status, 200);
   const baselineCatalog = await (await request("/api/projects", null, adminCookie)).json();
-  preTestOrderIds = baselineCatalog.projects.map((item) => item.id);
+  const preTestOrderIds = baselineCatalog.projects.map((item) => item.id);
   const studentPassword = String(randomInt(10000000, 100000000));
   const newPassword = studentPassword.repeat(2);
   const student = {
@@ -93,12 +110,10 @@ try {
   const created = await request("/api/auth/admin/create-user", student, adminCookie);
   assert.equal(created.status, 200, await created.clone().text());
   createdStudentId = (await created.json())?.user?.id ?? null;
+  assert.ok(createdStudentId);
   const studentLogin = await request("/api/auth/sign-in/email", student);
   assert.equal(studentLogin.status, 200);
-  const studentCookie = studentLogin.headers
-    .getSetCookie()
-    .map((c) => c.split(";")[0])
-    .join("; ");
+  const studentCookie = sessionCookie(studentLogin);
   assert.equal((await request("/projects/missing", null, studentCookie)).status, 404);
   assert.equal((await request("/admin", null, studentCookie)).status, 403);
   assert.ok(
@@ -173,7 +188,7 @@ try {
   });
   assert.equal(createdProjectResponse.status, 201, await createdProjectResponse.clone().text());
   const { project } = await createdProjectResponse.json();
-  createdProjectIds.push(project.id);
+  createdProjectIds.add(project.id);
   const secondProjectResponse = await request(
     "/api/projects",
     { ...projectInput, mode: "personal", title: "Second integration project" },
@@ -181,8 +196,7 @@ try {
   );
   assert.equal(secondProjectResponse.status, 201, await secondProjectResponse.clone().text());
   const { project: secondProject } = await secondProjectResponse.json();
-  createdProjectIds.push(secondProject.id);
-  writeFileSync(crudIdsPath, JSON.stringify([project.id, secondProject.id]));
+  createdProjectIds.add(secondProject.id);
   assert.equal(project.title, projectInput.title);
   assert.ok(Number.isInteger(project.index) && project.index >= 1);
   assert.equal((await request("/projects/" + secondProject.id, null, studentCookie)).status, 200);
@@ -200,6 +214,7 @@ try {
     list.projects.map((item) => item.index).sort((a, b) => a - b),
   );
   const initialOrderIds = list.projects.map((item) => item.id);
+  orderToRestore = preTestOrderIds;
   assert.equal(
     (await request("/api/projects", { orderedIds: initialOrderIds }, "", "PUT")).status,
     401,
@@ -262,6 +277,7 @@ try {
     200,
   );
   assert.equal((await request("/projects/" + project.id, null, studentCookie)).status, 200);
+  orderToRestore = null;
   // Keep a student's work while replacing a handout on the teacher's assignment.
   const secondWorkspacePath = "/api/projects/" + secondProject.id + "/workspace";
   const initialPersonalWorkspace = await (
@@ -296,7 +312,10 @@ try {
     { "X-Workspace-Account": createdStudentId },
   );
   assert.equal(joined.status, 200);
-  testGroupId = (await joined.json()).myGroupId;
+  const { myGroupId, groups } = await joined.json();
+  assert.match(myGroupId, /^group-[0-9a-f-]{36}$/);
+  assert.equal(groups.find((group) => group.id === myGroupId)?.name, "Test-" + createdStudentId);
+  testGroupId = myGroupId;
   const workspacePath = projectPath + "/workspace?groupId=" + encodeURIComponent(testGroupId);
   const initialWorkspace = await (await request(workspacePath, null, studentCookie)).json();
   assert.equal(initialWorkspace.draft, null);
@@ -394,15 +413,13 @@ try {
   assert.equal(accountList.status, 200);
   const accountData = await accountList.json();
   const studentId = accountData.users.find((user) => user.email === studentEmail).id;
-  const adminId = accountData.currentUserId;
+  assert.equal(studentId, createdStudentId);
+  assert.equal(accountData.currentUserId, adminId);
   assert.ok(accountData.users.every((user) => !("password" in user) && !("token" in user)));
   assert.equal((await request("/api/admin/accounts")).status, 401);
   const relogin = await request("/api/auth/sign-in/email", student);
   assert.equal(relogin.status, 200);
-  const currentStudentCookie = relogin.headers
-    .getSetCookie()
-    .map((c) => c.split(";")[0])
-    .join("; ");
+  const currentStudentCookie = sessionCookie(relogin);
   assert.equal((await request("/api/admin/accounts", null, currentStudentCookie)).status, 403);
   const accountUpdate = { name: "Updated student", email: "edited-" + studentEmail, role: "user" };
   const profilePath = "/api/admin/accounts/" + studentId;
@@ -547,10 +564,7 @@ try {
     password: studentPassword,
   });
   assert.equal(editedLogin.status, 200, await editedLogin.clone().text());
-  const editedCookie = editedLogin.headers
-    .getSetCookie()
-    .map((c) => c.split(";")[0])
-    .join("; ");
+  const editedCookie = sessionCookie(editedLogin);
   const changePassword = () => request(passwordPath, studentPasswordUpdate, adminCookie, "PATCH");
   const attempts = await Promise.all([changePassword(), changePassword()]);
   assert.equal(attempts.filter((r) => r.status === 200).length, 1);
@@ -589,18 +603,17 @@ try {
     updatedList.projects.find((item) => item.id === project.id).title,
     "Updated project",
   );
-  assert.equal(
-    (await request("/api/projects/" + project.id, null, adminCookie, "DELETE")).status,
-    200,
-  );
-  assert.equal(
-    (await request("/api/projects/" + secondProject.id, null, adminCookie, "DELETE")).status,
-    200,
-  );
+  for (const id of [project.id, secondProject.id]) {
+    assert.equal((await request("/api/projects/" + id, null, adminCookie, "DELETE")).status, 200);
+    createdProjectIds.delete(id);
+  }
   assert.equal((await request("/projects/" + project.id, null, adminCookie)).status, 404);
   assert.equal((await request(attachmentPath, null, adminCookie)).status, 404);
   const afterDeleteCatalog = await (await request("/api/projects", null, adminCookie)).json();
-  assert.ok(!afterDeleteCatalog.projects.some((item) => item.id === project.id));
+  assert.deepEqual(
+    afterDeleteCatalog.projects.map((item) => item.id),
+    preTestOrderIds,
+  );
   assert.deepEqual(
     afterDeleteCatalog.projects.map((item) => item.index),
     afterDeleteCatalog.projects.map((_, index) => index + 1),
@@ -614,10 +627,7 @@ try {
     password: newPassword,
   });
   assert.equal(lastLogin.status, 200);
-  const lastCookie = lastLogin.headers
-    .getSetCookie()
-    .map((c) => c.split(";")[0])
-    .join("; ");
+  const lastCookie = sessionCookie(lastLogin);
   const ownProfile = { name: "Personal profile", email: "self-" + studentEmail };
   const patchOwnProfile = (body) => request("/api/account", body, lastCookie, "PATCH");
   assert.equal((await request("/api/account", ownProfile, "", "PATCH")).status, 401);
@@ -665,10 +675,7 @@ try {
       password,
     });
     assert.equal(response.status, 200);
-    return response.headers
-      .getSetCookie()
-      .map((c) => c.split(";")[0])
-      .join("; ");
+    return sessionCookie(response);
   }
   const ownCookie = await signInToEditedAccount(newPassword);
   const ownSession = await (await request("/api/session", null, ownCookie)).json();
@@ -725,6 +732,7 @@ try {
     (await request("/api/admin/accounts/" + studentId, null, adminCookie, "DELETE")).status,
     200,
   );
+  createdStudentId = null;
   assert.equal(
     (await (await request("/api/session", null, promotedAdminCookie)).json()).user,
     null,
@@ -742,41 +750,19 @@ try {
     "Passed management lists, project edit/delete, account edit/role/delete, duplicate email, self protection, session revocation and disabled bypass endpoints.",
   );
 } finally {
-  if (testGroupId && /^group-[0-9a-f-]{36}$/.test(testGroupId)) {
-    const cleanup = ".void/" + testGroupId + ".sql";
-    writeFileSync(cleanup, `DELETE FROM course_group WHERE id='${testGroupId}'`);
-    try {
-      execFileSync(
-        process.execPath,
-        ["node_modules/void/dist/cli/cli.mjs", "db", "execute", "--file", cleanup],
-        { stdio: "ignore" },
-      );
-    } finally {
-      rmSync(cleanup, { force: true });
-    }
+  if (testGroupId) {
+    await cleanup("/api/groups", { groupId: testGroupId }, "DELETE", {
+      "X-Workspace-Account": adminId,
+    });
   }
-  rmSync(crudIdsPath, { force: true });
-  if (adminCookie) {
-    for (const id of createdProjectIds) {
-      try {
-        await request("/api/projects/" + id, null, adminCookie, "DELETE");
-      } catch {
-        // Ignore cleanup failures so the original assertion error is preserved.
-      }
-    }
-    if (preTestOrderIds && preTestOrderIds.length > 1) {
-      try {
-        await request("/api/projects", { orderedIds: preTestOrderIds }, adminCookie, "PUT");
-      } catch {
-        // Ignore cleanup failures so the original assertion error is preserved.
-      }
-    }
-    if (createdStudentId) {
-      try {
-        await request("/api/admin/accounts/" + createdStudentId, null, adminCookie, "DELETE");
-      } catch {
-        // Ignore cleanup failures so the original assertion error is preserved.
-      }
-    }
+  for (const id of createdProjectIds) {
+    await cleanup("/api/projects/" + id, null, "DELETE");
   }
+  if (orderToRestore?.length > 1) {
+    await cleanup("/api/projects", { orderedIds: orderToRestore }, "PUT");
+  }
+  if (createdStudentId) {
+    await cleanup("/api/admin/accounts/" + createdStudentId, null, "DELETE");
+  }
+  if (adminCookie) await cleanup("/api/auth/sign-out", {}, "POST");
 }

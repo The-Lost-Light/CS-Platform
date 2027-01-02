@@ -1,17 +1,14 @@
-import { usePageNavigation } from "@app/usePageNavigation";
 import { useAuth } from "@modules/auth";
-import { HomeDashboard } from "@modules/catalog";
+import { HomeDashboard, useProjectCatalog } from "@modules/catalog";
 
 export default function HomePage() {
   const { currentUser, logout } = useAuth();
-  const { projects, workspaceStatuses, openProject, openSubmissions } = usePageNavigation();
+  const { projects, workspaceStatuses } = useProjectCatalog();
   return (
     currentUser && (
       <HomeDashboard
         projects={projects}
         workspaceStatuses={workspaceStatuses}
-        onOpenProject={openProject}
-        onOpenSubmissions={openSubmissions}
         currentUser={currentUser}
         onLogout={logout}
       />

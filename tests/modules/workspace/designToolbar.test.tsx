@@ -2,20 +2,19 @@ import { I18nProvider } from "@modules/i18n";
 import { RepositoryConnection } from "@modules/repository";
 import { ThemeProvider } from "@modules/theme";
 import {
-  GroupWorkspaceList,
+  buildWorkspaceList,
   PersonalProject,
   ProjectWorkspace,
-  StudentWorkspaceList,
+  WorkspaceList,
   shouldAutoSyncRepo,
 } from "@modules/workspace";
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "vite-plus/test";
 
-import { filterGroupWorkspaces, sortGroupWorkspaces } from "@/modules/workspace/model/groupList";
 import {
-  filterStudentWorkspaces,
-  sortStudentWorkspaces,
-} from "@/modules/workspace/model/studentList";
+  findWorkspaceSelection,
+  type WorkspaceFilter,
+} from "@/modules/workspace/model/workspaceList";
 import { AssignmentPanel } from "@/modules/workspace/ui/AssignmentPanel";
 
 import { sampleProjects } from "../../fixtures/projects";
@@ -149,7 +148,7 @@ test("design tab bar hides file actions outside C4 Model and anchors them on the
   }
 });
 
-test("GroupWorkspaceList prioritizes submitted groups and links back home", () => {
+test("WorkspaceList prioritizes submitted groups and links back home", () => {
   const groups = [
     {
       id: "group-2",
@@ -169,11 +168,11 @@ test("GroupWorkspaceList prioritizes submitted groups and links back home", () =
   const openNow = Date.parse("2026-11-24T16:00:00+08:00");
   const enHtml = renderToStaticMarkup(
     <I18nProvider initialLanguage="en">
-      <GroupWorkspaceList
+      <WorkspaceList
         project={enProject}
-        groups={groups}
-        onSelectGroup={() => {}}
-        now={openNow}
+        list={buildWorkspaceList(groups, enProject.dueDate, openNow)}
+        onSelect={() => {}}
+        onFilterChange={() => {}}
       />
     </I18nProvider>,
   );
@@ -194,11 +193,11 @@ test("GroupWorkspaceList prioritizes submitted groups and links back home", () =
 
   const zhHtml = renderToStaticMarkup(
     <I18nProvider initialLanguage="zh-TW">
-      <GroupWorkspaceList
+      <WorkspaceList
         project={zhProject}
-        groups={groups}
-        onSelectGroup={() => {}}
-        now={openNow}
+        list={buildWorkspaceList(groups, enProject.dueDate, openNow)}
+        onSelect={() => {}}
+        onFilterChange={() => {}}
       />
     </I18nProvider>,
   );
@@ -233,7 +232,7 @@ test("ProjectWorkspace hides project index badge and displays group name and bac
           initialActiveTab="design"
           initialDesignTab="diagram"
           readOnly
-          groupName="Team Alpha"
+          subjectName="Team Alpha"
           closeHref={`/projects/${enProject.id}?groups=1`}
         />
       </I18nProvider>
@@ -257,7 +256,7 @@ test("ProjectWorkspace hides project index badge and displays group name and bac
           project={zhProject}
           snapshot={{ accountId: "group-1", draft: null, revision: null, updatedAt: null }}
           readOnly
-          groupName="Team Alpha"
+          subjectName="Team Alpha"
           closeHref={`/projects/${zhProject.id}?groups=1`}
         />
       </I18nProvider>
@@ -344,44 +343,20 @@ test("group list sorting and filtering handle search by group or member, submiss
       updatedAt: Date.parse("2026-11-24T12:00:00+08:00"),
     },
   ];
-  const sorted = sortGroupWorkspaces(groups);
-  assert.deepEqual(
-    sorted.map((g) => g.id),
-    ["group-1", "group-3", "group-2"],
-  );
-  assert.deepEqual(
-    filterGroupWorkspaces(sorted, { search: "BOB", status: "all", dueDate }).map((g) => g.id),
-    ["group-2"],
-  );
-  assert.deepEqual(
-    filterGroupWorkspaces(sorted, { search: "alpha", status: "all", dueDate }).map((g) => g.id),
-    ["group-1"],
-  );
-  assert.deepEqual(
-    filterGroupWorkspaces(sorted, { search: "", status: "submitted", dueDate }).map((g) => g.id),
-    ["group-1", "group-3"],
-  );
-  assert.deepEqual(
-    filterGroupWorkspaces(sorted, { search: "", status: "empty", dueDate }).map((g) => g.id),
-    ["group-2"],
-  );
   const beforeDue = Date.parse("2026-11-25T10:00:00+08:00");
-  assert.deepEqual(
-    filterGroupWorkspaces(sorted, { search: "", status: "late", dueDate, now: beforeDue }).map(
-      (g) => g.id,
-    ),
-    ["group-3"],
-  );
   const afterDue = Date.parse("2026-11-26T10:00:00+08:00");
-  assert.deepEqual(
-    filterGroupWorkspaces(sorted, { search: "", status: "late", dueDate, now: afterDue }).map(
-      (g) => g.id,
-    ),
-    ["group-3", "group-2"],
-  );
+  const ids = (status: WorkspaceFilter["status"], search = "", now = beforeDue) =>
+    buildWorkspaceList(groups, dueDate, now, { search, status }).visible.map((group) => group.id);
+  assert.deepEqual(ids("all"), ["group-1", "group-3", "group-2"]);
+  assert.deepEqual(ids("all", "BOB"), ["group-2"]);
+  assert.deepEqual(ids("all", "alpha"), ["group-1"]);
+  assert.deepEqual(ids("submitted"), ["group-1", "group-3"]);
+  assert.deepEqual(ids("empty"), ["group-2"]);
+  assert.deepEqual(ids("late"), ["group-3"]);
+  assert.deepEqual(ids("late", "", afterDue), ["group-3", "group-2"]);
 });
 
-test("GroupWorkspaceList renders search, filter pills, and late/overdue indicators", () => {
+test("WorkspaceList renders group search, filter pills, and late/overdue indicators", () => {
   const project = { ...enProject, dueDate: "2026-11-25 23:59" };
   const groups = [
     {
@@ -402,11 +377,11 @@ test("GroupWorkspaceList renders search, filter pills, and late/overdue indicato
   const afterDue = Date.parse("2026-11-26T01:00:00+08:00");
   const enHtml = renderToStaticMarkup(
     <I18nProvider initialLanguage="en">
-      <GroupWorkspaceList
+      <WorkspaceList
         project={project}
-        groups={groups}
-        onSelectGroup={() => {}}
-        now={afterDue}
+        list={buildWorkspaceList(groups, project.dueDate, afterDue)}
+        onSelect={() => {}}
+        onFilterChange={() => {}}
       />
     </I18nProvider>,
   );
@@ -425,11 +400,11 @@ test("GroupWorkspaceList renders search, filter pills, and late/overdue indicato
 
   const zhHtml = renderToStaticMarkup(
     <I18nProvider initialLanguage="zh-TW">
-      <GroupWorkspaceList
+      <WorkspaceList
         project={{ ...zhProject, dueDate: "2026-11-25 23:59" }}
-        groups={groups}
-        onSelectGroup={() => {}}
-        now={afterDue}
+        list={buildWorkspaceList(groups, project.dueDate, afterDue)}
+        onSelect={() => {}}
+        onFilterChange={() => {}}
       />
     </I18nProvider>,
   );
@@ -521,8 +496,8 @@ test("ProjectWorkspace locks edits when deadlineLocked and renders group navigat
           }}
           initialActiveTab="design"
           readOnly
-          groupName="Team Beta"
-          groupNavigation={{
+          subjectName="Team Beta"
+          subjectNavigation={{
             currentIndex: 1,
             total: 3,
             previousName: "Team Alpha",
@@ -547,7 +522,7 @@ test("ProjectWorkspace locks edits when deadlineLocked and renders group navigat
   assert.ok(navHtml.includes('aria-label="Next group: Team Charlie"'));
 });
 
-test("PersonalProject renders GroupWorkspaceList when initialShowList is set for admin", () => {
+test("PersonalProject renders the group list when initialShowList is set for admin", () => {
   const html = renderToStaticMarkup(
     <ThemeProvider>
       <I18nProvider initialLanguage="en">
@@ -568,9 +543,9 @@ test("ProjectWorkspace retains group navigation and back link in history mode", 
           initialActiveTab="design"
           initialShowHistory
           readOnly
-          groupName="Team Beta"
+          subjectName="Team Beta"
           closeHref={`/projects/${enProject.id}?groups=1`}
-          groupNavigation={{
+          subjectNavigation={{
             currentIndex: 1,
             total: 3,
             previousName: "Team Alpha",
@@ -688,7 +663,7 @@ test("ProjectWorkspace defers unvisited tabs while preserving README markup on i
   assert.ok(loadingPersonalHtml.startsWith('<div class="ui-workspace-shell">'));
 });
 
-test("StudentWorkspaceList sorts submitted students first, filters by search or status, and links back home", () => {
+test("WorkspaceList sorts submitted students first, filters by search or status, and links back home", () => {
   const personalProject = { ...sampleProjects[1], dueDate: "2026-11-25 23:59" };
   const students = [
     {
@@ -713,53 +688,24 @@ test("StudentWorkspaceList sorts submitted students first, filters by search or 
       updatedAt: Date.parse("2026-11-24T12:00:00+08:00"),
     },
   ];
-  const sorted = sortStudentWorkspaces(students);
-  assert.deepEqual(
-    sorted.map((s) => s.id),
-    ["s1", "s3", "s2"],
-  );
-  assert.deepEqual(
-    filterStudentWorkspaces(sorted, {
-      search: "BOB@EXAMPLE",
-      status: "all",
-      dueDate: personalProject.dueDate,
-    }).map((s) => s.id),
-    ["s2"],
-  );
-  assert.deepEqual(
-    filterStudentWorkspaces(sorted, {
-      search: "",
-      status: "submitted",
-      dueDate: personalProject.dueDate,
-    }).map((s) => s.id),
-    ["s1", "s3"],
-  );
-  assert.deepEqual(
-    filterStudentWorkspaces(sorted, {
-      search: "",
-      status: "empty",
-      dueDate: personalProject.dueDate,
-    }).map((s) => s.id),
-    ["s2"],
-  );
   const afterDue = Date.parse("2026-11-26T02:00:00+08:00");
-  assert.deepEqual(
-    filterStudentWorkspaces(sorted, {
-      search: "",
-      status: "late",
-      dueDate: personalProject.dueDate,
-      now: afterDue,
-    }).map((s) => s.id),
-    ["s3", "s2"],
-  );
+  const ids = (status: WorkspaceFilter["status"], search = "") =>
+    buildWorkspaceList(students, personalProject.dueDate, afterDue, { search, status }).visible.map(
+      (student) => student.id,
+    );
+  assert.deepEqual(ids("all"), ["s1", "s3", "s2"]);
+  assert.deepEqual(ids("all", "BOB@EXAMPLE"), ["s2"]);
+  assert.deepEqual(ids("submitted"), ["s1", "s3"]);
+  assert.deepEqual(ids("empty"), ["s2"]);
+  assert.deepEqual(ids("late"), ["s3", "s2"]);
 
   const enHtml = renderToStaticMarkup(
     <I18nProvider initialLanguage="en">
-      <StudentWorkspaceList
+      <WorkspaceList
         project={personalProject}
-        students={students}
-        onSelectStudent={() => {}}
-        now={afterDue}
+        list={buildWorkspaceList(students, personalProject.dueDate, afterDue)}
+        onSelect={() => {}}
+        onFilterChange={() => {}}
       />
     </I18nProvider>,
   );
@@ -771,11 +717,11 @@ test("StudentWorkspaceList sorts submitted students first, filters by search or 
 
   const zhHtml = renderToStaticMarkup(
     <I18nProvider initialLanguage="zh-TW">
-      <StudentWorkspaceList
+      <WorkspaceList
         project={personalProject}
-        students={students}
-        onSelectStudent={() => {}}
-        now={afterDue}
+        list={buildWorkspaceList(students, personalProject.dueDate, afterDue)}
+        onSelect={() => {}}
+        onFilterChange={() => {}}
       />
     </I18nProvider>,
   );
@@ -804,9 +750,9 @@ test("PersonalProject and ProjectWorkspace support student list and student read
           initialActiveTab="design"
           initialDesignTab="readme"
           readOnly
-          groupName="Bob"
+          subjectName="Bob"
           closeHref={`/projects/${personalProject.id}?students=1`}
-          groupNavigation={{
+          subjectNavigation={{
             currentIndex: 1,
             total: 3,
             previousName: "Alice",
@@ -825,4 +771,33 @@ test("PersonalProject and ProjectWorkspace support student list and student read
   assert.ok(readOnlyHtml.includes('aria-label="Next student: Charlie"'));
   assert.ok(readOnlyHtml.includes("This student has not written a Design Doc yet."));
   assert.ok(readOnlyHtml.includes("This student has not linked a GitHub repository yet."));
+});
+
+test("submission navigation breaks ties by group ID or student email and falls back to the full list", () => {
+  const saved = { name: "Alex", hasWorkspace: true, updatedAt: 1 };
+  const a = { ...saved, id: "a" };
+  const b = { ...saved, id: "b" };
+  const groups = [
+    { ...b, members: [] },
+    { ...a, members: [] },
+  ];
+  const groupList = buildWorkspaceList(groups, "", 2);
+  assert.deepEqual(
+    groupList.sorted.map((group) => group.id),
+    ["a", "b"],
+  );
+  assert.equal(groups[0].id, "b");
+  const students = [
+    { ...a, email: "z@example.com" },
+    { ...b, email: "a@example.com" },
+  ];
+  const list = buildWorkspaceList(students, "", 2, { search: "  Z@  ", status: "submitted" });
+  assert.deepEqual(list.visible, [students[0]]);
+  assert.equal(findWorkspaceSelection(list, "a")?.total, 1);
+  const direct = findWorkspaceSelection(list, "b");
+  assert.equal(direct?.total, 2);
+  assert.equal(direct?.currentIndex, 0);
+  assert.isUndefined(direct?.previous);
+  assert.equal(direct?.next?.id, "a");
+  assert.isUndefined(findWorkspaceSelection(list, "unknown"));
 });

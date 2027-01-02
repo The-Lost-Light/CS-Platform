@@ -4,6 +4,7 @@ import {
   formatTaipeiDateTime,
   getDeadlineState,
   isWorkspaceLate,
+  submissionHref,
   toDueDateIsoString,
   useLiveNow,
   type Project,
@@ -18,7 +19,6 @@ import {
   CardList,
   ChevronIndicator,
   Chip,
-  isPlainLeftClick,
   PageContainer,
   PageHeaderCard,
 } from "@shared/ui";
@@ -39,16 +39,12 @@ import {
 export function HomeDashboard({
   projects,
   workspaceStatuses,
-  onOpenProject,
-  onOpenSubmissions,
   currentUser,
   onLogout,
   now,
 }: {
   projects: Project[];
   workspaceStatuses?: Record<string, ProjectWorkspaceStatus>;
-  onOpenProject: (project: Project) => void;
-  onOpenSubmissions?: (project: Project) => void;
   currentUser: User;
   onLogout?: () => void | Promise<void>;
   now?: number;
@@ -68,7 +64,7 @@ export function HomeDashboard({
         description={
           <>
             {t("home.welcome")}
-            {currentUser?.name || t("home.student")}
+            {currentUser.name || t("home.student")}
           </>
         }
         actionsClassName="self-start sm:self-auto"
@@ -124,12 +120,6 @@ export function HomeDashboard({
               <div key={proj.id} className="ui-list-row group">
                 <Link
                   href={`/projects/${encodeURIComponent(proj.id)}`}
-                  onClick={(event) => {
-                    if (isPlainLeftClick(event)) {
-                      event.preventDefault();
-                      onOpenProject(proj);
-                    }
-                  }}
                   className="flex-1 min-w-0 py-1 text-left bg-transparent flex items-center gap-3.5 cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <div className="min-w-0 flex-1 flex flex-col gap-1">
@@ -209,17 +199,11 @@ export function HomeDashboard({
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                   {isAdmin && (
                     <ButtonLink
-                      href={`/projects/${encodeURIComponent(proj.id)}?${proj.mode === "group" ? "groups=1" : "students=1"}`}
+                      href={submissionHref(proj)}
                       variant="tonal"
                       icon={proj.mode === "group" ? Users : UserIcon}
                       iconClassName="w-3.5 h-3.5"
                       className="px-3.5 py-2 shrink-0"
-                      onClick={(event) => {
-                        if (onOpenSubmissions && isPlainLeftClick(event)) {
-                          event.preventDefault();
-                          onOpenSubmissions(proj);
-                        }
-                      }}
                     >
                       <span>
                         {t(

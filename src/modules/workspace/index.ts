@@ -11,7 +11,7 @@ export {
   type WorkspaceSnapshot,
 } from "@modules/workspace-model";
 export { shouldAutoSyncRepo } from "./hooks/useProjectWorkspace";
-export { GroupWorkspaceList } from "./ui/GroupWorkspaceList";
+export { buildWorkspaceList } from "./model/workspaceList";
 export { PersonalProject } from "./ui/PersonalProject";
 export { ProjectWorkspace } from "./ui/ProjectWorkspace";
-export { StudentWorkspaceList } from "./ui/StudentWorkspaceList";
+export { WorkspaceList } from "./ui/WorkspaceList";

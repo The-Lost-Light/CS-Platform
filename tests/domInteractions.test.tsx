@@ -2,24 +2,29 @@
 
 import { EditAccountDialog } from "@modules/accounts";
 import { AdminPage } from "@modules/admin";
+import { AuthProvider } from "@modules/auth";
 import { useC4ModelFile } from "@modules/c4-editor";
 import { HomeDashboard, ProjectCatalogProvider, useProjectCatalog } from "@modules/catalog";
 import { GroupsPage } from "@modules/groups";
 import { I18nProvider } from "@modules/i18n";
-import { type Project } from "@modules/projects";
+import type { Project } from "@modules/projects";
 import { GitHubRepoDashboard } from "@modules/repository";
 import { SettingsProvider } from "@modules/settings";
-import { emptyModel, ProjectWorkspace, type WorkspaceSnapshot } from "@modules/workspace";
+import { emptyModel, ProjectWorkspace } from "@modules/workspace";
 import { Dialog, SegmentedControl, TextArea } from "@shared/ui";
+import { useParams, useRouter } from "@void/react";
 import { Code2, FolderGit2, History } from "lucide-react";
 import { act, useState, type ReactNode } from "react";
 import { assert, test, vi } from "vite-plus/test";
 
+import ProjectPage from "../pages/projects/[id]";
 import { createTestRoot } from "./fixtures/dom";
 import { sampleProjects } from "./fixtures/projects";
 import { createRepoFixture } from "./fixtures/repository";
 
 vi.mock("@void/react", () => ({
+  useRouter: vi.fn(),
+  useParams: vi.fn(),
   Link: ({ children, ...props }: { children: ReactNode; href: string }) => (
     <a {...props}>{children}</a>
   ),
@@ -49,38 +54,49 @@ test("unmounting ProjectWorkspace flushes pending changes via keepalive and upda
   vi.stubGlobal("fetch", fetchMock);
 
   const student = { name: "Ada", studentId: "ada@example.com", role: "user" as const };
-  const project = sampleProjects[0];
-  const emptySnapshot: WorkspaceSnapshot = {
-    accountId: "group-a",
-    groupId: "group-a",
-    revision: null,
-    updatedAt: null,
-    draft: null,
-  };
+  const now = 1_790_000_000_000;
 
   function Harness() {
-    const [activeProject, setActiveProject] = useState<Project | null>(null);
     const { projects, workspaceStatuses, markWorkspaceSaved } = useProjectCatalog();
-    return activeProject ? (
-      <ProjectWorkspace
-        project={activeProject}
-        snapshot={emptySnapshot}
-        actorId="acc-1"
-        initialActiveTab="design"
-        initialDesignTab="readme"
-        now={1_790_000_000_000}
-        closeHref="/"
-        onClose={() => setActiveProject(null)}
-        onWorkspaceSaved={markWorkspaceSaved}
-      />
-    ) : (
-      <HomeDashboard
-        projects={projects}
-        workspaceStatuses={workspaceStatuses}
-        currentUser={student}
-        now={1_790_000_000_000}
-        onOpenProject={(selected) => setActiveProject(selected)}
-      />
+    const [href, setHref] = useState("/");
+    const project = projects.find((item) => href === `/projects/${encodeURIComponent(item.id)}`);
+    const groupId = project?.mode === "group" ? "group-a" : undefined;
+    // The mock Link renders an anchor. Follow only clicks delegated to the router.
+    return (
+      <div
+        onClick={(event) => {
+          const link = event.target instanceof Element && event.target.closest("a");
+          if (link && !event.defaultPrevented) {
+            event.preventDefault();
+            setHref(link.getAttribute("href")!);
+          }
+        }}
+      >
+        {project ? (
+          <ProjectWorkspace
+            project={project}
+            snapshot={{
+              accountId: groupId ?? "acc-1",
+              groupId,
+              revision: null,
+              updatedAt: null,
+              draft: null,
+            }}
+            actorId="acc-1"
+            initialActiveTab="design"
+            initialDesignTab="readme"
+            now={now}
+            onWorkspaceSaved={markWorkspaceSaved}
+          />
+        ) : (
+          <HomeDashboard
+            projects={projects}
+            workspaceStatuses={workspaceStatuses}
+            currentUser={student}
+            now={now}
+          />
+        )}
+      </div>
     );
   }
 
@@ -103,149 +119,141 @@ test("unmounting ProjectWorkspace flushes pending changes via keepalive and upda
     </I18nProvider>
   );
   const { host, rerender } = mount(page("group-a"));
-
-  const initialRows = Array.from(host.querySelectorAll(".ui-list-row")).filter((row) =>
-    row.querySelector('a[href^="/projects/"]'),
-  );
-  assert.strictEqual(initialRows.length, 2);
-  for (const row of initialRows) {
-    assert.ok(row.textContent?.includes("Not started"));
-    assert.ok(!row.textContent?.includes("Saved"));
-  }
-
-  const projectLink = host.querySelector(`a[href="/projects/${encodeURIComponent(project.id)}"]`);
-  assert.ok(projectLink instanceof HTMLAnchorElement);
-  act(() => {
-    projectLink.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+  const rows = () =>
+    Array.from(host.querySelectorAll(".ui-list-row")).filter((row) =>
+      row.querySelector('a[href^="/projects/"]'),
     );
-  });
-
-  const textarea = host.querySelector("textarea");
-  assert.ok(textarea instanceof HTMLTextAreaElement);
-  setTextareaValue(textarea, "# Architecture notes");
-
-  const closeLink = host.querySelector('a[href="/"]');
-  assert.ok(closeLink instanceof HTMLAnchorElement);
-  await act(async () => {
-    closeLink.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
-    );
-    await Promise.resolve();
-  });
-
-  assert.strictEqual(fetchMock.mock.calls.length, 1);
-  const [requestUrl, requestInit] = fetchMock.mock.calls[0];
-  assert.strictEqual(
-    requestUrl,
-    `/api/projects/${encodeURIComponent(project.id)}/workspace?groupId=group-a`,
-  );
-  assert.strictEqual(requestInit?.method, "PUT");
-  assert.strictEqual(requestInit?.keepalive, true);
-  if (typeof requestInit?.body !== "string") throw new Error("Expected JSON string body");
-  const payload = JSON.parse(requestInit.body) as {
-    revision: string | null;
-    draft: { designDoc: string; model: typeof emptyModel extends () => infer M ? M : never };
+  const assertStatus = (index: number, saved: boolean) => {
+    const text = rows()[index].textContent;
+    assert.strictEqual(text.includes("Saved"), saved);
+    assert.strictEqual(text.includes("Not started"), !saved);
   };
-  assert.strictEqual(payload.revision, null);
-  assert.strictEqual(payload.draft.designDoc, "# Architecture notes");
+  assert.lengthOf(rows(), 2);
+  assertStatus(0, false);
+  assertStatus(1, false);
 
-  const updatedRows = Array.from(host.querySelectorAll(".ui-list-row")).filter((row) =>
-    row.querySelector('a[href^="/projects/"]'),
-  );
-  assert.strictEqual(updatedRows.length, 2);
-  assert.ok(updatedRows[0].textContent?.includes("Saved"));
-  assert.ok(!updatedRows[0].textContent?.includes("Not started"));
-  assert.ok(updatedRows[1].textContent?.includes("Not started"));
-  assert.ok(!updatedRows[1].textContent?.includes("Saved"));
+  for (const [index, project] of sampleProjects.entries()) {
+    const path = `/projects/${encodeURIComponent(project.id)}`;
+    const projectLink = host.querySelector(`a[href="${path}"]`);
+    assert.ok(projectLink instanceof HTMLAnchorElement);
+    act(() => projectLink.click());
+    const textarea = host.querySelector("textarea");
+    assert.ok(textarea instanceof HTMLTextAreaElement);
+    const notes = `# ${project.title} notes`;
+    setTextareaValue(textarea, notes);
+    const closeLink = host.querySelector('a[href="/"]');
+    assert.ok(closeLink instanceof HTMLAnchorElement);
+    await act(async () => closeLink.click());
+
+    assert.lengthOf(fetchMock.mock.calls, index + 1);
+    const [requestUrl, requestInit] = fetchMock.mock.calls[index];
+    const query = project.mode === "group" ? "?groupId=group-a" : "";
+    assert.strictEqual(requestUrl, `/api${path}/workspace${query}`);
+    assert.strictEqual(requestInit?.method, "PUT");
+    assert.strictEqual(requestInit?.keepalive, true);
+    assert.ok(typeof requestInit?.body === "string");
+    const payload = JSON.parse(requestInit.body);
+    assert.strictEqual(payload.revision, null);
+    assert.strictEqual(payload.draft.designDoc, notes);
+    assert.lengthOf(rows(), 2);
+    assertStatus(index, true);
+    if (index === 0) assertStatus(1, false);
+  }
   rerender(page("group-b"));
-  const switchedRows = Array.from(host.querySelectorAll(".ui-list-row")).filter((row) =>
-    row.querySelector('a[href^="/projects/"]'),
-  );
-  assert.ok(switchedRows[0]?.textContent?.includes("Not started"));
+  assertStatus(0, false);
+  assertStatus(1, true);
+});
 
-  const personalProject = sampleProjects[1];
-  const emptyPersonalSnapshot: WorkspaceSnapshot = {
-    accountId: "acc-1",
-    revision: null,
-    updatedAt: null,
-    draft: null,
-  };
-  function PersonalHarness() {
-    const [activeProject, setActiveProject] = useState<Project | null>(null);
-    const { projects, workspaceStatuses, markWorkspaceSaved } = useProjectCatalog();
-    return activeProject ? (
-      <ProjectWorkspace
-        project={activeProject}
-        snapshot={emptyPersonalSnapshot}
-        actorId="acc-1"
-        initialActiveTab="design"
-        initialDesignTab="readme"
-        now={1_790_000_000_000}
-        closeHref="/"
-        onClose={() => setActiveProject(null)}
-        onWorkspaceSaved={markWorkspaceSaved}
-      />
-    ) : (
-      <HomeDashboard
-        projects={projects}
-        workspaceStatuses={workspaceStatuses}
-        currentUser={student}
-        now={1_790_000_000_000}
-        onOpenProject={(selected) => setActiveProject(selected)}
-      />
-    );
-  }
-  const personalPage = (groupId: string) => (
-    <I18nProvider initialLanguage="en">
-      <SettingsProvider>
-        <ProjectCatalogProvider
-          userId="acc-1"
-          initialCatalog={{
-            userId: "acc-1",
-            groupId,
-            hasContent: true,
-            projects: sampleProjects,
-            workspaceStatuses: {},
-          }}
-        >
-          <PersonalHarness />
-        </ProjectCatalogProvider>
-      </SettingsProvider>
-    </I18nProvider>
-  );
-  const personalMounted = mount(personalPage("group-a"));
-  const personalLink = personalMounted.host.querySelector(
-    `a[href="/projects/${encodeURIComponent(personalProject.id)}"]`,
-  );
-  assert.ok(personalLink instanceof HTMLAnchorElement);
-  act(() => {
-    personalLink.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
-    );
+async function renderProjectPage(project: Project, role: "admin" | "user", query: string) {
+  const visit = vi.fn();
+  vi.mocked(useParams).mockReturnValue({ id: project.id });
+  vi.mocked(useRouter, { partial: true }).mockReturnValue({
+    query: new URLSearchParams(query),
+    visit,
   });
-  const personalTextarea = personalMounted.host.querySelector("textarea");
-  assert.ok(personalTextarea instanceof HTMLTextAreaElement);
-  setTextareaValue(personalTextarea, "# Personal notes");
-  const personalCloseLink = personalMounted.host.querySelector('a[href="/"]');
-  assert.ok(personalCloseLink instanceof HTMLAnchorElement);
+  const { host, root } = createTestRoot();
+  const user = { id: role, name: "Alex", studentId: "alex@example.com", role };
   await act(async () => {
-    personalCloseLink.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    root.render(
+      <I18nProvider initialLanguage="en">
+        <AuthProvider initialUser={user}>
+          <ProjectCatalogProvider userId={user.id} deferFetch>
+            <ProjectPage project={project} />
+          </ProjectCatalogProvider>
+        </AuthProvider>
+      </I18nProvider>,
     );
-    await Promise.resolve();
   });
-  assert.strictEqual(fetchMock.mock.calls.length, 2);
-  const [personalReqUrl] = fetchMock.mock.calls[1];
-  assert.strictEqual(
-    personalReqUrl,
-    `/api/projects/${encodeURIComponent(personalProject.id)}/workspace`,
-  );
-  personalMounted.rerender(personalPage("group-b"));
-  const personalRowsAfterGroupChange = Array.from(
-    personalMounted.host.querySelectorAll(".ui-list-row"),
-  ).filter((row) => row.querySelector('a[href^="/projects/"]'));
-  assert.ok(personalRowsAfterGroupChange[1]?.textContent?.includes("Saved"));
+  return { host, visit };
+}
+
+test("teachers navigate within filtered submissions and return to the same search and status", async () => {
+  for (const project of sampleProjects) {
+    const group = project.mode === "group";
+    const key = group ? "group" : "student";
+    const subjects = ["Ada", "Bob", "Cleo", "Dave"].map((name, index) => {
+      const id = `id ${index}`;
+      const query = index === 1 ? "other" : "match";
+      return {
+        id,
+        name,
+        hasWorkspace: index !== 3,
+        updatedAt: index !== 3 ? 1 : null,
+        ...(group ? { members: [{ id, name: query }] } : { email: `${query}@example.com` }),
+      };
+    });
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      const params = new URL(url instanceof Request ? url.url : url, "https://course.example")
+        .searchParams;
+      if (params.has("list")) return Response.json({ [`${key}s`]: subjects });
+      const accountId = params.get(group ? "groupId" : "userId");
+      return Response.json({ accountId, revision: null, updatedAt: null, draft: null });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { host, visit } = await renderProjectPage(project, "admin", `${key}s=1`);
+    const search = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        search,
+        "MATCH",
+      );
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const submitted = () =>
+      Array.from(host.querySelectorAll("button")).find(
+        (button) => button.textContent === "Submitted (3)",
+      )!;
+    act(() => submitted().click());
+    const links = () => Array.from(host.querySelectorAll<HTMLAnchorElement>("a.ui-list-row"));
+    assert.deepEqual(
+      links().map((link) => link.getAttribute("href")),
+      [`/projects/${project.id}?${key}=id%200`, `/projects/${project.id}?${key}=id%202`],
+    );
+    await act(async () => links()[0].click());
+    assert.include(host.textContent, "Viewing: Ada");
+    assert.include(host.textContent, "1 / 2");
+    const next = host.querySelector<HTMLButtonElement>(`button[aria-label="Next ${key}: Cleo"]`)!;
+    await act(async () => next.click());
+    assert.include(host.textContent, "Viewing: Cleo");
+    assert.include(host.textContent, "2 / 2");
+    const back = host.querySelector<HTMLAnchorElement>(
+      `a[href="/projects/${project.id}?${key}s=1"]`,
+    )!;
+    await act(async () => back.click());
+    const options = { replace: true, preserveState: true, preserveScroll: true };
+    assert.deepEqual(visit.mock.calls, [
+      [`/projects/${project.id}?${key}=id%200`, options],
+      [`/projects/${project.id}?${key}=id%202`, options],
+      [`/projects/${project.id}?${key}s=1`, options],
+    ]);
+    assert.strictEqual(
+      host.querySelector<HTMLInputElement>('input[type="search"]')?.value,
+      "MATCH",
+    );
+    assert.strictEqual(submitted().getAttribute("aria-pressed"), "true");
+    assert.lengthOf(links(), 2);
+    assert.lengthOf(fetchMock.mock.calls, 3);
+  }
 });
 
 test("SegmentedControl supports roving keyboard navigation across tabs", () => {
@@ -1380,6 +1388,27 @@ test("SelectField and AccountRoleField support keyboard navigation, disabled ite
       Object.defineProperty(HTMLElement.prototype, "hidePopover", origHidePopover);
     } else {
       delete (HTMLElement.prototype as { hidePopover?: unknown }).hidePopover;
+    }
+  }
+});
+
+test("students opening teacher list or submission links load only their own workspace", async () => {
+  for (const project of sampleProjects) {
+    const key = project.mode === "group" ? "group" : "student";
+    for (const query of [`${key}s=1`, `${key}=other`]) {
+      const fetchMock = vi.fn<typeof fetch>(async () =>
+        Response.json({ accountId: "user", revision: null, updatedAt: null, draft: null }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      const { host, visit } = await renderProjectPage(project, "user", query);
+      assert.deepEqual(
+        fetchMock.mock.calls.map(([url]) => url),
+        [`/api/projects/${project.id}/workspace`],
+      );
+      assert.ok(host.querySelector("#workspace-tab-assignment"));
+      assert.isNull(host.querySelector('input[type="search"]'));
+      assert.notInclude(host.textContent, "Open design history");
+      assert.lengthOf(visit.mock.calls, 0);
     }
   }
 });

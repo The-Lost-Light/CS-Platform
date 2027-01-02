@@ -498,19 +498,16 @@ function assertReportHeadings() {
 }
 
 async function waitForAnalysis() {
-  // DesignHistory and its analysis card load through nested Suspense boundaries.
-  await vi.waitFor(async () => {
-    await act(async () => {
-      await vi.dynamicImportSettled();
-    });
-    const buttons = document.querySelectorAll("#design-history-panel button");
-    assert.ok(
-      [...buttons].some(
-        ({ textContent }) => textContent === "Start AI analysis" || textContent === "Analyze again",
-      ),
-      "Analysis controls did not load",
-    );
-  });
+  // Rendering DesignHistory starts the nested import of CommitAnalysis.
+  await act(() => vi.dynamicImportSettled());
+  await act(() => vi.dynamicImportSettled());
+  const buttons = document.querySelectorAll("#design-history-panel button");
+  assert.ok(
+    [...buttons].some(
+      ({ textContent }) => textContent === "Start AI analysis" || textContent === "Analyze again",
+    ),
+    "Analysis controls did not load",
+  );
 }
 
 async function renderWorkspace(
@@ -528,7 +525,7 @@ async function renderWorkspace(
           key={subject + ":" + revision + ":" + keySuffix}
           project={{ ...sampleProjects[1], dueDate: "2026-01-01 07:59" }}
           snapshot={{ accountId: subject, updatedAt: 1, revision, draft }}
-          groupName={readOnly ? "Alice Student" : undefined}
+          subjectName={readOnly ? "Alice Student" : undefined}
           subjectEmail={readOnly ? "alice@school.edu.tw" : undefined}
           initialActiveTab="design"
           initialShowHistory={showHistory}

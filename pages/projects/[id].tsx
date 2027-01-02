@@ -1,36 +1,44 @@
-import { usePageNavigation } from "@app/usePageNavigation";
 import { useAuth } from "@modules/auth";
+import { useProjectCatalog } from "@modules/catalog";
 import { useI18n } from "@modules/i18n";
-import type { Project } from "@modules/projects";
+import {
+  PROJECT_MODES,
+  submissionHref,
+  submissionParams,
+  type Project,
+  type ProjectMode,
+} from "@modules/projects";
 import { PersonalProject } from "@modules/workspace";
 import { LoadingPanel, PageContainer } from "@shared/ui";
+import { useParams, useRouter } from "@void/react";
 
 export default function ProjectPage({ project: loadedProject }: { project?: Project }) {
   const { t } = useI18n();
-  const {
-    selectedProject,
-    showingGroupList,
-    selectedGroupId,
-    showingStudentList,
-    selectedStudentId,
-    selectGroup,
-    selectStudent,
-    markWorkspaceSaved,
-  } = usePageNavigation();
   const { currentUser } = useAuth();
-  const activeProject = loadedProject ?? selectedProject;
+  const { projects, markWorkspaceSaved } = useProjectCatalog();
+  const { id } = useParams();
+  const router = useRouter();
+  const activeProject = loadedProject ?? projects.find((project) => project.id === id);
+  const listRequested = (mode: ProjectMode) =>
+    router.query.get(submissionParams[mode].list) === "1";
   const showingList = activeProject
-    ? activeProject.mode === "group"
-      ? showingGroupList
-      : showingStudentList
-    : showingGroupList || showingStudentList;
+    ? listRequested(activeProject.mode)
+    : PROJECT_MODES.some(listRequested);
   if (!activeProject || !currentUser?.id)
     return (
       <PageContainer variant={showingList ? "default" : "workspace"}>
         <LoadingPanel label={t("common.loading")} />
       </PageContainer>
     );
-  const isGroup = activeProject.mode === "group";
+
+  const selectSubject = (subjectId: string) => {
+    void router.visit(submissionHref(activeProject, subjectId), {
+      replace: true,
+      preserveState: true,
+      preserveScroll: true,
+    });
+  };
+
   return (
     <PersonalProject
       key={currentUser.id + "/" + activeProject.id}
@@ -38,8 +46,8 @@ export default function ProjectPage({ project: loadedProject }: { project?: Proj
       accountId={currentUser.id}
       isAdmin={currentUser.role === "admin"}
       initialShowList={showingList}
-      initialSubjectId={isGroup ? selectedGroupId : selectedStudentId}
-      onSubjectChange={isGroup ? selectGroup : selectStudent}
+      initialSubjectId={router.query.get(submissionParams[activeProject.mode].subject) ?? ""}
+      onSubjectChange={selectSubject}
       onWorkspaceSaved={markWorkspaceSaved}
     />
   );

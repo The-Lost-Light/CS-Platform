@@ -23,7 +23,7 @@ import {
   isThemePalette,
   resolveTheme,
 } from "@modules/theme";
-import { GroupWorkspaceList, ProjectWorkspace, StudentWorkspaceList } from "@modules/workspace";
+import { buildWorkspaceList, ProjectWorkspace, WorkspaceList } from "@modules/workspace";
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, expect, test } from "vite-plus/test";
 
@@ -137,7 +137,7 @@ test("dashboard lists every project and uses project-only navigation in both lan
     const html = renderToStaticMarkup(
       <ThemeProvider>
         <I18nProvider initialLanguage={locale}>
-          <HomeDashboard projects={sampleProjects} currentUser={testUser} onOpenProject={noop} />
+          <HomeDashboard projects={sampleProjects} currentUser={testUser} />
         </I18nProvider>
       </ThemeProvider>,
     );
@@ -239,13 +239,11 @@ const screens = {
   authGate: (
     <AuthProvider service={stubAuthService}>
       <AuthGate>
-        <HomeDashboard projects={sampleProjects} currentUser={testUser} onOpenProject={noop} />
+        <HomeDashboard projects={sampleProjects} currentUser={testUser} />
       </AuthGate>
     </AuthProvider>
   ),
-  dashboard: (
-    <HomeDashboard projects={sampleProjects} currentUser={testUser} onOpenProject={noop} />
-  ),
+  dashboard: <HomeDashboard projects={sampleProjects} currentUser={testUser} />,
   login: <LoginView onLogin={() => stubAuthService.login()} />,
   project: (
     <ProjectWorkspace
@@ -273,33 +271,43 @@ const screens = {
     />
   ),
   groupList: (
-    <GroupWorkspaceList
+    <WorkspaceList
       project={sampleProjects[0]}
-      groups={[
-        {
-          id: "group-1",
-          name: "Alpha",
-          members: [{ id: "student-1", name: "Alex Chen" }],
-          hasWorkspace: true,
-          updatedAt: 1_790_000_000_000,
-        },
-      ]}
-      onSelectGroup={noop}
+      list={buildWorkspaceList(
+        [
+          {
+            id: "group-1",
+            name: "Alpha",
+            members: [{ id: "student-1", name: "Alex Chen" }],
+            hasWorkspace: true,
+            updatedAt: 1_790_000_000_000,
+          },
+        ],
+        sampleProjects[0].dueDate,
+        1_790_000_000_000,
+      )}
+      onSelect={noop}
+      onFilterChange={noop}
     />
   ),
   studentList: (
-    <StudentWorkspaceList
+    <WorkspaceList
       project={sampleProjects[1]}
-      students={[
-        {
-          id: "student-1",
-          name: "Alex Chen",
-          email: "alex@example.com",
-          hasWorkspace: true,
-          updatedAt: 1_790_000_000_000,
-        },
-      ]}
-      onSelectStudent={noop}
+      list={buildWorkspaceList(
+        [
+          {
+            id: "student-1",
+            name: "Alex Chen",
+            email: "alex@example.com",
+            hasWorkspace: true,
+            updatedAt: 1_790_000_000_000,
+          },
+        ],
+        sampleProjects[1].dueDate,
+        1_790_000_000_000,
+      )}
+      onSelect={noop}
+      onFilterChange={noop}
     />
   ),
 };
@@ -344,7 +352,6 @@ test("HomeDashboard displays deadlines beneath titles and student status without
             [dueSoonProject.id]: { hasWorkspace: true, updatedAt: savedAt },
           }}
           currentUser={testUser}
-          onOpenProject={noop}
           now={now}
         />
       </SettingsProvider>
@@ -383,7 +390,6 @@ test("HomeDashboard displays deadlines beneath titles and student status without
             [dueSoonProject.id]: { hasWorkspace: true, updatedAt: savedAt },
           }}
           currentUser={adminUser}
-          onOpenProject={noop}
           now={now}
         />
       </SettingsProvider>

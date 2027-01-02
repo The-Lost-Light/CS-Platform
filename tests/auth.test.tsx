@@ -54,7 +54,7 @@ test("AuthGate initially presents login and hides authenticated navigation and d
         <AuthProvider service={stubAuthService}>
           <AuthGate>
             <main>
-              <HomeDashboard projects={[]} currentUser={testUser} onOpenProject={() => {}} />
+              <HomeDashboard projects={[]} currentUser={testUser} />
             </main>
           </AuthGate>
         </AuthProvider>

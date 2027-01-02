@@ -1,6 +1,7 @@
-import type { ProjectMode } from "@modules/projects";
+import type { Project, ProjectMode } from "@modules/projects";
 import { useAsyncLoad } from "@shared/useAsyncLoad";
 
+import type { WorkspaceSubject } from "../model/workspaceList";
 import { loadGroupWorkspaces, loadSnapshot, loadStudentWorkspaces } from "../services/workspaceApi";
 
 export function useWorkspaceSnapshot(
@@ -18,18 +19,11 @@ export function useWorkspaceSnapshot(
   return { snapshot: data, error, retry: reload };
 }
 
-export function useGroupWorkspaces(projectId: string, enabled: boolean) {
-  const { data, loading, error, reload } = useAsyncLoad(
-    (signal) => loadGroupWorkspaces(projectId, signal),
-    { key: projectId, enabled },
+export function useWorkspaceSubjects(project: Project, enabled: boolean) {
+  const load = project.mode === "group" ? loadGroupWorkspaces : loadStudentWorkspaces;
+  const { data, loading, error, reload } = useAsyncLoad<WorkspaceSubject[]>(
+    (signal) => load(project.id, signal),
+    { key: JSON.stringify([project.id, project.mode]), enabled },
   );
-  return { groups: data ?? [], loading, error, retry: reload };
-}
-
-export function useStudentWorkspaces(projectId: string, enabled: boolean) {
-  const { data, loading, error, reload } = useAsyncLoad(
-    (signal) => loadStudentWorkspaces(projectId, signal),
-    { key: projectId, enabled },
-  );
-  return { students: data ?? [], loading, error, retry: reload };
+  return { subjects: data ?? [], loading, error, retry: reload };
 }

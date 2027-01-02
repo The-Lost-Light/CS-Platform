@@ -56,7 +56,7 @@ const LazyCommitAnalysis = lazy(() => import("./CommitAnalysis"));
 
 const toolbarRowClass = "mt-4 -mx-5 sm:-mx-6 border-t border-outline-subtle px-5 sm:px-6 pt-4";
 
-export interface GroupNavigation {
+interface SubjectNavigation {
   currentIndex: number;
   total: number;
   previousName?: string;
@@ -79,10 +79,10 @@ export function ProjectWorkspace({
   deadlineLocked = false,
   onDeadlineLocked,
   onWorkspaceSaved,
-  groupName,
+  subjectName,
   subjectEmail,
   subjectMemberNames,
-  groupNavigation,
+  subjectNavigation,
   closeHref,
   onClose,
   onActiveTabChange,
@@ -102,10 +102,10 @@ export function ProjectWorkspace({
   deadlineLocked?: boolean;
   onDeadlineLocked?: () => void;
   onWorkspaceSaved?: (projectId: string, updatedAt: number, groupId?: string) => void;
-  groupName?: string;
+  subjectName?: string;
   subjectEmail?: string;
   subjectMemberNames?: readonly string[];
-  groupNavigation?: GroupNavigation;
+  subjectNavigation?: SubjectNavigation;
   closeHref?: string;
   onClose?: () => void;
   onActiveTabChange?: (tab: WorkspaceTab) => void;
@@ -224,31 +224,31 @@ export function ProjectWorkspace({
     />
   );
 
-  const displayGroupName = groupName ?? snapshot.groupName;
+  const displayName = subjectName ?? snapshot.groupName;
   const readOnlyChips = readOnly && (
     <>
       <Chip variant="secondary" icon={Eye} className="shrink-0">
         <span>
-          {displayGroupName
-            ? t("workspace.viewingGroup", { name: displayGroupName })
+          {displayName
+            ? t("workspace.viewingGroup", { name: displayName })
             : t("workspace.readOnlyBadge")}
         </span>
       </Chip>
-      {groupNavigation && groupNavigation.total > 1 && (
+      {subjectNavigation && subjectNavigation.total > 1 && (
         <div className="inline-flex items-center gap-1 rounded-full border border-outline-subtle bg-surface-container px-1.5 py-0.5 shrink-0">
           <IconButton
             icon={ChevronLeft}
             size="sm"
-            disabled={!groupNavigation.onPrevious}
-            onClick={groupNavigation.onPrevious}
+            disabled={!subjectNavigation.onPrevious}
+            onClick={subjectNavigation.onPrevious}
             label={
-              groupNavigation.previousName
+              subjectNavigation.previousName
                 ? t(
                     isGroupProject
                       ? "workspace.previousGroupNamed"
                       : "workspace.previousStudentNamed",
                     {
-                      name: groupNavigation.previousName,
+                      name: subjectNavigation.previousName,
                     },
                   )
                 : t(isGroupProject ? "workspace.previousGroup" : "workspace.previousStudent")
@@ -256,17 +256,17 @@ export function ProjectWorkspace({
             withTitle
           />
           <span className="px-1.5 font-mono text-xs font-semibold text-on-muted tabular-nums">
-            {groupNavigation.currentIndex + 1} / {groupNavigation.total}
+            {subjectNavigation.currentIndex + 1} / {subjectNavigation.total}
           </span>
           <IconButton
             icon={ChevronRight}
             size="sm"
-            disabled={!groupNavigation.onNext}
-            onClick={groupNavigation.onNext}
+            disabled={!subjectNavigation.onNext}
+            onClick={subjectNavigation.onNext}
             label={
-              groupNavigation.nextName
+              subjectNavigation.nextName
                 ? t(isGroupProject ? "workspace.nextGroupNamed" : "workspace.nextStudentNamed", {
-                    name: groupNavigation.nextName,
+                    name: subjectNavigation.nextName,
                   })
                 : t(isGroupProject ? "workspace.nextGroup" : "workspace.nextStudent")
             }
@@ -367,8 +367,8 @@ export function ProjectWorkspace({
                   designSessions={versions}
                   onOpenC4Compare={onSelectTab ? () => onSelectTab("diagram") : undefined}
                   subjectIdentity={{
-                    groupName: isGroupProject ? displayGroupName : undefined,
-                    personName: !isGroupProject ? displayGroupName : undefined,
+                    groupName: isGroupProject ? displayName : undefined,
+                    personName: !isGroupProject ? displayName : undefined,
                     personEmail: !isGroupProject ? subjectEmail : undefined,
                     memberNames: isGroupProject ? subjectMemberNames : undefined,
                   }}

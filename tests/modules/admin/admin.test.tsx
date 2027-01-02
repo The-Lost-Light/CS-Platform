@@ -41,7 +41,6 @@ test("only administrators have a management navigation entry on the home dashboa
         <SettingsProvider>
           <HomeDashboard
             projects={[]}
-            onOpenProject={() => {}}
             currentUser={{ name: "Test", studentId: "test@example.com", role }}
           />
         </SettingsProvider>
@@ -387,7 +386,6 @@ test("only administrators see the Group and Student submissions entry for each p
         <SettingsProvider>
           <HomeDashboard
             projects={[groupProject, personalProject]}
-            onOpenProject={() => {}}
             currentUser={{ name: "Test", studentId: "test@example.com", role }}
           />
         </SettingsProvider>
